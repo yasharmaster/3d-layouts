@@ -1,0 +1,27 @@
+type Handler<T> = (payload: T) => void;
+
+/** Minimal typed pub/sub used for cross-layer communication. */
+export class EventBus<Events extends Record<string, unknown>> {
+  private handlers = new Map<keyof Events, Set<Handler<never>>>();
+
+  on<K extends keyof Events>(type: K, fn: Handler<Events[K]>): () => void {
+    let set = this.handlers.get(type);
+    if (!set) this.handlers.set(type, (set = new Set()));
+    set.add(fn as Handler<never>);
+    return () => set!.delete(fn as Handler<never>);
+  }
+
+  emit<K extends keyof Events>(type: K, payload: Events[K]): void {
+    this.handlers.get(type)?.forEach((fn) => (fn as Handler<Events[K]>)(payload));
+  }
+}
+
+/** Application-wide events. Add new ones here as layers need them. */
+export type AppEvents = {
+  /** Sun moved: elevation/azimuth in degrees (true azimuth), date in UTC. */
+  'sun:changed': { date: Date; elevation: number; azimuth: number; direction: [number, number, number] };
+  /** Camera mode switched. */
+  'view:mode': { mode: 'walk' | 'orbit' };
+  /** Request to move the walker to a position (plan metres). */
+  'walk:teleport': { x: number; z: number; headingDeg?: number };
+};

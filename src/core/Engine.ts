@@ -1,0 +1,83 @@
+import * as THREE from 'three';
+import GUI from 'lil-gui';
+import type { ApartmentData } from './types';
+import type { Layer, LayerContext, World } from './Layer';
+import { EventBus, type AppEvents } from './EventBus';
+
+export class Engine {
+  readonly scene = new THREE.Scene();
+  readonly camera: THREE.PerspectiveCamera;
+  readonly renderer: THREE.WebGLRenderer;
+  readonly bus = new EventBus<AppEvents>();
+  readonly gui: GUI;
+  readonly world: World = { colliders: [], occluders: [], slabs: [], hideInOrbit: [], pickable: [] };
+  private layers: Layer[] = [];
+  private clock = new THREE.Clock();
+  private ctx!: LayerContext;
+
+  constructor(
+    private container: HTMLElement,
+    private data: ApartmentData,
+    private planUpAzimuth: number,
+  ) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.6;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(this.renderer.domElement);
+
+    this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.05, 20000);
+    this.gui = new GUI({ title: 'E-1625 controls', width: 300 });
+
+    window.addEventListener('resize', () => this.resize());
+  }
+
+  async add(layer: Layer): Promise<this> {
+    this.ctx ??= {
+      engine: this,
+      scene: this.scene,
+      camera: this.camera,
+      renderer: this.renderer,
+      data: this.data,
+      gui: this.gui,
+      bus: this.bus,
+      world: this.world,
+      planUpAzimuth: this.planUpAzimuth,
+    };
+    await layer.init(this.ctx);
+    this.layers.push(layer);
+    return this;
+  }
+
+  get<T extends Layer>(id: string): T | undefined {
+    return this.layers.find((l) => l.id === id) as T | undefined;
+  }
+
+  private folders = new Map<string, GUI>();
+  /** Get or create a named GUI folder (shared between layers, e.g. "Layers"). */
+  folder(name: string): GUI {
+    let f = this.folders.get(name);
+    if (!f) this.folders.set(name, (f = this.gui.addFolder(name)));
+    return f;
+  }
+
+  start(): void {
+    this.renderer.setAnimationLoop(() => {
+      const dt = Math.min(this.clock.getDelta(), 0.1);
+      for (const l of this.layers) l.update?.(dt);
+      this.renderer.render(this.scene, this.camera);
+    });
+  }
+
+  private resize(): void {
+    const w = this.container.clientWidth,
+      h = this.container.clientHeight;
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(w, h);
+  }
+}
