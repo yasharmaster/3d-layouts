@@ -24,4 +24,6 @@ export type AppEvents = {
   'view:mode': { mode: 'walk' | 'orbit' };
   /** Request to move the walker to a position (plan metres). */
   'walk:teleport': { x: number; z: number; headingDeg?: number };
+  /** Request to frame an arbitrary target in orbit mode. */
+  'orbit:frame': { target: [number, number, number]; position: [number, number, number] };
 };

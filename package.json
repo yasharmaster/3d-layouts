@@ -16,7 +16,7 @@
     "extract": "node tools/extract-plan.mjs",
     "lint": "eslint .",
     "format": "prettier --write src tests",
-    "build:data": "node tools/extract-plan.mjs && node tools/build-apartment.mjs"
+    "build:data": "node tools/extract-plan.mjs && node tools/build-apartment.mjs && node tools/build-site.mjs"
   },
   "dependencies": {
     "lil-gui": "^0.21.0",

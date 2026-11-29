@@ -67,3 +67,82 @@ export interface ApartmentData {
 
 export const rectArea = (r: PlanRect): number => (r.x1 - r.x0) * (r.z1 - r.z0);
 export const rectCenter = (r: PlanRect): [number, number] => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
+
+// ------------------------------------------------------------------ Site context (public/data/site/sanctuary.json)
+
+export interface SiteLabel {
+  text: string;
+  at: [number, number];
+}
+
+export interface SiteTower {
+  id: string;
+  name: string;
+  isHostTower: boolean;
+  upperFloors: number;
+  sanctionHeightM: number;
+  sanctionTypicalBuaM2?: number;
+  polygons: [number, number][][];
+  boxes: PlanRect[];
+  areaM2: number;
+  hostFloor?: {
+    polygons: [number, number][][];
+    boxes: PlanRect[];
+    areaM2: number;
+  };
+  labels: SiteLabel[];
+}
+
+export interface SiteClubhouse {
+  id: string;
+  name: string;
+  heightM: number;
+  polygon: [number, number][];
+  boxes: PlanRect[];
+  labelAt: [number, number];
+  swimmingPool: PlanRect & { name: string; deck: PlanRect };
+}
+
+export interface SiteCourt extends PlanRect {
+  id: string;
+  name: string;
+  kind: 'futsal' | 'cricket' | 'tennis' | 'basketball';
+}
+
+export interface SiteZone {
+  id: string;
+  name: string;
+  kind: 'lawn' | 'garden' | 'forest' | 'driveway';
+  polygon: [number, number][];
+}
+
+export interface SiteData {
+  project: string;
+  units: string;
+  calibration: {
+    keyPlanScaleMPerPt: number;
+    blockPlanScaleMPerPt: number;
+    sanctionTotalSiteAreaM2: number;
+    anchorAptMetres: [number, number];
+    anchorKeyPlanPt: [number, number];
+    anchorBlockPlanPt: [number, number];
+    planNorthArrowDeg: number;
+  };
+  siteBoundary: [number, number][];
+  towers: SiteTower[];
+  clubhouse: SiteClubhouse;
+  mainRoad: {
+    name: string;
+    carriageway: [number, number][];
+    median: [number, number][];
+    wideningCorridor: [number, number][];
+    labels: SiteLabel[];
+  };
+  waterBody: {
+    name: string;
+    outer: [number, number][];
+    water: [number, number][];
+  };
+  courts: SiteCourt[];
+  zones: SiteZone[];
+}

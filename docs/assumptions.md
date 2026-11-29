@@ -21,9 +21,15 @@ Everything **measured** comes from the CAD vectors (see [calculations.md](calcul
 | Main door | shown closed (no corridor modelled) | `src/geometry/shell.ts` | presentation choice |
 | PHE shafts | not walkable; open to the sky in reality — shown as dark floor patches | `ShellLayer` | simplification |
 | Site coordinates | 12.894279570868981° N, 77.75147426792246° E | `src/config/building.ts` | from owner |
+| Rooftop parapet height (`ROOF_PARAPET_M`) | 1.20 m above 27th-floor roof slab | `src/geometry/siteOccluders.ts` | ⚠️ typical NBC |
+| Clubhouse height | 14.95 m (`G + 2`) | `tools/build-site.mjs` | from Sanction Plan |
+| Surrounding trees & flat terrain | Procedural instanced trees on flat grade (`y = -UNIT_FFL_M`); trees do not occlude sun-hours | `src/layers/SiteLayer.ts` | visual context |
 
 ## Known limitations (to be addressed in later phases)
 
-- **No surrounding buildings yet.** The rest of Tower E and the other towers are not modelled, so sun-hours are an
-  upper bound for low sun angles (mornings/evenings) until Phase 4 adds the site massing.
+- **Off-site buildings & terrain elevation:** Buildings outside Brigade Sanctuary's boundary and minor topography
+  variations are not modelled (surrounding parcels `SY.NO.116`, `SY.NO.120`, `SY.NO.33/2` are open/vacant on the
+  Sanction Plan).
+- **Tower façades:** Neighbouring towers use exact CAD footprints extruded with a procedural 3.00 m storey texture
+  rather than unit-by-unit window openings.
 - The balcony carpet difference (1.126 m², see calculations §3) is unexplained.

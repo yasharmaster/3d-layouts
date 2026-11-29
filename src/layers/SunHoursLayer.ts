@@ -27,7 +27,7 @@ export class SunHoursLayer implements Layer {
   readonly id = 'sunhours';
   private ctx!: LayerContext;
   private mesh: THREE.Mesh | null = null;
-  private settings = { cell: 0.1, step: 10, maxHours: 4, visible: true };
+  private settings = { cell: 0.1, step: 10, maxHours: 4, includeSiteShadows: true, visible: true };
   private panel!: HTMLElement;
 
   init(ctx: LayerContext): void {
@@ -35,6 +35,7 @@ export class SunHoursLayer implements Layer {
     this.panel = document.getElementById('sunhours-panel')!;
     const f = ctx.engine.folder('Sun');
     f.add({ run: () => this.run() }, 'run').name('▶ Compute sun-hours for this date');
+    f.add(this.settings, 'includeSiteShadows').name('Include site/tower shadows');
     f.add(this.settings, 'cell', [0.05, 0.1, 0.2, 0.25]).name('Grid size (m)');
     f.add(this.settings, 'step', [5, 10, 15, 30]).name('Time step (min)');
     f.add(this.settings, 'maxHours', 1, 12, 0.5).name('Colour scale max (h)').onFinishChange(() => this.last && this.paint(this.last));
@@ -69,12 +70,14 @@ export class SunHoursLayer implements Layer {
         const region = data.rooms.findIndex((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
         if (region >= 0) this.samples.push({ x, z, region });
       }
+    const useSite = this.settings.includeSiteShadows && world.siteEnabled;
+    const occluders = useSite ? [...world.occluders, ...world.siteOccluders] : world.occluders;
     const t0 = performance.now();
-    const res = computeSunHours(sun.date, SITE, this.ctx.planUpAzimuth, this.samples, world.occluders, world.slabs, this.settings.step);
+    const res = computeSunHours(sun.date, SITE, this.ctx.planUpAzimuth, this.samples, occluders, world.slabs, this.settings.step);
     const ms = performance.now() - t0;
     this.last = res;
     this.paint(res);
-    this.table(res, sun.dateStr, ms);
+    this.table(res, sun.dateStr, ms, useSite ? world.siteOccluders.length : 0);
   }
 
   private paint(res: SunHoursResult): void {
@@ -106,7 +109,7 @@ export class SunHoursLayer implements Layer {
     this.ctx.scene.add(this.mesh);
   }
 
-  private table(res: SunHoursResult, dateStr: string, ms: number): void {
+  private table(res: SunHoursResult, dateStr: string, ms: number, siteBoxCount: number): void {
     const { data } = this.ctx;
     const cellArea = this.grid.cell ** 2;
     const rows = data.rooms.map((r, idx) => {
@@ -144,8 +147,10 @@ export class SunHoursLayer implements Layer {
       `<table><thead><tr><th>Space</th><th>Max at a point</th><th>Floor area that gets sun</th><th>Sun window (IST)</th></tr></thead><tbody>${tr}</tbody></table>` +
       (none.length ? `<div class="muted">No direct sun on the floor: ${none.join(', ')}</div>` : '') +
       `<div class="muted">Floor-level sampling, ${this.grid.cell} m grid, ${res.stepMinutes}-min steps, ${this.samples.length} points, ${ms.toFixed(0)} ms. ` +
-      `Occluders: this flat's walls, slab above, sunshades, railings (glass treated as transparent). ` +
-      `Neighbouring towers and the rest of Tower E are not modelled yet (Phase 4).</div>`;
+      `Occluders: this flat's walls, slab above, sunshades, railings` +
+      (siteBoxCount > 0
+        ? `, plus Tower E self-massing, neighbouring towers A–H & Clubhouse (${siteBoxCount} site boxes).</div>`
+        : ` (site/tower shadows excluded).</div>`);
     this.panel.classList.remove('hidden');
     document.getElementById('sunhours-close')?.addEventListener('click', () => this.panel.classList.add('hidden'));
   }

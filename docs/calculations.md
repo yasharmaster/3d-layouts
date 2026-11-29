@@ -96,3 +96,35 @@ At Tower E (12.894280° N, 77.751474° E), computed by the app:
 | 21 Dec 2026 | 06:35 (113.9°) | 12:16 (53.68°) | 17:58 (246.1°) |
 
 Times are IST; sunrise/sunset use the standard −0.833° (refraction + solar radius) convention.
+
+## 8. Site context, tower massing & balcony sightlines (Phase 4, `tools/build-site.mjs`)
+
+The layout PDF's **Key Plan** and **Block Plan** are also CAD vector viewports (same orientation: north arrow 9.18° vs
+8.87° in the apartment viewport, within the 0.12 pt grid step).
+
+| Quantity | CAD measurement | Sanction / brochure reference | Check |
+|---|---|---|---|
+| Key Plan scale `K_KP` | `√(60399.33 / 4480.661) = 3.6715 m/pt` | Total site area **60,399.33 m²** (14A 37G) on Sanction Plan | ✅ exact |
+| Block Plan scale `K_BP` | `K_KP / (79.08 / 29.16) = 1.3538 m/pt` | E-1625 outer N–S length: 15.759 m vs 15.772 m (Δ 13 mm) | ✅ |
+| Tower E typical-floor BUA | **897.2 m²** (from Block Plan `A-CHAJJA`) | **898.18 m²** on Sanction Plan Tower E FAR table | ✅ −0.11 % |
+| Tower H → Tower D gap | **45.82 m** | **45.46 m** on Sanction Plan | ✅ |
+| Tower B&C → Tower D gap | **16.30 m** | **16.00 m** on Sanction Plan | ✅ |
+| Tower D → Tower E gap | **16.74 m** (chajja-to-chajja) | **16.30 m** (plinth-to-plinth) on Sanction Plan | ✅ |
+| Tower F&G → Tower E courtyard | **66.97 m** (chajja-to-chajja) | **69.92 m** (wall-to-wall) on Sanction Plan | ✅ |
+| Swimming pool | **25.1 × 9.3 m** | **25 × 9 m** written on Clubhouse plan | ✅ |
+| Tennis / Cricket enclosures | **18.1 × 35.7 m** / **20.3 m** long | Standard ITF 18.29 × 36.57 m / 20.12 m (22 yd) pitch | ✅ |
+| Residential tower height | `3.00 + 27 × 3.00 = 84.00 m` (+ 1.20 m parapet) | **83.70 m** on Sanction Plan (`2B + G + 27`) | ✅ |
+| Clubhouse height | **14.95 m** (`G + 2`) | **14.95 m** on Sanction Plan | ✅ |
+
+### Balcony views & solar impact of neighbouring towers
+
+- **East balcony (`x = 9.70 m`, facing 98.9° E):** Tower E is the **easternmost residential tower** on the 15-acre site.
+  Nothing inside Brigade Sanctuary stands east of it — directly below are the **5-a-side Futsal Court** and **Cricket
+  Practice Nets**, with open East Bengaluru tree canopy beyond (`SY.NO.116`). Morning direct sun is **unobstructed all
+  year** (~4.2–4.3 h max on both 21 Jun and 21 Dec). ✅
+- **North balcony (`z = -0.46 m`, facing 8.9° N):** **Tower D** (`x ∈ [-3.79, 20.44]`, `z ∈ [-59.65, -17.36]`) stands
+  **16.7–17.4 m** across the double fire-driveway and rises 11 storeys + parapet (37.2 m) above E-1625's floor,
+  subtending **~65°** elevation due north up to azimuth **~44° NE** (past which the view opens over the NE Lake/Tank).
+  On 21 Jun, Tower D + Tower E self-shading trim late-afternoon WNW sun on the North Balcony (`06:14–18:34` →
+  `06:14–17:14`, max `10.2 h` → `9.7 h`, centre `8.2 h` → `7.0 h`), while early ENE sun (clearing east of Tower D) and
+  midday sun (`79.5° > 65°`) still reach the balcony. ✅

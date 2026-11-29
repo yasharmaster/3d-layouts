@@ -58,12 +58,12 @@ export class SunLayer implements Layer {
     this.light.castShadow = true;
     this.light.shadow.mapSize.set(4096, 4096);
     const cam = this.light.shadow.camera;
-    cam.left = -14;
-    cam.right = 14;
-    cam.top = 14;
-    cam.bottom = -14;
-    cam.near = 1;
-    cam.far = 400;
+    cam.left = -18;
+    cam.right = 18;
+    cam.top = 18;
+    cam.bottom = -18;
+    cam.near = 10;
+    cam.far = 900;
     this.light.shadow.bias = -0.0004;
     this.light.shadow.normalBias = 0.02;
     this.light.target.position.copy(CENTER);
@@ -115,11 +115,15 @@ export class SunLayer implements Layer {
     this.apply();
   }
 
+  private lastSunVec = new THREE.Vector3(0, 1, 0);
+  private wideShadow = false;
+
   private apply(): void {
     const p = solarPosition(this.date, SITE.latitude, SITE.longitude);
     const dir = sunDirectionPlan(p.elevation, p.azimuth, this.ctx.planUpAzimuth);
     const v = new THREE.Vector3(...dir);
-    this.light.position.copy(CENTER).addScaledVector(v, 150);
+    this.lastSunVec.copy(v);
+    this.updateShadowFrustum(true);
     this.sky.material.uniforms.sunPosition.value.copy(v);
     const day = THREE.MathUtils.smoothstep(p.elevation, -4, 6);
     this.light.intensity = 3.2 * THREE.MathUtils.smoothstep(p.elevation, -0.5, 8);
@@ -133,7 +137,25 @@ export class SunLayer implements Layer {
     this.ctx.bus.emit('sun:changed', { date: this.date, elevation: p.elevation, azimuth: p.azimuth, direction: dir });
   }
 
+  private updateShadowFrustum(force = false): void {
+    const wide = this.ctx.camera.position.distanceTo(CENTER) >= 48;
+    if (!force && wide === this.wideShadow) return;
+    this.wideShadow = wide;
+    const target = wide ? new THREE.Vector3(-55, -24, -20) : CENTER;
+    const half = wide ? 220 : 18;
+    this.light.target.position.copy(target);
+    this.light.position.copy(target).addScaledVector(this.lastSunVec, 380);
+    const cam = this.light.shadow.camera;
+    cam.left = -half;
+    cam.right = half;
+    cam.top = half;
+    cam.bottom = -half;
+    this.light.shadow.normalBias = wide ? 0.15 : 0.02;
+    cam.updateProjectionMatrix();
+  }
+
   update(dt: number): void {
+    this.updateShadowFrustum(false);
     if (this.playing) this.set(this.dateStr, this.minutes + this.speed * dt);
   }
 }

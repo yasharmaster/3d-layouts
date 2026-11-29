@@ -101,12 +101,12 @@ export class ShellLayer implements Layer {
     for (const r of data.rooms) patch(r.x0, r.x1, r.z0, r.z1, FLOOR_COLORS[r.type], 0.001, `floor:${r.id}`);
     for (const s of data.shafts) patch(s.x0, s.x1, s.z0, s.z1, 0x6e6a64, 0.002, `shaft:${s.id}`);
 
-    // ---- ground far below (the tower itself is added by the site layer in Phase 4)
+    // ---- surrounding countryside ground plane (site lawn/roads sit cleanly above this)
     const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(4000, 64).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0x7d8f63, roughness: 1 }),
+      new THREE.CircleGeometry(3500, 64).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: 0x6c8256, roughness: 1 }),
     );
-    ground.position.set(5, -UNIT_FFL_M, 7.5);
+    ground.position.set(5, -UNIT_FFL_M - 0.35, 7.5);
     ground.receiveShadow = true;
     ground.name = 'ground';
     ctx.scene.add(ground);

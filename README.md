@@ -10,8 +10,14 @@ to plan interiors later.
 
 - Walls, openings and rooms come straight from the CAD vectors of the sale-agreement drawing (Schedule C). All 15
   spaces are within **±8 mm** of the written dimensions — see [docs/calculations.md](docs/calculations.md).
+- **Full Brigade Sanctuary site context (Phase 4):** All 8 residential towers (`A–H`, including the rest of Tower E
+  below, beside and above E-1625), the C-shaped Clubhouse (`G+2`, `14.95 m`) + `25 × 9 m` swimming pool, Futsal,
+  Cricket, Tennis and Basketball courts, NE Lake/Tank, 6 m fire driveways and Whitefield–Sarjapur Road — extracted from
+  the CAD Key Plan & Block Plan vectors and calibrated against the Sanction Plan (`60,399.33 m²` site area; Tower E
+  floor plate within 0.11 %).
 - Orientation from the drawing's north arrow (plan-up = 8.9° east of true north).
-- Sun position: NOAA algorithm, validated against NREL SPA to 0.003°.
+- Sun position: NOAA algorithm, validated against NREL SPA to 0.003°, with real-time shadows and a 10 cm sun-hours
+  heatmap that includes shading from Tower D (`17 m` north) and Tower E self-massing.
 - Heights are building constants in [`src/config/building.ts`](src/config/building.ts) (floor-to-floor 3.00 m).
   Unstated values are listed in [docs/assumptions.md](docs/assumptions.md).
 

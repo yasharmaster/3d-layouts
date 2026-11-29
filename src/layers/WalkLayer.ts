@@ -31,7 +31,7 @@ export class WalkLayer implements Layer {
 
   init(ctx: LayerContext): void {
     this.ctx = ctx;
-    const { camera, renderer, data, gui, bus } = ctx;
+    const { camera, renderer, data, bus } = ctx;
     const dom = renderer.domElement;
 
     this.plc = new PointerLockControls(camera, dom);
@@ -39,6 +39,7 @@ export class WalkLayer implements Layer {
     this.orbit.enabled = false;
     this.orbit.enableDamping = true;
     this.orbit.maxPolarAngle = Math.PI * 0.495;
+    this.orbit.maxDistance = 900;
 
     // viewpoints
     const facing: Record<string, number> = { BALN: 0, BALE: 90, BR1: 90, BR2: 0, MBR: 90, LIV: 90, KIT: 0, DIN: 180, FOY: 90 };
@@ -84,7 +85,7 @@ export class WalkLayer implements Layer {
     window.addEventListener('blur', () => this.keys.clear());
 
     // GUI
-    const f = gui.addFolder('View & navigation');
+    const f = ctx.engine.folder('View & navigation');
     const state = { viewpoint: this.viewpoints[2].name, mode: 'walk' as 'walk' | 'orbit' };
     f.add(state, 'mode', ['walk', 'orbit'])
       .name('Camera (V)')
@@ -100,6 +101,12 @@ export class WalkLayer implements Layer {
     this.state = state;
 
     bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? 90));
+    bus.on('orbit:frame', ({ target, position }) => {
+      this.setMode('orbit');
+      this.orbit.target.set(...target);
+      this.ctx.camera.position.set(...position);
+      this.orbit.update();
+    });
 
     // start in the foyer, looking into the living room
     const foy = data.rooms.find((r) => r.id === 'FOY')!;

@@ -10,7 +10,15 @@ export class Engine {
   readonly renderer: THREE.WebGLRenderer;
   readonly bus = new EventBus<AppEvents>();
   readonly gui: GUI;
-  readonly world: World = { colliders: [], occluders: [], slabs: [], hideInOrbit: [], pickable: [] };
+  readonly world: World = {
+    colliders: [],
+    occluders: [],
+    siteOccluders: [],
+    siteEnabled: true,
+    slabs: [],
+    hideInOrbit: [],
+    pickable: [],
+  };
   private layers: Layer[] = [];
   private clock = new THREE.Clock();
   private ctx!: LayerContext;
@@ -30,7 +38,7 @@ export class Engine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(this.renderer.domElement);
 
-    this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.05, 20000);
+    this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 6000);
     this.gui = new GUI({ title: 'E-1625 controls', width: 300 });
 
     window.addEventListener('resize', () => this.resize());

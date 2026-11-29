@@ -21,6 +21,9 @@ export interface OccluderBox {
 export interface World {
   colliders: Collider[];
   occluders: OccluderBox[];
+  /** Occluders from the rest of Tower E, neighbouring towers, and clubhouse (toggled with site visibility). */
+  siteOccluders: OccluderBox[];
+  siteEnabled: boolean;
   /** Horizontal slabs (polygon at height y) that block light, e.g. the slab of the floor above. */
   slabs: { y: number; polygon: [number, number][] }[];
   /** Objects that should be hidden in orbit / plan view (ceilings etc.). */
