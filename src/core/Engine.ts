@@ -1,17 +1,17 @@
 import * as THREE from 'three';
-import GUI from 'lil-gui';
 import type { ApartmentData } from './types';
 import type { Layer, LayerContext, World } from './Layer';
 import { EventBus, type AppEvents } from './EventBus';
 import { isMobileGpu, recommendedPixelRatio } from '../ui/device';
 import type { AssetUrlResolvers, LayoutConfig } from '../config/layoutConfig';
+import { InspectorUI } from '../ui/InspectorUI';
 
 export class Engine {
   readonly scene = new THREE.Scene();
   readonly camera: THREE.PerspectiveCamera;
   readonly renderer: THREE.WebGLRenderer;
   readonly bus = new EventBus<AppEvents>();
-  readonly gui: GUI;
+  readonly ui: InspectorUI;
   readonly world: World = {
     colliders: [],
     occluders: [],
@@ -49,13 +49,7 @@ export class Engine {
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 6000);
-    this.gui = new GUI({
-      title: config.controlsTitle || `${config.title} controls`,
-      width: window.innerWidth < 768 ? Math.min(280, window.innerWidth - 20) : 300,
-    });
-    if (window.innerWidth < 768 || window.innerHeight < 500) {
-      this.gui.close();
-    }
+    this.ui = new InspectorUI({ hasSite: config.hasSite !== false });
 
     const onResize = () => this.resize();
     window.addEventListener('resize', onResize);
@@ -71,7 +65,7 @@ export class Engine {
       renderer: this.renderer,
       data: this.data,
       config: this.config,
-      gui: this.gui,
+      ui: this.ui,
       bus: this.bus,
       world: this.world,
       planUpAzimuth: this.planUpAzimuth,
@@ -87,14 +81,6 @@ export class Engine {
 
   get<T extends Layer>(id: string): T | undefined {
     return this.layers.find((l) => l.id === id) as T | undefined;
-  }
-
-  private folders = new Map<string, GUI>();
-  /** Get or create a named GUI folder (shared between layers, e.g. "Layers"). */
-  folder(name: string): GUI {
-    let f = this.folders.get(name);
-    if (!f) this.folders.set(name, (f = this.gui.addFolder(name)));
-    return f;
   }
 
   start(): void {

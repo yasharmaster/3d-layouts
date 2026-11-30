@@ -19,7 +19,6 @@
     "build:jaipur-26x46": "node tools/jaipur-26x46-west-facing/build-house.mjs"
   },
   "dependencies": {
-    "lil-gui": "^0.21.0",
     "three": "^0.187.0"
   },
   "devDependencies": {

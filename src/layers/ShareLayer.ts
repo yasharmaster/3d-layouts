@@ -20,9 +20,20 @@ export class ShareLayer implements Layer {
     this.toastEl = document.getElementById('toast')!;
     this.bannerEl = document.getElementById('shared-banner')!;
 
-    const f = ctx.engine.folder('Tools');
-    f.add({ screenshot: () => this.captureScreenshot() }, 'screenshot').name('Capture PNG screenshot (P)');
-    f.add({ share: () => void this.copyShareLink() }, 'share').name('Copy shareable link');
+    const row = document.createElement('div');
+    row.className = 'ins-btn-row';
+    const shareBtn = document.createElement('button');
+    shareBtn.type = 'button';
+    shareBtn.className = 'ins-btn';
+    shareBtn.textContent = 'Copy share link';
+    shareBtn.addEventListener('click', () => void this.copyShareLink());
+    const shotBtn = document.createElement('button');
+    shotBtn.type = 'button';
+    shotBtn.className = 'ins-btn';
+    shotBtn.textContent = 'Capture PNG (P)';
+    shotBtn.addEventListener('click', () => this.captureScreenshot());
+    row.append(shareBtn, shotBtn);
+    ctx.ui.getSlot('layers-tools').appendChild(row);
 
     window.addEventListener('keydown', (e) => {
       const tag = (e.target as HTMLElement)?.tagName;

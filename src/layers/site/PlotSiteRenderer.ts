@@ -243,10 +243,6 @@ export function buildPlotSite(ctx: LayerContext, site: PlotSiteData): SiteRender
     ctx.bus.emit('orbit:frame', { target: ov.target, position: ov.position });
   };
   ctx.bus.on('view:campus', framePlot);
-  ctx.engine
-    .folder('View & navigation')
-    .add({ plot: framePlot }, 'plot')
-    .name(ctx.config.exteriorViewGuiLabel ?? 'Plot & street overview');
 
   return { group, labelsGroup };
 }

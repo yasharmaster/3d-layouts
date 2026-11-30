@@ -41,48 +41,100 @@ function escHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 }
 
-/** Direct-sun hours per 10 cm cell, 12-month summary, and named per-space shade attribution & deltas. */
+/** Direct-sun hours per 10 cm cell, 12-month summary, and live named per-space shade attribution & deltas. */
 export class SunHoursLayer implements Layer {
   readonly id = 'sunhours';
   private ctx!: LayerContext;
   private mesh: THREE.Mesh | null = null;
   settings = { cell: 0.1, step: 10, maxHours: 4, includeSiteShadows: true, visible: true };
-  private panel!: HTMLElement;
+  private shadeSlot!: HTMLElement;
+  private resultsSlot!: HTMLElement;
   private spaceProbes: SpaceProbe[] = [];
   private shadeCache: { key: string; reports: SpaceShadeReport[] } | null = null;
   private shadeListeners = new Set<(reports: SpaceShadeReport[]) => void>();
-  private panelMode: 'none' | 'daily' | 'annual' | 'shade' = 'none';
 
   init(ctx: LayerContext): void {
     this.ctx = ctx;
-    this.panel = document.getElementById('sunhours-panel')!;
+    this.shadeSlot = ctx.ui.getSlot('sun-shade');
+    this.resultsSlot = ctx.ui.getSlot('sun-results');
     this.spaceProbes = buildDefaultSpaceProbes(ctx.data);
 
-    const f = ctx.engine.folder('Sun');
-    f.add({ shade: () => this.showShadeReport() }, 'shade').name('▶ Shade & shadow-loss report');
-    f.add({ run: () => this.run() }, 'run').name('▶ Compute sun-hours for this date');
-    f.add({ annual: () => this.runAnnual() }, 'annual').name('▶ 12-month sun summary (21st)');
-    f.add(this.settings, 'includeSiteShadows')
-      .name('Include site/neighbour shadows')
-      .onChange(() => {
+    ctx.ui.addToggle('sun-toggles', {
+      label: 'Include site / neighbour shadows',
+      hint: ctx.config.siteOccludersNote ?? 'Surrounding buildings cast shadows on sun studies',
+      value: this.settings.includeSiteShadows,
+      onChange: (v) => {
+        this.settings.includeSiteShadows = v;
         this.invalidateShadeCache();
         this.emitShadeUpdate();
-      });
-    f.add(this.settings, 'cell', [0.05, 0.1, 0.2, 0.25]).name('Grid size (m)');
-    f.add(this.settings, 'step', [5, 10, 15, 30]).name('Time step (min)');
-    f.add(this.settings, 'maxHours', 1, 12, 0.5)
-      .name('Colour scale max (h)')
-      .onFinishChange(() => this.last && this.paint(this.last));
-    f.add(this.settings, 'visible')
-      .name('Show heatmap')
-      .onChange((v: boolean) => {
+      },
+    });
+
+    ctx.ui.addButton('sun-actions', {
+      label: '10 cm floor heatmap',
+      variant: 'primary',
+      onClick: () => this.run(),
+    });
+    ctx.ui.addButton('sun-actions', {
+      label: '12-month summary',
+      onClick: () => this.runAnnual(),
+    });
+
+    ctx.ui.addSelect('sun-advanced', {
+      label: 'Grid size',
+      options: [
+        { label: '5 cm (fine)', value: '0.05' },
+        { label: '10 cm (default)', value: '0.1' },
+        { label: '20 cm (fast)', value: '0.2' },
+        { label: '25 cm (coarse)', value: '0.25' },
+      ],
+      value: String(this.settings.cell),
+      onChange: (v) => {
+        this.settings.cell = Number(v);
+      },
+    });
+    ctx.ui.addSelect('sun-advanced', {
+      label: 'Time step',
+      options: [
+        { label: '5 min', value: '5' },
+        { label: '10 min', value: '10' },
+        { label: '15 min', value: '15' },
+        { label: '30 min', value: '30' },
+      ],
+      value: String(this.settings.step),
+      onChange: (v) => {
+        this.settings.step = Number(v);
+      },
+    });
+    ctx.ui.addSlider('sun-advanced', {
+      label: 'Heatmap scale max',
+      min: 1,
+      max: 12,
+      step: 0.5,
+      value: this.settings.maxHours,
+      format: (v) => `${v.toFixed(1)} h`,
+      onChange: (v) => {
+        this.settings.maxHours = v;
+      },
+      onFinishChange: () => {
+        if (this.last) this.paint(this.last);
+      },
+    });
+    ctx.ui.addToggle('sun-advanced', {
+      label: 'Show floor heatmap mesh',
+      value: this.settings.visible,
+      onChange: (v) => {
+        this.settings.visible = v;
         if (this.mesh) this.mesh.visible = v;
-        this.panel.classList.toggle('hidden', !v || !this.mesh);
-      });
+      },
+    });
 
     ctx.bus.on('sun:changed', ({ date }) => {
       this.emitShadeUpdate(date);
     });
+
+    // Render initial live shade attribution cards immediately
+    this.emitShadeUpdate();
   }
 
   /** Subscribe to live shade-attribution updates (fires whenever sun time/date or site-shadow setting changes). */
@@ -93,6 +145,10 @@ export class SunHoursLayer implements Layer {
 
   invalidateShadeCache(): void {
     this.shadeCache = null;
+  }
+
+  refreshShadeCards(): void {
+    this.emitShadeUpdate();
   }
 
   /**
@@ -133,64 +189,40 @@ export class SunHoursLayer implements Layer {
   }
 
   private emitShadeUpdate(date?: Date): void {
-    if (this.shadeListeners.size === 0 && this.panelMode !== 'shade') return;
     const reports = this.getShadeReports(date);
+    this.renderShadeCards(reports);
     this.shadeListeners.forEach((fn) => fn(reports));
-    if (this.panelMode === 'shade' && !this.panel.classList.contains('hidden')) {
-      this.renderShadePanel(reports);
-    }
   }
 
-  showShadeReport(): void {
-    this.panelMode = 'shade';
-    const reports = this.getShadeReports();
-    this.renderShadePanel(reports);
-  }
-
-  private renderShadePanel(reports: SpaceShadeReport[]): void {
+  private renderShadeCards(reports: SpaceShadeReport[]): void {
     const sun = this.ctx.engine.get<SunLayer>('sun');
     const utcOffset = this.ctx.config.site.utcOffsetHours;
     const nowLabel = fmtIST(sun?.date ?? new Date(), utcOffset);
-    const dateStr = sun?.dateStr ?? '';
-    const useSite = this.settings.includeSiteShadows && this.ctx.world.siteEnabled;
 
-    const cards = reports
+    this.shadeSlot.innerHTML = reports
       .map((r) => {
-        const liveHtml = r.live.sunlit
-          ? `<span style="color:#15803d;font-weight:600">At ${nowLabel}: in direct sun</span>`
-          : `<span style="color:#475569">At ${nowLabel}: shaded by <b>${escHtml(r.live.blockerLabel)}</b></span>`;
+        const liveClass = r.live.sunlit ? 'shade-live is-lit' : 'shade-live is-shaded';
+        const liveText = r.live.sunlit
+          ? `At ${nowLabel}: in direct sun`
+          : `At ${nowLabel}: shaded by <b>${escHtml(r.live.blockerLabel)}</b>`;
         const ivText = formatSunIntervals(r.intervals, utcOffset);
         const lossHtml =
           r.siteLossMinutes > 0
-            ? `<div style="margin-top:2px;color:#92400e">${r.siteBlockers
+            ? `<div class="shade-loss">${r.siteBlockers
                 .slice(0, 2)
                 .map((b) => `<b>${escHtml(b.label)}</b> costs ${b.minutesLost} min`)
                 .join(' · ')} (${formatSunIntervals(r.intervalsWithoutSite, utcOffset)} without site)</div>`
-            : `<div style="margin-top:2px;color:#64748b">Unobstructed by surrounding buildings on this date</div>`;
+            : `<div class="shade-clear">Unobstructed by surrounding buildings on this date</div>`;
         return (
-          `<div style="padding:6px 8px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:6px;background:#f8fafc">` +
-          `<div style="display:flex;justify-content:space-between;gap:8px;font-weight:600">` +
-          `<span>${escHtml(r.name)}</span><span>${r.sunHours.toFixed(1)} h sun</span>` +
-          `</div>` +
-          `<div style="font-size:11.5px;color:#475569">${ivText}</div>` +
-          `<div style="font-size:11.5px;margin-top:2px">${liveHtml}</div>` +
-          `<div style="font-size:11px">${lossHtml}</div>` +
+          `<div class="shade-card">` +
+          `<div class="shade-card-head"><span class="shade-name">${escHtml(r.name)}</span><span class="shade-hrs">${r.sunHours.toFixed(1)} h</span></div>` +
+          `<div class="shade-window">${ivText}</div>` +
+          `<div class="${liveClass}">${liveText}</div>` +
+          lossHtml +
           `</div>`
         );
       })
       .join('');
-
-    this.panel.innerHTML =
-      `<div class="panel-title">Shade &amp; Sun Windows (${escHtml(dateStr)}) <button id="sunhours-close" type="button" title="Hide">✕</button></div>` +
-      cards +
-      `<div class="muted">5-min probe sampling across balconies, OTS &amp; exterior windows · ` +
-      (useSite ? `includes surrounding site shadows.` : `site/neighbour shadows currently excluded.`) +
-      `</div>`;
-    this.panel.classList.remove('hidden');
-    document.getElementById('sunhours-close')?.addEventListener('click', () => {
-      this.panelMode = 'none';
-      this.panel.classList.add('hidden');
-    });
   }
 
   private samples: SunSample[] = [];
@@ -222,7 +254,6 @@ export class SunHoursLayer implements Layer {
     const res = computeSunHours(sun.date, config.site, this.ctx.planUpAzimuth, this.samples, occluders, world.slabs, this.settings.step);
     const ms = performance.now() - t0;
     this.last = res;
-    this.panelMode = 'daily';
     this.paint(res);
     this.table(res, sun.dateStr, ms, useSite ? world.siteOccluders.length : 0);
   }
@@ -291,19 +322,16 @@ export class SunHoursLayer implements Layer {
       .join('');
     const none = rows.filter((x) => x.max === 0).map((x) => x.r.name);
     const siteDesc = config.siteOccludersNote ?? 'surrounding site buildings';
-    this.panel.innerHTML =
-      `<div class="panel-title">Direct sun on ${escHtml(dateStr)} <button id="sunhours-close" type="button" title="Hide">✕</button></div>` +
-      `<div class="table-wrap"><table><thead><tr><th>Space</th><th>Max</th><th>Lit area</th><th>Sun window (IST)</th></tr></thead><tbody>${tr}</tbody></table></div>` +
-      (none.length ? `<div class="muted">No direct sun on the floor: ${escHtml(none.join(', '))}</div>` : '') +
-      `<div class="muted">Floor-level sampling, ${this.grid.cell} m grid, ${res.stepMinutes}-min steps, ${this.samples.length} points, ${ms.toFixed(0)} ms. ` +
-      `Occluders: walls, roof slab, sunshades, railings` +
-      (siteBoxCount > 0
-        ? `, plus ${escHtml(siteDesc)} (${siteBoxCount} site boxes).</div>`
-        : ` (site/neighbour shadows excluded).</div>`);
-    this.panel.classList.remove('hidden');
+    this.resultsSlot.innerHTML =
+      `<div class="sun-results-card">` +
+      `<div class="panel-title">Floor direct sun (${escHtml(dateStr)}) <button id="sunhours-close" type="button" title="Hide results">✕</button></div>` +
+      `<div class="table-wrap"><table><thead><tr><th>Space</th><th>Max</th><th>Lit</th><th>Window</th></tr></thead><tbody>${tr}</tbody></table></div>` +
+      (none.length ? `<div class="muted">No direct floor sun: ${escHtml(none.join(', '))}</div>` : '') +
+      `<div class="muted">${this.grid.cell} m grid · ${res.stepMinutes}-min steps · ${this.samples.length} pts (${ms.toFixed(0)} ms). ` +
+      (siteBoxCount > 0 ? `Includes ${escHtml(siteDesc)}.` : `Site/neighbour shadows excluded.`) +
+      `</div></div>`;
     document.getElementById('sunhours-close')?.addEventListener('click', () => {
-      this.panelMode = 'none';
-      this.panel.classList.add('hidden');
+      this.resultsSlot.innerHTML = '';
     });
   }
 
@@ -337,8 +365,8 @@ export class SunHoursLayer implements Layer {
 
     const cellBg = (h: number) => {
       if (h <= 0.05) return '';
-      const alpha = Math.min(0.45, (h / 8) * 0.45 + 0.08);
-      return ` style="background:rgba(245,158,11,${alpha.toFixed(2)})"`;
+      const alpha = Math.min(0.42, (h / 8) * 0.42 + 0.08);
+      return ` style="background:rgba(24,78,84,${alpha.toFixed(2)})"`;
     };
 
     const tr = litRows
@@ -351,17 +379,15 @@ export class SunHoursLayer implements Layer {
       .join('');
 
     const siteDesc = config.siteOccludersNote ?? 'surrounding site shadows';
-    this.panelMode = 'annual';
-    this.panel.innerHTML =
-      `<div class="panel-title">12-Month Direct Sun Summary (${year}, 21st of each month) <button id="sunhours-close" type="button" title="Hide">✕</button></div>` +
+    this.resultsSlot.innerHTML =
+      `<div class="sun-results-card">` +
+      `<div class="panel-title">12-Month Direct Sun (${year}, 21st) <button id="sunhours-close" type="button" title="Hide results">✕</button></div>` +
       `<div class="table-wrap"><table><thead><tr><th>Space</th>${months.map((m) => `<th>${m}</th>`).join('')}<th>Avg</th></tr></thead><tbody>${tr}</tbody></table></div>` +
-      `<div class="muted">Max direct-sun hours/day per space (${cell} m grid, 20-min steps, ${ms.toFixed(0)} ms). ` +
-      (useSite ? `Includes ${escHtml(siteDesc)} (${world.siteOccluders.length} site boxes).` : `Site/neighbour shadows excluded.`) +
-      `</div>`;
-    this.panel.classList.remove('hidden');
+      `<div class="muted">Max h/day (${cell} m grid, 20-min steps, ${ms.toFixed(0)} ms). ` +
+      (useSite ? `Includes ${escHtml(siteDesc)}.` : `Site/neighbour shadows excluded.`) +
+      `</div></div>`;
     document.getElementById('sunhours-close')?.addEventListener('click', () => {
-      this.panelMode = 'none';
-      this.panel.classList.add('hidden');
+      this.resultsSlot.innerHTML = '';
     });
   }
 }

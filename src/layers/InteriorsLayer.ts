@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import type GUI from 'lil-gui';
-import type { Controller } from 'lil-gui';
 import type { Layer, LayerContext } from '../core/Layer';
+import type { ControlHandle } from '../ui/InspectorUI';
 import { rectCenter } from '../core/types';
 import type {
   CatalogItem,
@@ -66,8 +65,12 @@ export class InteriorsLayer implements Layer {
   private viewMode: 'walk' | 'orbit' = 'walk';
 
   private panel!: HTMLElement;
-  private guiFolder!: GUI;
-  private designCtrl: Controller | null = null;
+  private designCtrl: ControlHandle<string> | null = null;
+  private editToggleCtrl: ControlHandle<boolean> | null = null;
+  private lightsToggleCtrl: ControlHandle<boolean> | null = null;
+  private cctSliderCtrl: ControlHandle<number> | null = null;
+  private intensitySliderCtrl: ControlHandle<number> | null = null;
+  private moodButtons: { id: 'day' | 'evening' | 'night'; el: HTMLButtonElement }[] = [];
   private guiState = {
     designId: 'bare-shell',
     editing: false,
@@ -190,6 +193,10 @@ export class InteriorsLayer implements Layer {
     this.guiState.lightsOn = this.activeDesign.lighting.enabled;
     this.guiState.cctK = this.activeDesign.lighting.cctK;
     this.guiState.intensity = this.activeDesign.lighting.intensity;
+    this.designCtrl?.setValue(this.activeDesign.id);
+    this.lightsToggleCtrl?.setValue(this.guiState.lightsOn);
+    this.cctSliderCtrl?.setValue(this.guiState.cctK);
+    this.intensitySliderCtrl?.setValue(this.guiState.intensity);
     if (persistActive) {
       this.stored.activeId = this.activeDesign.id;
       saveStoredDesigns(this.stored, this.ctx.config.storageKey);
@@ -205,102 +212,142 @@ export class InteriorsLayer implements Layer {
   }
 
   private setupGui(): void {
-    const layersFolder = this.ctx.engine.folder('Layers');
-    layersFolder
-      .add(this, 'visible')
-      .name('Interiors (furniture & finishes)')
-      .onChange((v: boolean) => {
+    const ui = this.ctx.ui;
+    ui.addToggle('layers-toggles', {
+      label: 'Interiors (furniture & finishes)',
+      value: this.visible,
+      onChange: (v) => {
+        this.visible = v;
         this.rootGroup.visible = v;
         this.syncColliders();
-      });
+      },
+    });
 
-    this.guiFolder = this.ctx.engine.folder('Interiors');
     this.rebuildDesignDropdown();
 
-    this.guiFolder
-      .add(this.guiState, 'editing')
-      .name('Edit interiors (E)')
-      .listen()
-      .onChange((v: boolean) => this.setEditing(v));
+    const presetActions = document.createElement('div');
+    presetActions.className = 'ins-btn-row';
+    const makeAction = (label: string, onClick: () => void) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ins-btn is-subtle';
+      b.textContent = label;
+      b.addEventListener('click', onClick);
+      return b;
+    };
+    presetActions.append(
+      makeAction('Save as…', () => this.saveAsNewDesign()),
+      makeAction('Reset', () => this.resetCurrentDesign()),
+      makeAction('Export', () => this.exportDesignJson()),
+      makeAction('Import', () => this.fileInputJson.click()),
+      makeAction('+ .glb', () => this.fileInputGlb.click()),
+    );
+    ui.getSlot('interiors-design').appendChild(presetActions);
 
-    this.guiFolder
-      .add(this.guiState, 'lightsOn')
-      .name('Interior lights')
-      .listen()
-      .onChange((v: boolean) => {
+    // Day / Evening / Night lighting mood segmented control
+    const moodTitle = document.createElement('h2');
+    moodTitle.className = 'ins-section-title';
+    moodTitle.textContent = 'Lighting & mood';
+    const moodBar = document.createElement('div');
+    moodBar.className = 'ins-seg';
+    moodBar.setAttribute('role', 'group');
+    moodBar.setAttribute('aria-label', 'Lighting mood presets');
+    const moods: { id: 'day' | 'evening' | 'night'; label: string; minutes: number; lights: boolean }[] = [
+      { id: 'day', label: 'Day', minutes: 9 * 60, lights: false },
+      { id: 'evening', label: 'Evening', minutes: 19 * 60 + 30, lights: true },
+      { id: 'night', label: 'Night', minutes: 21 * 60 + 30, lights: true },
+    ];
+    this.moodButtons = moods.map((m) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = m.label;
+      if (m.id === 'day') btn.classList.add('is-active');
+      btn.addEventListener('click', () => {
+        this.setActiveMoodButton(m.id);
+        this.previewLightingTime(m.minutes, m.lights);
+      });
+      moodBar.appendChild(btn);
+      return { id: m.id, el: btn };
+    });
+    const lightSlot = ui.getSlot('interiors-lighting');
+    lightSlot.append(moodTitle, moodBar);
+
+    this.lightsToggleCtrl = ui.addToggle('interiors-lighting', {
+      label: 'Interior lights',
+      value: this.guiState.lightsOn,
+      onChange: (v) => {
+        this.guiState.lightsOn = v;
         this.activeDesign.lighting.enabled = v;
         this.persistCurrentDesign();
         this.rebuildFinishesOnly();
         this.renderPanel();
-      });
-
-    this.guiFolder
-      .add(this.guiState, 'cctK', 2200, 6000, 100)
-      .name('Light temp (K)')
-      .listen()
-      .onChange((v: number) => {
+      },
+    });
+    this.cctSliderCtrl = ui.addSlider('interiors-lighting', {
+      label: 'Light warmth',
+      min: 2200,
+      max: 6000,
+      step: 100,
+      value: this.guiState.cctK,
+      format: (v) => `${v} K`,
+      onChange: (v) => {
+        this.guiState.cctK = v;
         this.activeDesign.lighting.cctK = v;
         this.persistCurrentDesign();
         this.rebuildFinishesOnly();
-      });
-
-    this.guiFolder
-      .add(this.guiState, 'intensity', 0.2, 1.5, 0.05)
-      .name('Light brightness')
-      .listen()
-      .onChange((v: number) => {
+      },
+    });
+    this.intensitySliderCtrl = ui.addSlider('interiors-lighting', {
+      label: 'Light brightness',
+      min: 0.2,
+      max: 1.5,
+      step: 0.05,
+      value: this.guiState.intensity,
+      format: (v) => `${Math.round(v * 100)}%`,
+      onChange: (v) => {
+        this.guiState.intensity = v;
         this.activeDesign.lighting.intensity = v;
         this.persistCurrentDesign();
         this.rebuildFinishesOnly();
-      });
+      },
+    });
 
-    this.guiFolder
-      .add({ day: () => this.previewLightingTime(9 * 60, false) }, 'day')
-      .name('Preview: Day (09:00 IST)');
-    this.guiFolder
-      .add({ evening: () => this.previewLightingTime(19 * 60 + 30, true) }, 'evening')
-      .name('Preview: Evening (19:30 IST)');
-    this.guiFolder
-      .add({ night: () => this.previewLightingTime(21 * 60 + 30, true) }, 'night')
-      .name('Preview: Night (21:30 IST)');
+    const editorSlot = ui.getSlot('interiors-editor');
+    this.editToggleCtrl = ui.addToggle('interiors-editor', {
+      label: 'Edit furniture & finishes (E)',
+      hint: 'Drag, rotate, resize & check clearances',
+      value: this.guiState.editing,
+      onChange: (v) => this.setEditing(v),
+    });
+    // Place the embedded editor panel cleanly below the Edit toggle
+    editorSlot.appendChild(this.panel);
+  }
 
-    this.guiFolder
-      .add({ saveAs: () => this.saveAsNewDesign() }, 'saveAs')
-      .name('Save as new design…');
-    this.guiFolder
-      .add({ reset: () => this.resetCurrentDesign() }, 'reset')
-      .name('Reset current preset');
-    this.guiFolder
-      .add({ exportJson: () => this.exportDesignJson() }, 'exportJson')
-      .name('Export design JSON');
-    this.guiFolder
-      .add({ importJson: () => this.fileInputJson.click() }, 'importJson')
-      .name('Import design JSON');
-    this.guiFolder
-      .add({ importGlb: () => this.fileInputGlb.click() }, 'importGlb')
-      .name('Import custom .glb / .gltf');
+  private setActiveMoodButton(active: 'day' | 'evening' | 'night'): void {
+    for (const m of this.moodButtons) {
+      m.el.classList.toggle('is-active', m.id === active);
+    }
   }
 
   private rebuildDesignDropdown(): void {
-    const entries = this.getAllDesignEntries();
-    const options: Record<string, string> = {};
-    for (const e of entries) options[e.name] = e.id;
-
+    const options = this.getAllDesignEntries().map((e) => ({ label: e.name, value: e.id }));
     if (this.designCtrl) {
-      this.designCtrl.options(options);
+      this.designCtrl.setOptions?.(options);
       this.designCtrl.setValue(this.activeDesign.id);
       return;
     }
-    this.designCtrl = this.guiFolder
-      .add(this.guiState, 'designId', options)
-      .name('Design')
-      .listen()
-      .onChange((id: string) => this.loadDesignById(id, true));
+    this.designCtrl = this.ctx.ui.addSelect('interiors-design', {
+      label: 'Design preset',
+      options,
+      value: this.activeDesign.id,
+      onChange: (id) => this.loadDesignById(id, true),
+    });
   }
 
   private previewLightingTime(minutes: number, enableLights: boolean): void {
     this.activeDesign.lighting.enabled = enableLights;
     this.guiState.lightsOn = enableLights;
+    this.lightsToggleCtrl?.setValue(enableLights);
     // If bare shell has no fixtures yet, add default room downlights so night preview illuminates cleanly
     if (enableLights && this.activeDesign.lighting.fixtures.length === 0) {
       const sch = this.builtins.get('schedule-c');
@@ -354,9 +401,13 @@ export class InteriorsLayer implements Layer {
   setEditing(on: boolean): void {
     this.editing = on;
     this.guiState.editing = on;
+    this.editToggleCtrl?.setValue(on);
     this.panel.classList.toggle('hidden', !on);
     document.body.classList.toggle('editing-interiors', on);
     this.ctx.bus.emit('interaction:suppressPointerLock', { source: 'interiors-edit', suppressed: on });
+    if (on) {
+      this.ctx.ui.setActiveTab('interiors', true);
+    }
     if (on && document.pointerLockElement) {
       document.exitPointerLock?.();
     }
@@ -400,6 +451,9 @@ export class InteriorsLayer implements Layer {
     this.guiState.lightsOn = this.activeDesign.lighting.enabled;
     this.guiState.cctK = this.activeDesign.lighting.cctK;
     this.guiState.intensity = this.activeDesign.lighting.intensity;
+    this.lightsToggleCtrl?.setValue(this.guiState.lightsOn);
+    this.cctSliderCtrl?.setValue(this.guiState.cctK);
+    this.intensitySliderCtrl?.setValue(this.guiState.intensity);
     this.rebuildScene();
     this.renderPanel();
     return { loadedCustom };

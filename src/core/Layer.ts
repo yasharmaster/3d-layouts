@@ -1,9 +1,9 @@
 import type * as THREE from 'three';
-import type GUI from 'lil-gui';
 import type { ApartmentData, PlanRect } from './types';
 import type { EventBus, AppEvents } from './EventBus';
 import type { Engine } from './Engine';
 import type { LayoutConfig } from '../config/layoutConfig';
+import type { InspectorUI } from '../ui/InspectorUI';
 
 /** A vertical obstacle on plan, occupying [yMin, yMax] above the unit's finished floor. */
 export interface Collider extends PlanRect {
@@ -54,7 +54,7 @@ export interface LayerContext {
   renderer: THREE.WebGLRenderer;
   data: ApartmentData;
   config: LayoutConfig;
-  gui: GUI;
+  ui: InspectorUI;
   bus: EventBus<AppEvents>;
   world: World;
   /** Azimuth of plan-up, clockwise from true north (deg). */

@@ -21,7 +21,6 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
     <div id="loading">Loading ${safeTitle}…</div>
 
     <div id="crosshair"></div>
-    <div id="info-floor" class="info"></div>
 
     <nav id="view-controls" class="vc" role="toolbar" aria-label="View controls">
       <div id="vc-caption" class="vc-caption">3D cutaway</div>
@@ -56,6 +55,86 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
       </div>
     </nav>
 
+    <button id="inspector-open-btn" class="hidden" type="button" aria-label="Open layout inspector">
+      <span>Inspector</span>
+    </button>
+
+    <aside id="inspector" class="inspector" aria-label="Layout inspector">
+      <button id="ins-sheet-handle" class="ins-grab" type="button" aria-expanded="false">
+        <span class="ins-grab-pill" aria-hidden="true"></span>
+        <span class="ins-grab-label">Explore · Sun · Interiors · Layers</span>
+      </button>
+
+      <header class="ins-head">
+        <div class="ins-head-top">
+          <a class="ins-back" href="${safeHub}">← All 3D layouts</a>
+          <button id="ins-close" type="button" title="Collapse inspector" aria-label="Collapse inspector">✕</button>
+        </div>
+        <div>
+          <h1 class="ins-title">${safeTitle}</h1>
+          <p class="ins-sub">${safeSub}</p>
+        </div>
+        <div class="ins-cta-row">
+          <button id="ins-step-btn" class="ins-btn is-primary" type="button" aria-pressed="false">Step inside</button>
+          <button id="ins-top-btn" class="ins-btn" type="button" title="Top-down plan view">Top plan</button>
+          <button id="ins-site-btn" class="ins-btn" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
+        </div>
+      </header>
+
+      <div class="ins-tabs" role="tablist" aria-label="Inspector sections">
+        <button class="ins-tab is-active" type="button" role="tab" data-ins-tab="explore" aria-selected="true">Explore</button>
+        <button class="ins-tab" type="button" role="tab" data-ins-tab="sun" aria-selected="false">Sun</button>
+        <button class="ins-tab" type="button" role="tab" data-ins-tab="interiors" aria-selected="false">Interiors</button>
+        <button class="ins-tab" type="button" role="tab" data-ins-tab="layers" aria-selected="false">Layers</button>
+      </div>
+
+      <div class="ins-body">
+        <section class="ins-panel" role="tabpanel" data-ins-panel="explore">
+          <div data-ins-slot="explore-specs"></div>
+          <div>
+            <h2 class="ins-section-title">Viewpoints &amp; rooms</h2>
+            <div data-ins-slot="explore-viewpoints" class="vp-list"></div>
+          </div>
+          <div data-ins-slot="explore-extra" class="ins-stack"></div>
+        </section>
+
+        <section class="ins-panel hidden" role="tabpanel" data-ins-panel="sun">
+          <div data-ins-slot="sun-summary"></div>
+          <div data-ins-slot="sun-toggles" class="ins-stack"></div>
+          <div>
+            <h2 class="ins-section-title">Shade &amp; sun windows</h2>
+            <div data-ins-slot="sun-shade" class="shade-list"></div>
+          </div>
+          <div data-ins-slot="sun-actions" class="ins-btn-grid"></div>
+          <div data-ins-slot="sun-results"></div>
+          <details class="ins-details">
+            <summary>Advanced sun &amp; heatmap settings</summary>
+            <div data-ins-slot="sun-advanced" class="ins-details-body"></div>
+          </details>
+        </section>
+
+        <section class="ins-panel hidden" role="tabpanel" data-ins-panel="interiors">
+          <div data-ins-slot="interiors-design" class="ins-stack"></div>
+          <div data-ins-slot="interiors-lighting" class="ins-stack"></div>
+          <div data-ins-slot="interiors-editor" class="ins-stack">
+            <div id="interior-panel" class="hidden is-embedded" role="region" aria-label="Interior customiser"></div>
+          </div>
+        </section>
+
+        <section class="ins-panel hidden" role="tabpanel" data-ins-panel="layers">
+          <div>
+            <h2 class="ins-section-title">Visibility</h2>
+            <div data-ins-slot="layers-toggles" class="ins-stack"></div>
+          </div>
+          <div>
+            <h2 class="ins-section-title">Tools</h2>
+            <div data-ins-slot="layers-tools" class="ins-stack"></div>
+          </div>
+          <div data-ins-slot="layers-accuracy"></div>
+        </section>
+      </div>
+    </aside>
+
     <div id="help-popover" class="hidden" role="dialog" aria-label="Navigation controls">
       <div class="help-head">
         <div>
@@ -76,16 +155,12 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
         <ul>
           <li><b>3D cutaway:</b> one-finger rotate · two-finger pinch to zoom &amp; pan</li>
           <li><b>Step inside:</b> left joystick to walk (outer ring faster) · drag screen to look</li>
-          <li><b>Sun button:</b> open date &amp; time scrubber · <b>Compass:</b> snap North / Plan-Up</li>
+          <li><b>Bottom sheet:</b> tap bar to explore rooms, sun shade, interiors &amp; layers</li>
         </ul>
       </div>
     </div>
 
     <button id="hud-restore" class="hidden" type="button" title="Show interface (H)">Show UI (H)</button>
-
-    <div id="mobile-bar" role="toolbar" aria-label="Quick room navigation">
-      <select id="mobile-goto" aria-label="Go to room"></select>
-    </div>
 
     <div id="touch-joystick" class="hidden" aria-label="Walk joystick">
       <span class="joy-dir joy-up" aria-hidden="true">▲</span>
@@ -104,8 +179,6 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
       </div>
       <canvas id="minimap-canvas"></canvas>
     </div>
-    <div id="sunhours-panel" class="hidden"></div>
-    <div id="interior-panel" class="hidden" role="region" aria-label="Interior customiser"></div>
     <div id="walk-hint" class="hidden" aria-live="polite"></div>
     <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 

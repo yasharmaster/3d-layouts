@@ -111,9 +111,24 @@ export class SunLayer implements Layer {
         } else this.set(map[p], this.minutes);
       }),
     );
-    const f = ctx.engine.folder('Sun');
-    f.add(this, 'speed', 5, 240, 5).name('Play speed (min/s)');
-    f.add(this.light, 'castShadow').name('Shadows');
+    ctx.ui.addToggle('sun-toggles', {
+      label: 'Real-time 3D shadows',
+      value: this.light.castShadow,
+      onChange: (v) => {
+        this.light.castShadow = v;
+      },
+    });
+    ctx.ui.addSlider('sun-advanced', {
+      label: 'Play speed',
+      min: 5,
+      max: 240,
+      step: 5,
+      value: this.speed,
+      format: (v) => `${v} min/s`,
+      onChange: (v) => {
+        this.speed = v;
+      },
+    });
     ctx.bus.on('sun:setTime', ({ minutes }) => this.set(this.dateStr, minutes));
     this.set(this.dateStr, this.minutes);
   }
@@ -186,9 +201,18 @@ export class SunLayer implements Layer {
     this.hemi.intensity = 0.25 + 1.1 * day;
     this.ctx.renderer.toneMappingExposure = 0.25 + 0.35 * day;
     const t = sunTimes(this.date, site.latitude, site.longitude, site.utcOffsetHours);
+    const sunrise = fmtIST(t.sunrise, site.utcOffsetHours);
+    const noon = fmtIST(t.solarNoon, site.utcOffsetHours);
+    const sunset = fmtIST(t.sunset, site.utcOffsetHours);
     this.el.readout.innerHTML =
       `Sun <b>${p.elevation.toFixed(1)}°</b> high, azimuth <b>${p.azimuth.toFixed(1)}°</b> ` +
-      `· sunrise ${fmtIST(t.sunrise, site.utcOffsetHours)} · solar noon ${fmtIST(t.solarNoon, site.utcOffsetHours)} (${t.noonElevation.toFixed(1)}°) · sunset ${fmtIST(t.sunset, site.utcOffsetHours)}`;
+      `· sunrise ${sunrise} · solar noon ${noon} (${t.noonElevation.toFixed(1)}°) · sunset ${sunset}`;
+    const summarySlot = this.ctx.ui.getSlot('sun-summary');
+    summarySlot.innerHTML =
+      `<div class="sun-meta-card">` +
+      `<div><b>${this.dateStr}</b> · <b>${pad(Math.floor(this.minutes / 60))}:${pad(Math.floor(this.minutes % 60))} IST</b> · alt <b>${p.elevation.toFixed(1)}°</b> · az <b>${p.azimuth.toFixed(0)}°</b></div>` +
+      `<div>Sunrise <b>${sunrise}</b> · Noon <b>${noon}</b> · Sunset <b>${sunset}</b></div>` +
+      `</div>`;
     this.ctx.bus.emit('sun:changed', { date: this.date, elevation: p.elevation, azimuth: p.azimuth, direction: dir });
   }
 

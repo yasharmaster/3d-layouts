@@ -1,0 +1,90 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { ApartmentData } from '../src/core/types';
+import type { LayoutConfig } from '../src/config/layoutConfig';
+import {
+  bearingToCardinal,
+  buildArchitecturalSpecs,
+  formatOrdinal,
+  initialInspectorVisibility,
+  nextMobileSheetState,
+} from '../src/ui/inspectorState';
+
+const root = resolve(import.meta.dirname, '..');
+const bgsanApt = JSON.parse(
+  readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/apartment.json'), 'utf8'),
+) as ApartmentData;
+const bgsanCfg = JSON.parse(
+  readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/config.json'), 'utf8'),
+) as LayoutConfig;
+const jaipurApt = JSON.parse(
+  readFileSync(resolve(root, 'public/layouts/jaipur-26x46-west-facing/apartment.json'), 'utf8'),
+) as ApartmentData;
+const jaipurCfg = JSON.parse(
+  readFileSync(resolve(root, 'public/layouts/jaipur-26x46-west-facing/config.json'), 'utf8'),
+) as LayoutConfig;
+
+describe('Inspector ordinal & bearing helpers (Phase 4)', () => {
+  it('formats English floor ordinals accurately without 21th/22th/23th bugs', () => {
+    expect(formatOrdinal(1)).toBe('1st');
+    expect(formatOrdinal(2)).toBe('2nd');
+    expect(formatOrdinal(3)).toBe('3rd');
+    expect(formatOrdinal(4)).toBe('4th');
+    expect(formatOrdinal(11)).toBe('11th');
+    expect(formatOrdinal(12)).toBe('12th');
+    expect(formatOrdinal(13)).toBe('13th');
+    expect(formatOrdinal(16)).toBe('16th');
+    expect(formatOrdinal(21)).toBe('21st');
+    expect(formatOrdinal(22)).toBe('22nd');
+    expect(formatOrdinal(23)).toBe('23rd');
+    expect(formatOrdinal(27)).toBe('27th');
+  });
+
+  it('converts azimuth bearings to 8-point cardinal labels', () => {
+    expect(bearingToCardinal(0)).toBe('N');
+    expect(bearingToCardinal(8.871)).toBe('N');
+    expect(bearingToCardinal(90)).toBe('E');
+    expect(bearingToCardinal(270)).toBe('W');
+    expect(bearingToCardinal(355)).toBe('N');
+  });
+});
+
+describe('Architectural spec card builder (Phase 4)', () => {
+  it('builds high-rise floor height, carpet, saleable, and orientation specs for Brigade Sanctuary', () => {
+    const specs = buildArchitecturalSpecs(bgsanCfg, bgsanApt, bgsanApt.source.planNorthArrowDeg);
+    const byLabel = new Map(specs.map((s) => [s.label, s.value]));
+    expect(byLabel.get('Floor height')).toContain('16th');
+    expect(byLabel.get('Clear ceiling')).toBe('2.85 m');
+    expect(byLabel.get('Carpet area')).toBe('102.7 m²');
+    expect(byLabel.get('Saleable area')).toContain('sq ft');
+    expect(byLabel.get('Plan-up faces')).toContain('8.9° N');
+  });
+
+  it('builds ground-floor plinth, plot area, and due-East bearing specs for Jaipur Residence', () => {
+    const specs = buildArchitecturalSpecs(jaipurCfg, jaipurApt, jaipurApt.source.planNorthArrowDeg);
+    const byLabel = new Map(specs.map((s) => [s.label, s.value]));
+    expect(byLabel.get('Plinth level')).toContain('Ground');
+    expect(byLabel.get('Plinth level')).toContain('0.76 m');
+    expect(byLabel.get('Plot area')).toBe('1,196 sq ft');
+    expect(byLabel.get('Plan-up faces')).toBe('90.0° E');
+  });
+});
+
+describe('Inspector desktop & mobile bottom-sheet state machine (Phase 4)', () => {
+  it('opens on desktop and starts collapsed on mobile so the 3D scene is never covered on load', () => {
+    expect(initialInspectorVisibility(false)).toEqual({ desktopOpen: true, mobileSheet: 'collapsed' });
+    expect(initialInspectorVisibility(true)).toEqual({ desktopOpen: false, mobileSheet: 'collapsed' });
+  });
+
+  it('cycles mobile sheet states cleanly across toggle, openTab, expand, and collapse', () => {
+    expect(nextMobileSheetState('collapsed', 'toggle')).toBe('half');
+    expect(nextMobileSheetState('half', 'toggle')).toBe('full');
+    expect(nextMobileSheetState('full', 'toggle')).toBe('collapsed');
+    expect(nextMobileSheetState('collapsed', 'openTab')).toBe('half');
+    expect(nextMobileSheetState('half', 'openTab')).toBe('half');
+    expect(nextMobileSheetState('full', 'openTab')).toBe('full');
+    expect(nextMobileSheetState('half', 'expand')).toBe('full');
+    expect(nextMobileSheetState('full', 'collapse')).toBe('collapsed');
+  });
+});

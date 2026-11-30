@@ -37,8 +37,26 @@ export class OverlayLayer implements Layer {
     this.mesh.name = 'plan-overlay';
     ctx.scene.add(this.mesh);
 
-    const f = ctx.engine.folder('Layers');
-    f.add(this.mesh, 'visible').name('Drawing overlay on floor');
-    f.add(mat, 'opacity', 0.1, 1, 0.05).name('Overlay opacity');
+    let opacityCtrl: ReturnType<typeof ctx.ui.addSlider> | null = null;
+    ctx.ui.addToggle('layers-toggles', {
+      label: 'CAD drawing overlay',
+      value: false,
+      onChange: (v) => {
+        if (this.mesh) this.mesh.visible = v;
+        opacityCtrl?.setVisible(v);
+      },
+    });
+    opacityCtrl = ctx.ui.addSlider('layers-toggles', {
+      label: 'Drawing overlay opacity',
+      min: 0.1,
+      max: 1,
+      step: 0.05,
+      value: mat.opacity,
+      format: (v) => `${Math.round(v * 100)}%`,
+      onChange: (v) => {
+        mat.opacity = v;
+      },
+    });
+    opacityCtrl.setVisible(false);
   }
 }

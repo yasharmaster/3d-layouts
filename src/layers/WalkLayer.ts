@@ -44,7 +44,7 @@ export class WalkLayer implements Layer {
   private rail!: ViewControlsRail;
   private keys = new Set<string>();
   private walkHintEl: HTMLElement | null = null;
-  private mobileGotoSel: HTMLSelectElement | null = null;
+  private vpButtons = new Map<string, HTMLButtonElement>();
   /** Current walkable foot elevation above unit FFL (m): porch, indoor, stair, or terrace. */
   private footY = 0;
   private startVp!: Viewpoint;
@@ -126,7 +126,7 @@ export class WalkLayer implements Layer {
       }
       if (this.isTopView) {
         this.isTopView = false;
-        this.rail.syncMode(this.mode, false);
+        this.syncModeUi();
       }
     });
 
@@ -224,36 +224,38 @@ export class WalkLayer implements Layer {
       bus.on('sun:changed', () => this.rail.setSunMinutes(sun.minutes));
     }
 
-    // GUI (temporary until Phase 4 replaces lil-gui with InspectorUI)
-    const f = ctx.engine.folder('View & navigation');
-    const state = {
+    // Inspector Drawer header actions & Explore tab viewpoints
+    ctx.ui.setPrimaryActions({
+      onStepToggle: () => {
+        if (this.mode === 'orbit') this.stepInside();
+        else this.setMode('orbit');
+      },
+      onTopView: () => this.topView(),
+      onSiteOverview: () => ctx.bus.emit('view:campus', {}),
+    });
+
+    this.state = {
       viewpoint: this.startVp.name,
-      mode: 'orbit' as 'walk' | 'orbit',
-      touchControls: 'auto' as TouchControlsVisibility,
+      mode: 'orbit',
+      touchControls: 'auto',
     };
-    f.add(state, 'mode', ['orbit', 'walk'])
-      .name('Camera (V)')
-      .onChange((m: 'walk' | 'orbit') => this.setMode(m))
-      .listen();
-    f.add(state, 'viewpoint', this.viewpoints.map((v) => v.name))
-      .name('Go to')
-      .listen()
-      .onChange((name: string) => {
-        const v = this.viewpoints.find((p) => p.name === name);
-        if (v) this.jumpToViewpoint(v);
-      });
-    f.add({ top: () => this.topView() }, 'top').name('Plan view (from above)');
-    f.add(state, 'touchControls', ['auto', 'show', 'hide'])
-      .name('On-screen controls')
-      .onChange((m: TouchControlsVisibility) => {
+    this.buildViewpointList();
+
+    ctx.ui.addSelect('explore-extra', {
+      label: 'On-screen joystick',
+      options: [
+        { label: 'Auto (touch)', value: 'auto' },
+        { label: 'Always show', value: 'show' },
+        { label: 'Always hide', value: 'hide' },
+      ],
+      value: this.state.touchControls,
+      onChange: (v) => {
+        const m = v as TouchControlsVisibility;
+        this.state.touchControls = m;
         this.touch.setVisibilityMode(m);
         this.syncWalkHint();
-      });
-    f.add({ help: () => this.toggleHelp() }, 'help').name('Controls help (?)');
-    this.state = state;
-
-    // Mobile room dropdown
-    this.initMobileBar();
+      },
+    });
 
     bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? config.startHeadingDeg));
     bus.on('orbit:frame', ({ target, position }) => {
@@ -262,7 +264,7 @@ export class WalkLayer implements Layer {
       this.orbit.target.set(...target);
       this.ctx.camera.position.set(...position);
       this.orbit.update();
-      this.rail.syncMode('orbit', false);
+      this.syncModeUi();
     });
     bus.on('interaction:lock', ({ locked }) => {
       this.interactionLocked = locked;
@@ -278,13 +280,16 @@ export class WalkLayer implements Layer {
       this.syncWalkHint();
     });
 
-    if (this.mobileGotoSel) this.mobileGotoSel.value = this.startVp.name;
-
     // Start directly in 3D Orbit cutaway view (ceilings hidden via world.hideInOrbit)
     this.applyDefaultOrbitCutaway();
     bus.emit('view:mode', { mode: 'orbit' });
-    this.rail.syncMode('orbit', false);
+    this.syncModeUi();
     this.syncWalkHint();
+  }
+
+  private syncModeUi(): void {
+    this.rail.syncMode(this.mode, this.isTopView);
+    this.ctx.ui.syncMode(this.mode, this.isTopView);
   }
 
   private applyDefaultOrbitCutaway(): void {
@@ -297,28 +302,33 @@ export class WalkLayer implements Layer {
     this.isTopView = false;
   }
 
-  private initMobileBar(): void {
-    this.mobileGotoSel = document.getElementById('mobile-goto') as HTMLSelectElement | null;
-    if (this.mobileGotoSel) {
-      this.mobileGotoSel.innerHTML = '';
-      for (const v of this.viewpoints) {
-        const opt = document.createElement('option');
-        opt.value = v.name;
-        opt.textContent = v.name;
-        this.mobileGotoSel.appendChild(opt);
-      }
-      this.mobileGotoSel.addEventListener('change', () => {
-        const v = this.viewpoints.find((p) => p.name === this.mobileGotoSel!.value);
-        if (v) this.jumpToViewpoint(v);
-      });
+  private buildViewpointList(): void {
+    const slot = this.ctx.ui.getSlot('explore-viewpoints');
+    slot.innerHTML = '';
+    this.vpButtons.clear();
+    for (const v of this.viewpoints) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `vp-item${v.name.startsWith('★') ? ' is-featured' : ''}`;
+      btn.innerHTML = `<span>${v.name.replace(/</g, '&lt;')}</span><span class="vp-arrow" aria-hidden="true">→</span>`;
+      btn.addEventListener('click', () => this.jumpToViewpoint(v));
+      slot.appendChild(btn);
+      this.vpButtons.set(v.name, btn);
+    }
+    this.syncActiveViewpointButton();
+  }
+
+  private syncActiveViewpointButton(): void {
+    for (const [name, btn] of this.vpButtons) {
+      btn.classList.toggle('is-active', this.mode === 'walk' && name === this.state.viewpoint);
     }
   }
 
   jumpToViewpoint(v: Viewpoint): void {
     this.state.viewpoint = v.name;
-    if (this.mobileGotoSel) this.mobileGotoSel.value = v.name;
     this.orbitHintDismissed = true;
     this.teleport(v.x, v.z, v.heading, v.y);
+    this.syncActiveViewpointButton();
     this.syncWalkHint();
   }
 
@@ -368,7 +378,7 @@ export class WalkLayer implements Layer {
   resetView(): void {
     if (this.mode === 'orbit') {
       this.applyDefaultOrbitCutaway();
-      this.rail.syncMode('orbit', false);
+      this.syncModeUi();
     } else {
       this.jumpToViewpoint(this.startVp);
     }
@@ -501,7 +511,8 @@ export class WalkLayer implements Layer {
       const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.startVp;
       this.teleport(v.x, v.z, v.heading, v.y);
     }
-    this.rail.syncMode(mode, this.isTopView);
+    this.syncModeUi();
+    this.syncActiveViewpointButton();
     this.syncWalkHint();
     bus.emit('view:mode', { mode });
   }
@@ -514,7 +525,7 @@ export class WalkLayer implements Layer {
     this.ctx.camera.position.set(...frame.position);
     this.orbit.update();
     this.isTopView = true;
-    this.rail.syncMode('orbit', true);
+    this.syncModeUi();
     this.syncWalkHint();
   }
 
@@ -582,7 +593,7 @@ export class WalkLayer implements Layer {
       if (pose.cam) this.ctx.camera.position.set(...pose.cam);
       this.orbit.update();
       this.isTopView = false;
-      this.rail.syncMode('orbit', false);
+      this.syncModeUi();
     } else {
       const cam = this.ctx.camera;
       if (this.mode !== 'walk') this.setMode('walk');

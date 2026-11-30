@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Layer, LayerContext } from '../core/Layer';
+import type { ControlHandle } from '../ui/InspectorUI';
 
 /**
  * Tape measure: press M (or use the panel) and click two points on any surface.
@@ -15,6 +16,7 @@ export class MeasureLayer implements Layer {
   private readout!: HTMLElement;
   private readoutText!: HTMLElement;
   private downPtr: { id: number; x: number; y: number } | null = null;
+  private activeCtrl: ControlHandle<boolean> | null = null;
 
   init(ctx: LayerContext): void {
     this.ctx = ctx;
@@ -37,12 +39,20 @@ export class MeasureLayer implements Layer {
       this.reset();
     });
 
-    const f = ctx.engine.folder('Tools');
-    f.add(this, 'active')
-      .name('Tape measure (M)')
-      .listen()
-      .onChange(() => this.reset());
-    f.add({ clear: () => this.clear() }, 'clear').name('Clear measurements');
+    this.activeCtrl = ctx.ui.addToggle('layers-tools', {
+      label: 'Tape measure (M)',
+      hint: 'Click two points on any surface',
+      value: this.active,
+      onChange: (v) => {
+        this.active = v;
+        this.reset();
+      },
+    });
+    ctx.ui.addButton('layers-tools', {
+      label: 'Clear measurements',
+      variant: 'subtle',
+      onClick: () => this.clear(),
+    });
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
       if (e.code === 'KeyM') {
@@ -80,6 +90,7 @@ export class MeasureLayer implements Layer {
   private reset(): void {
     this.pts = [];
     this.downPtr = null;
+    this.activeCtrl?.setValue(this.active);
     this.readout.classList.toggle('hidden', !this.active);
     document.body.classList.toggle('measuring', this.active);
     this.ctx.bus.emit('interaction:suppressPointerLock', { source: 'measure', suppressed: this.active });

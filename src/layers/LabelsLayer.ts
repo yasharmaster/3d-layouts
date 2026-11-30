@@ -35,6 +35,12 @@ export class LabelsLayer implements Layer {
       this.group.add(mesh);
     }
     ctx.scene.add(this.group);
-    ctx.engine.folder('Layers').add(this.group, 'visible').name('Room labels');
+    ctx.ui.addToggle('layers-toggles', {
+      label: 'Room labels on floor',
+      value: this.group.visible,
+      onChange: (v) => {
+        this.group.visible = v;
+      },
+    });
   }
 }

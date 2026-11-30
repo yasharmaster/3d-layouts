@@ -10,6 +10,7 @@ import {
 } from '../ui/minimapMath';
 import { isMobileViewport } from '../ui/device';
 import { PLAN_PALETTE, roomFillColor } from '../ui/planPalette';
+import type { ControlHandle } from '../ui/InspectorUI';
 
 /**
  * Live 2D corner minimap showing CAD walls, rooms, OTS cutouts, stairs, live "you are here" dot + FOV cone,
@@ -26,6 +27,7 @@ export class MinimapLayer implements Layer {
   private tf!: MinimapTransform;
   private mode: 'walk' | 'orbit' = 'orbit';
   private dirVec = new THREE.Vector3();
+  private toggleCtrl: ControlHandle<boolean> | null = null;
 
   init(ctx: LayerContext): void {
     this.ctx = ctx;
@@ -71,17 +73,17 @@ export class MinimapLayer implements Layer {
       if (e.code === 'KeyN') this.setVisible(!this.visible);
     });
 
-    ctx.engine
-      .folder('Layers')
-      .add(this, 'visible')
-      .name('Minimap (N)')
-      .listen()
-      .onChange((v: boolean) => this.setVisible(v));
+    this.toggleCtrl = ctx.ui.addToggle('layers-toggles', {
+      label: '2D floor minimap (N)',
+      value: this.visible,
+      onChange: (v) => this.setVisible(v),
+    });
   }
 
   setVisible(v: boolean): void {
     this.visible = v;
     this.wrap.classList.toggle('hidden', !v);
+    this.toggleCtrl?.setValue(v);
   }
 
   private renderStaticPlan(): void {

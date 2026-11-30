@@ -2,6 +2,7 @@ import type { Layer, LayerContext } from '../core/Layer';
 import type { SiteData } from '../core/types';
 import { buildCampusSite, type SiteRendererHandle } from './site/CampusSiteRenderer';
 import { buildPlotSite } from './site/PlotSiteRenderer';
+import type { SunHoursLayer } from './SunHoursLayer';
 
 /**
  * Surrounding site context & sun occluders.
@@ -21,24 +22,27 @@ export class SiteLayer implements Layer {
     this.handle = site.kind === 'plot' ? buildPlotSite(ctx, site) : buildCampusSite(ctx, site);
     ctx.scene.add(this.handle.group);
 
-    const layersFolder = ctx.engine.folder('Layers');
-    const state = { showSite: true, showLabels: true };
     const siteToggleName = site.kind === 'plot' ? 'Neighbours & West road' : 'Site & neighbouring towers';
     const labelToggleName = site.kind === 'plot' ? 'Neighbour & road labels' : 'Campus tower/court labels';
 
-    layersFolder
-      .add(state, 'showSite')
-      .name(siteToggleName)
-      .onChange((v: boolean) => {
+    ctx.ui.addToggle('layers-toggles', {
+      label: siteToggleName,
+      value: true,
+      onChange: (v) => {
         if (this.handle) this.handle.group.visible = v;
         ctx.world.siteEnabled = v;
-      });
-    layersFolder
-      .add(state, 'showLabels')
-      .name(labelToggleName)
-      .onChange((v: boolean) => {
+        const sh = ctx.engine.get<SunHoursLayer>('sunhours');
+        sh?.invalidateShadeCache();
+        sh?.refreshShadeCards();
+      },
+    });
+    ctx.ui.addToggle('layers-toggles', {
+      label: labelToggleName,
+      value: true,
+      onChange: (v) => {
         if (this.handle) this.handle.labelsGroup.visible = v;
-      });
+      },
+    });
   }
 
   update(): void {

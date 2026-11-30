@@ -836,10 +836,6 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
     });
   };
   ctx.bus.on('view:campus', frameCampus);
-  ctx.engine
-    .folder('View & navigation')
-    .add({ campus: frameCampus }, 'campus')
-    .name(ctx.config.exteriorViewGuiLabel ?? 'Campus overview (all 8 towers)');
 
   return {
     group,

@@ -1,0 +1,729 @@
+/* ---- Unified Light Frosted-Glass Inspector Drawer (Phase 4) ---- */
+
+#inspector-open-btn {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  z-index: 18;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--ink-strong);
+  font-size: 12.5px;
+  font-weight: 650;
+  box-shadow: var(--glass-shadow);
+  cursor: pointer;
+}
+#inspector-open-btn:hover {
+  background: #ffffff;
+}
+
+.inspector {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  width: 332px;
+  max-height: calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+  box-shadow: var(--glass-shadow);
+  color: var(--ink);
+  z-index: 20;
+  overflow: hidden;
+  transition: transform 0.2s ease, opacity 0.18s ease;
+}
+
+.inspector.desktop-closed {
+  display: none;
+}
+
+.ins-grab {
+  display: none;
+}
+
+.ins-head {
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.ins-head-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ins-back {
+  font-size: 11.5px;
+  font-weight: 650;
+  color: var(--accent);
+  text-decoration: none;
+}
+.ins-back:hover {
+  text-decoration: underline;
+}
+
+#ins-close {
+  appearance: none;
+  border: none;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border-radius: 8px;
+  width: 28px;
+  height: 28px;
+  font-size: 13px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+#ins-close:hover {
+  background: var(--surface-hover);
+}
+
+.ins-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink-strong);
+  line-height: 1.2;
+}
+
+.ins-sub {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  line-height: 1.35;
+}
+
+.ins-cta-row {
+  display: flex;
+  gap: 6px;
+}
+
+.ins-cta-row .ins-btn {
+  flex: 1;
+}
+
+.ins-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 5px 10px;
+  background: rgba(15, 23, 42, 0.04);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  flex-shrink: 0;
+}
+
+.ins-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 4px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
+}
+.ins-tab:hover {
+  color: var(--ink-strong);
+}
+.ins-tab.is-active {
+  background: #ffffff;
+  color: var(--ink-strong);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+}
+
+.ins-body {
+  padding: 12px 14px 14px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+
+.ins-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ins-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin: 0 0 6px;
+}
+
+/* ---- 2-Column Architectural Spec Card ---- */
+.spec-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px 10px;
+  padding: 10px 11px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+}
+.spec-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.spec-k {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+.spec-v {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Viewpoints & Rooms List ---- */
+.vp-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.vp-item {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.vp-item:hover {
+  background: #ffffff;
+  border-color: var(--accent-border);
+}
+.vp-item.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+  font-weight: 650;
+}
+.vp-item.is-featured {
+  border-color: rgba(24, 78, 84, 0.18);
+}
+.vp-arrow {
+  font-size: 11px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+/* ---- Standard Form Controls ---- */
+.ins-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.ins-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.ins-btn-row {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ins-btn-row .ins-btn {
+  flex: 1;
+}
+
+.ins-btn {
+  appearance: none;
+  border: 1px solid var(--glass-border);
+  background: #ffffff;
+  color: var(--ink-strong);
+  border-radius: 10px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: center;
+  white-space: nowrap;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.ins-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.ins-btn.is-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+.ins-btn.is-primary:hover {
+  background: var(--accent-hover);
+  color: #ffffff;
+}
+.ins-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.ins-btn.is-subtle {
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.ins-switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+}
+.ins-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ins-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.ins-hint {
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.3;
+}
+.ins-switch {
+  appearance: none;
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.15);
+  background: rgba(15, 23, 42, 0.14);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+.ins-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transition: transform 0.16s ease;
+}
+.ins-switch.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.ins-switch.is-on::after {
+  transform: translateX(16px);
+}
+
+.ins-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.ins-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ins-val {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.ins-slider-row input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent);
+  margin: 0;
+}
+
+.ins-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ins-select {
+  flex: 1;
+  max-width: 190px;
+  background: #ffffff;
+  color: var(--ink-strong);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* ---- Segmented Mood Pill Bar (Day / Evening / Night) ---- */
+.ins-seg {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.06);
+}
+.ins-seg button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.ins-seg button:hover {
+  color: var(--ink-strong);
+  background: rgba(255, 255, 255, 0.65);
+}
+.ins-seg button.is-active {
+  background: #ffffff;
+  color: var(--accent);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+/* ---- Sun Summary, Shade Attribution Cards & Inline Results ---- */
+.sun-meta-card {
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.sun-meta-card b {
+  color: var(--ink-strong);
+}
+
+.shade-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.shade-card {
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11.5px;
+}
+.shade-card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.shade-name {
+  font-weight: 650;
+  color: var(--ink-strong);
+  font-size: 12.5px;
+}
+.shade-hrs {
+  font-weight: 700;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.shade-window {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.shade-live {
+  padding: 4px 7px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  margin-top: 2px;
+}
+.shade-live.is-lit {
+  background: rgba(22, 163, 74, 0.1);
+  color: #15803d;
+  font-weight: 600;
+}
+.shade-live.is-shaded {
+  background: rgba(15, 23, 42, 0.055);
+  color: var(--ink);
+}
+.shade-loss {
+  font-size: 11px;
+  color: #92400e;
+  line-height: 1.35;
+}
+.shade-clear {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.sun-results-card {
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  font-size: 11.5px;
+}
+.sun-results-card .panel-title {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--ink-strong);
+  margin-bottom: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.sun-results-card .panel-title button {
+  border: none;
+  background: var(--surface-subtle);
+  color: var(--ink);
+  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+}
+.sun-results-card .table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.sun-results-card table {
+  border-collapse: collapse;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.sun-results-card th,
+.sun-results-card td {
+  text-align: left;
+  padding: 4px 5px;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  white-space: nowrap;
+}
+.sun-results-card .muted {
+  color: var(--ink-muted);
+  margin-top: 6px;
+  line-height: 1.4;
+  font-size: 11px;
+}
+
+/* ---- Collapsible Accordions (Advanced Sun, Accuracy) ---- */
+.ins-details {
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.62);
+  overflow: hidden;
+}
+.ins-details summary {
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-strong);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.ins-details summary::-webkit-details-marker {
+  display: none;
+}
+.ins-details summary::after {
+  content: '▾';
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.ins-details[open] summary::after {
+  content: '▴';
+}
+.ins-details-body {
+  padding: 0 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  padding-top: 8px;
+}
+.ins-accuracy p {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.ins-muted {
+  color: var(--ink-muted) !important;
+}
+
+/* ---- Embedded Interior Editor inside Interiors Tab ---- */
+#interior-panel.is-embedded {
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  box-shadow: none;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  border-radius: 12px;
+}
+
+body.hud-hidden #inspector,
+body.hud-hidden #inspector-open-btn {
+  display: none !important;
+}
+
+/* ---- Mobile Bottom Sheet (< 768px or short landscape) ---- */
+@media (max-width: 767px), (max-height: 500px) {
+  #inspector-open-btn {
+    display: none !important;
+  }
+
+  .inspector,
+  .inspector.desktop-closed {
+    display: flex;
+    top: auto;
+    right: calc(10px + env(safe-area-inset-right));
+    left: calc(10px + env(safe-area-inset-left));
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    width: auto;
+    max-height: 82dvh;
+    border-radius: 18px;
+  }
+
+  .ins-grab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    padding: 8px 12px 7px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .ins-grab-pill {
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.22);
+  }
+  .ins-grab-label {
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--ink-strong);
+  }
+
+  /* Default collapsed mobile state: compact bottom pill leaving >85% of 3D view unobstructed */
+  .inspector[data-sheet='collapsed'] {
+    max-height: 50px;
+  }
+  .inspector[data-sheet='collapsed'] .ins-head,
+  .inspector[data-sheet='collapsed'] .ins-tabs,
+  .inspector[data-sheet='collapsed'] .ins-body {
+    display: none;
+  }
+  .inspector[data-sheet='half'] {
+    height: 50dvh;
+  }
+  .inspector[data-sheet='full'] {
+    height: 82dvh;
+  }
+
+  /* Yield collapsed pill gracefully while Sun dock is expanded on mobile */
+  body.sunbar-open .inspector[data-sheet='collapsed'] {
+    display: none;
+  }
+
+  /* Fade out floating rail & bottom hint when mobile sheet is open so nothing bleeds through translucent glass */
+  body[data-sheet='half'] #view-controls,
+  body[data-sheet='full'] #view-controls,
+  body[data-sheet='half'] #walk-hint,
+  body[data-sheet='full'] #walk-hint {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* ---- Short landscape mobile sheet ergonomics (e.g. 844×390) ---- */
+@media (max-height: 500px) {
+  .inspector[data-sheet='half'] {
+    height: 78dvh;
+  }
+  .inspector[data-sheet='full'] {
+    height: 90dvh;
+    max-height: 92dvh;
+  }
+  .ins-grab {
+    padding: 5px 10px 4px;
+    gap: 2px;
+  }
+  .ins-grab-label {
+    font-size: 11px;
+  }
+  .ins-head {
+    padding: 6px 12px 7px;
+    gap: 5px;
+  }
+  .ins-title {
+    font-size: 14.5px;
+  }
+  .ins-sub {
+    display: none;
+  }
+  .ins-cta-row .ins-btn {
+    padding: 5px 8px;
+    font-size: 11.5px;
+  }
+  .ins-tabs {
+    padding: 4px 10px;
+  }
+  .ins-tab {
+    padding: 5px 4px;
+    font-size: 11.5px;
+  }
+}
