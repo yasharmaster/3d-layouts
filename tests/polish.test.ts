@@ -12,10 +12,10 @@ import { SITE } from '../src/config/building';
 import { CEILING_HEIGHT_M } from '../src/config/levels';
 
 const root = resolve(import.meta.dirname, '..');
-const apt = JSON.parse(readFileSync(resolve(root, 'public/data/apartment/e1625.json'), 'utf8')) as ApartmentData;
-const site = JSON.parse(readFileSync(resolve(root, 'public/data/site/sanctuary.json'), 'utf8')) as SiteData;
+const apt = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/apartment.json'), 'utf8')) as ApartmentData;
+const site = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/site.json'), 'utf8')) as SiteData;
 const warmMinimal = JSON.parse(
-  readFileSync(resolve(root, 'public/data/interiors/designs/warm-minimal.json'), 'utf8'),
+  readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/interiors/designs/warm-minimal.json'), 'utf8'),
 ) as InteriorDesign;
 
 describe('Minimap coordinate projection (Phase 7)', () => {

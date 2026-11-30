@@ -47,11 +47,12 @@ export class ShareLayer implements Layer {
 
     const sun = engine.get<SunLayer>('sun');
     const interiors = engine.get<InteriorsLayer>('interiors');
-    const design = interiors?.getShareState().designId ?? 'e1625';
+    const slug = this.ctx.config.slug || 'layout';
+    const design = interiors?.getShareState().designId ?? 'bare';
     const datePart = sun?.dateStr ?? 'view';
     const mins = Math.round(sun?.minutes ?? 540);
     const hhmm = `${String(Math.floor(mins / 60)).padStart(2, '0')}${String(mins % 60).padStart(2, '0')}`;
-    const filename = `e1625-${design}-${datePart}-${hhmm}.png`;
+    const filename = `${slug}-${design}-${datePart}-${hhmm}.png`;
 
     const dataUrl = renderer.domElement.toDataURL('image/png');
     const a = document.createElement('a');

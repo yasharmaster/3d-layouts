@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { Layer, LayerContext } from '../core/Layer';
-import { PLAYER_RADIUS_M } from '../config/building';
 import { pointInPolygon, resolveCircle } from '../geometry/collision';
 import {
   canvasToPlan,
@@ -11,25 +10,9 @@ import {
 } from '../ui/minimapMath';
 import { isMobileViewport } from '../ui/device';
 
-const SHORT_LABEL: Record<string, string> = {
-  MBR: 'MBR',
-  BR1: 'BR1',
-  BR2: 'BR2',
-  LIV: 'LIV',
-  DIN: 'DIN',
-  KIT: 'KIT',
-  FOY: 'FOY',
-  UTL: 'UTL',
-  BALN: 'BAL N',
-  BALE: 'BAL E',
-  T1: 'T1',
-  T2: 'T2',
-  T3: 'T3',
-};
-
 /**
- * Phase 7: Live 2D corner minimap showing CAD walls, rooms, live "you are here" dot + FOV cone,
- * and click/tap-to-teleport anywhere inside E-1625.
+ * Live 2D corner minimap showing CAD walls, rooms, OTS cutouts, stairs, live "you are here" dot + FOV cone,
+ * and click/tap-to-teleport anywhere inside the layout.
  */
 export class MinimapLayer implements Layer {
   readonly id = 'minimap';
@@ -60,7 +43,7 @@ export class MinimapLayer implements Layer {
       this.mode = mode;
     });
 
-    // Click / tap anywhere on the minimap to teleport cleanly inside E-1625
+    // Click / tap anywhere on the minimap to teleport cleanly inside the layout
     this.canvas.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch' && e.button !== 0) return;
       e.stopPropagation();
@@ -69,7 +52,7 @@ export class MinimapLayer implements Layer {
       const py = ((e.clientY - rect.top) / rect.height) * this.tf.height;
       const [rawX, rawZ] = canvasToPlan(px, py, this.tf);
       if (!pointInPolygon(rawX, rawZ, this.ctx.data.outline)) return;
-      const [x, z] = resolveCircle(rawX, rawZ, PLAYER_RADIUS_M, this.ctx.world.colliders);
+      const [x, z] = resolveCircle(rawX, rawZ, this.ctx.config.building.playerRadiusM, this.ctx.world.colliders);
       if (!pointInPolygon(x, z, this.ctx.data.outline)) return;
       this.ctx.camera.getWorldDirection(this.dirVec);
       const headingDeg = THREE.MathUtils.radToDeg(Math.atan2(this.dirVec.x, -this.dirVec.z));
@@ -114,7 +97,8 @@ export class MinimapLayer implements Layer {
     g.scale(dpr, dpr);
     g.clearRect(0, 0, cssW, cssH);
 
-    const { data } = this.ctx;
+    const { data, config } = this.ctx;
+    const shortLabels = config.minimapShortLabels ?? {};
 
     // 1. Rooms tinted by type
     const roomFill: Record<string, string> = {
@@ -123,6 +107,7 @@ export class MinimapLayer implements Layer {
       toilet: 'rgba(125, 211, 252, 0.18)',
       utility: 'rgba(148, 163, 184, 0.16)',
       balcony: 'rgba(251, 191, 36, 0.22)',
+      porch: 'rgba(253, 186, 116, 0.18)',
     };
     for (const r of data.rooms) {
       const b = rectToCanvas(r, this.tf);
@@ -130,28 +115,67 @@ export class MinimapLayer implements Layer {
       g.fillRect(b.x, b.y, b.w, b.h);
     }
 
-    // 2. Non-walkable PHE shafts
+    // 2. Optional stairs hatch
+    if (data.stairs?.length) {
+      g.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+      g.lineWidth = 0.8;
+      for (const fl of data.stairs) {
+        const b = rectToCanvas(fl, this.tf);
+        g.strokeRect(b.x, b.y, b.w, b.h);
+        if (fl.steps > 1) {
+          const alongX = fl.direction === '+x' || fl.direction === '-x';
+          for (let i = 1; i < fl.steps; i++) {
+            const t = i / fl.steps;
+            g.beginPath();
+            if (alongX) {
+              g.moveTo(b.x + b.w * t, b.y);
+              g.lineTo(b.x + b.w * t, b.y + b.h);
+            } else {
+              g.moveTo(b.x, b.y + b.h * t);
+              g.lineTo(b.x + b.w, b.y + b.h * t);
+            }
+            g.stroke();
+          }
+        }
+      }
+    }
+
+    // 3. Optional OTS roof-slab cutouts (dashed cyan)
+    if (data.roofCutouts?.length) {
+      g.save();
+      g.setLineDash([3, 2]);
+      g.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+      g.lineWidth = 1;
+      for (const cut of data.roofCutouts) {
+        const b = rectToCanvas(cut, this.tf);
+        g.strokeRect(b.x, b.y, b.w, b.h);
+      }
+      g.restore();
+    }
+
+    // 4. Non-walkable shafts
     g.fillStyle = 'rgba(15, 23, 42, 0.65)';
     for (const s of data.shafts) {
       const b = rectToCanvas(s, this.tf);
       g.fillRect(b.x, b.y, b.w, b.h);
     }
 
-    // 3. Balcony railings
+    // 5. Balcony railings
     g.fillStyle = 'rgba(251, 191, 36, 0.72)';
     for (const rl of data.rails) {
+      if ((rl.y0 ?? 0) > 1.5) continue; // skip terrace parapet on floor minimap
       const b = rectToCanvas(rl, this.tf);
       g.fillRect(b.x, b.y, Math.max(1.5, b.w), Math.max(1.5, b.h));
     }
 
-    // 4. Walls
+    // 6. Walls
     g.fillStyle = '#e2e8f0';
     for (const w of data.walls) {
       const b = rectToCanvas(w, this.tf);
       g.fillRect(b.x, b.y, Math.max(1.5, b.w), Math.max(1.5, b.h));
     }
 
-    // 5. Openings (windows/sliders in cyan, doors in warm wood)
+    // 7. Openings (windows/sliders in cyan, doors in warm wood)
     for (const o of data.openings) {
       const b = rectToCanvas(o, this.tf);
       if (o.kind === 'window' || o.kind === 'sliding-door') {
@@ -164,19 +188,19 @@ export class MinimapLayer implements Layer {
       g.fillRect(b.x, b.y, Math.max(1.5, b.w), Math.max(1.5, b.h));
     }
 
-    // 6. Short room tags
+    // 8. Short room tags
     g.fillStyle = 'rgba(241, 245, 249, 0.72)';
     g.font = '600 8px system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
     for (const r of data.rooms) {
-      const short = SHORT_LABEL[r.id];
+      const short = shortLabels[r.id] ?? (r.id.length <= 5 ? r.id : undefined);
       if (!short) continue;
       const [cx, cy] = planToCanvas((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, this.tf);
       g.fillText(short, cx, cy);
     }
 
-    // 7. Tiny North indicator (plan-up is 8.9° E of true north → true north points 8.9° anticlockwise from up)
+    // 9. Tiny North indicator
     g.save();
     g.translate(16, 16);
     g.rotate(-THREE.MathUtils.degToRad(this.ctx.planUpAzimuth));
@@ -229,8 +253,8 @@ export class MinimapLayer implements Layer {
       g.lineWidth = 1.6;
       g.stroke();
     } else {
-      // Orbit mode: draw subtle flat-centre target marker
-      const [cx, cy] = planToCanvas(4.93, 7.27, this.tf);
+      // Orbit mode: draw subtle centre target marker
+      const [cx, cy] = planToCanvas(this.ctx.planCenter[0], this.ctx.planCenter[1], this.tf);
       g.strokeStyle = 'rgba(56, 189, 248, 0.85)';
       g.lineWidth = 1.4;
       g.beginPath();

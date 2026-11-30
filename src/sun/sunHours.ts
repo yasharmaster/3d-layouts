@@ -9,6 +9,8 @@ import { solarPosition, sunDirectionPlan, sunTimes } from './solarPosition';
 export interface Slab {
   y: number;
   polygon: [number, number][];
+  /** Optional open-to-sky (OTS) or stairwell cutout polygons inside the slab. */
+  holes?: [number, number][][];
 }
 
 /** Ray–AABB intersection (slab method). Returns true if the ray origin + t·dir (t > eps) hits the box. */
@@ -36,7 +38,12 @@ export function isSunlit(o: [number, number, number], d: [number, number, number
   for (const s of slabs) {
     if (s.y <= o[1]) continue;
     const t = (s.y - o[1]) / d[1];
-    if (pointInPolygon(o[0] + d[0] * t, o[2] + d[2] * t, s.polygon)) return false;
+    const hx = o[0] + d[0] * t;
+    const hz = o[2] + d[2] * t;
+    if (pointInPolygon(hx, hz, s.polygon)) {
+      const inHole = s.holes?.some((h) => pointInPolygon(hx, hz, h)) ?? false;
+      if (!inHole) return false;
+    }
   }
   for (const b of boxes) if (rayHitsBox(o, d, b)) return false;
   return true;

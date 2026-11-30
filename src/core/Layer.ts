@@ -3,6 +3,7 @@ import type GUI from 'lil-gui';
 import type { ApartmentData, PlanRect } from './types';
 import type { EventBus, AppEvents } from './EventBus';
 import type { Engine } from './Engine';
+import type { LayoutConfig } from '../config/layoutConfig';
 
 /** A vertical obstacle on plan, occupying [yMin, yMax] above the unit's finished floor. */
 export interface Collider extends PlanRect {
@@ -17,16 +18,23 @@ export interface OccluderBox {
   max: [number, number, number];
 }
 
+/** Horizontal slab at elevation y with optional OTS/stairwell holes that let light through. */
+export interface WorldSlab {
+  y: number;
+  polygon: [number, number][];
+  holes?: [number, number][][];
+}
+
 /** Shared registries filled by layers (e.g. the shell registers colliders & occluders). */
 export interface World {
   colliders: Collider[];
   occluders: OccluderBox[];
-  /** Occluders from the rest of Tower E, neighbouring towers, and clubhouse (toggled with site visibility). */
+  /** Occluders from surrounding context (towers, clubhouse, or neighbouring houses; toggled with site visibility). */
   siteOccluders: OccluderBox[];
   siteEnabled: boolean;
-  /** Horizontal slabs (polygon at height y) that block light, e.g. the slab of the floor above. */
-  slabs: { y: number; polygon: [number, number][] }[];
-  /** Objects that should be hidden in orbit / plan view (ceilings etc.). */
+  /** Horizontal slabs (polygon at height y, with optional cutout holes) that block light. */
+  slabs: WorldSlab[];
+  /** Objects that should be hidden in orbit / plan view (ceilings, rooftop mumty, etc.). */
   hideInOrbit: THREE.Object3D[];
   /** Meshes that the measuring tool may snap to. */
   pickable: THREE.Object3D[];
@@ -38,11 +46,20 @@ export interface LayerContext {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   data: ApartmentData;
+  config: LayoutConfig;
   gui: GUI;
   bus: EventBus<AppEvents>;
   world: World;
   /** Azimuth of plan-up, clockwise from true north (deg). */
   planUpAzimuth: number;
+  /** Plan-space centre [x, z] of the unit outline. */
+  planCenter: [number, number];
+  /** Resolve a file inside public/layouts/<id>/ */
+  layoutUrl: (relPath: string) => URL;
+  /** Resolve a file inside public/shared/ */
+  sharedUrl: (relPath: string) => URL;
+  /** Link back to the 3D Layouts hub page. */
+  hubUrl: string;
 }
 
 /**

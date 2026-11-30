@@ -8,6 +8,10 @@ export interface PlanRect {
 
 export interface Wall extends PlanRect {
   id: string;
+  /** Optional custom base elevation above unit FFL (m). Defaults to 0. */
+  y0?: number;
+  /** Optional custom top elevation above unit FFL (m). Defaults to ceiling height. */
+  y1?: number;
 }
 
 export type OpeningKind = 'window' | 'ventilator' | 'door' | 'sliding-door' | 'passage' | 'upstand-gap';
@@ -16,12 +20,22 @@ export interface Opening extends PlanRect {
   id: string;
   kind: OpeningKind;
   label: string;
+  /** Render a closed door leaf (e.g. main exterior entrance door when corridor isn't modelled). */
+  closed?: boolean;
+  /** Optional custom sill height above FFL (m). */
+  sillM?: number;
+  /** Optional custom head height above FFL (m). */
+  headM?: number;
 }
 
 export interface Rail extends PlanRect {
   id: string;
-  kind: 'railing' | 'upstand';
+  kind: 'railing' | 'upstand' | 'parapet';
   label: string;
+  /** Optional base elevation above FFL (m). Defaults to 0. */
+  y0?: number;
+  /** Optional height above y0 (m). */
+  heightM?: number;
 }
 
 export interface LabeledRect extends PlanRect {
@@ -29,7 +43,7 @@ export interface LabeledRect extends PlanRect {
   label: string;
 }
 
-export type RoomType = 'room' | 'toilet' | 'balcony' | 'circulation' | 'utility';
+export type RoomType = 'room' | 'toilet' | 'balcony' | 'circulation' | 'utility' | 'porch';
 
 export interface Room extends PlanRect {
   id: string;
@@ -39,6 +53,50 @@ export interface Room extends PlanRect {
   nominal: [number, number];
   /** Dimensions measured from the CAD vectors (m). */
   measured: [number, number];
+  /** Optional floor height offset relative to indoor FFL (m), e.g. -0.305 for a 2-step-down porch. */
+  floorOffsetM?: number;
+}
+
+/** A rectangular straight flight of stairs or flat landing in local plan metres. */
+export interface StairFlight extends PlanRect {
+  id: string;
+  label: string;
+  /** Cardinal direction the stairs climb towards on plan ('+x' | '-x' | '+z' | '-z'), or 'landing' for a flat platform. */
+  direction: '+x' | '-x' | '+z' | '-z' | 'landing';
+  /** Start elevation above unit FFL (m). */
+  y0: number;
+  /** End elevation above unit FFL (m). Equal to y0 for landings. */
+  y1: number;
+  /** Number of risers (steps) in this flight. 0 for landings. */
+  steps: number;
+  /** Waist slab / platform thickness (m). Defaults to 0.14. */
+  slabThicknessM?: number;
+  /** Optional handrail side ('N' | 'S' | 'E' | 'W' | 'none'). */
+  handrailSide?: 'N' | 'S' | 'E' | 'W' | 'none';
+}
+
+/** Enclosed rooftop structure above the roof slab (e.g. staircase mumty opening onto the terrace). */
+export interface RooftopStructure {
+  id: string;
+  label: string;
+  /** Footprint rectangle on plan. */
+  rect: PlanRect;
+  /** Base elevation (typically roof slab top = floorToFloorM). */
+  y0: number;
+  /** Clear wall height above y0 (m), e.g. 2.4 m. */
+  heightM: number;
+  /** Wall thickness (m), e.g. 0.2286 m (9"). */
+  wallThicknessM: number;
+  /** Roof slab thickness (m), e.g. 0.12 m. */
+  roofThicknessM?: number;
+  /** Optional terrace door cutout on one face of the mumty. */
+  door?: {
+    side: 'N' | 'S' | 'E' | 'W';
+    /** Offset along the face from its min coordinate (m). */
+    offsetM: number;
+    widthM: number;
+    heightM: number;
+  };
 }
 
 export interface ApartmentData {
@@ -63,12 +121,20 @@ export interface ApartmentData {
   sunshades: LabeledRect[];
   shafts: LabeledRect[];
   rooms: Room[];
+  /** Optional open-to-sky (OTS) or stairwell cutouts punched through the roof/ceiling slab. */
+  roofCutouts?: LabeledRect[];
+  /** Optional stair flights and landings (e.g. porch stairs up to terrace, entry steps). */
+  stairs?: StairFlight[];
+  /** Optional rooftop structures above the roof slab (e.g. staircase mumty). */
+  rooftopStructures?: RooftopStructure[];
+  /** Optional perimeter parapet wall height above the roof slab for ground-floor / terrace houses (m). */
+  roofParapetHeightM?: number;
 }
 
 export const rectArea = (r: PlanRect): number => (r.x1 - r.x0) * (r.z1 - r.z0);
 export const rectCenter = (r: PlanRect): [number, number] => [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
 
-// ------------------------------------------------------------------ Site context (public/data/site/sanctuary.json)
+// ------------------------------------------------------------------ Site context (campus or independent plot)
 
 export interface SiteLabel {
   text: string;
@@ -116,7 +182,8 @@ export interface SiteZone {
   polygon: [number, number][];
 }
 
-export interface SiteData {
+export interface CampusSiteData {
+  kind?: 'campus';
   project: string;
   units: string;
   calibration: {
@@ -146,3 +213,57 @@ export interface SiteData {
   courts: SiteCourt[];
   zones: SiteZone[];
 }
+
+export interface PlotNeighbour extends PlanRect {
+  id: string;
+  name: string;
+  /** Number of storeys above ground (e.g. 2 for G+1). */
+  storeys: number;
+  /** Total height above road level including plinth and parapet (m). */
+  heightAboveRoadM: number;
+  /** Optional wall colour hex string. */
+  color?: string;
+  /** Whether this neighbour casts shadows on the subject plot (true for N/E/S & close opposite houses). */
+  occludes?: boolean;
+}
+
+export interface PlotRoad extends PlanRect {
+  name: string;
+  widthM: number;
+  /** Optional footpath strips along road edges. */
+  footpaths?: PlanRect[];
+}
+
+export interface PlotSiteData {
+  kind: 'plot';
+  project: string;
+  units: 'metres';
+  /** Plot outer rectangle in local plan metres. */
+  plotRect: PlanRect;
+  /** Road surface elevation relative to unit indoor FFL (m), e.g. -0.762 for 2'-6" plinth. */
+  roadY: number;
+  /** Optional porch driveway ramp rect connecting road to porch. */
+  drivewayRamp?: {
+    rect: PlanRect;
+    /** Direction sloping UP towards the porch ('-z' means south/west road up into north/east porch). */
+    upDir: '+x' | '-x' | '+z' | '-z';
+    yBottom: number;
+    yTop: number;
+  };
+  /** Optional front boundary wall / gate opening along the road edge. */
+  frontGate?: {
+    wallRects: PlanRect[];
+    gateRect: PlanRect;
+    wallHeightAboveRoadM: number;
+    gateHeightAboveRoadM: number;
+  };
+  road: PlotRoad;
+  neighbours: PlotNeighbour[];
+  /** Optional camera frame for the "Plot / Street" overview button. */
+  overviewCamera?: {
+    target: [number, number, number];
+    position: [number, number, number];
+  };
+}
+
+export type SiteData = CampusSiteData | PlotSiteData;

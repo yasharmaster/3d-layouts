@@ -1,54 +1,72 @@
 /**
- * Pure (Three.js-free) 3D occluder boxes for the rest of Tower E, neighbouring towers A–H, and the Clubhouse.
- * Coordinates are in E-1625's local metre frame (y = 0 at E-1625's finished floor).
+ * Pure (Three.js-free) 3D occluder boxes for site context:
+ * - Campus sites (e.g. Brigade Sanctuary): host tower massing, neighbouring towers, and clubhouse.
+ * - Independent plot sites (e.g. Jaipur 26'x46' house): adjacent G+1 neighbour buildings & compound walls.
+ * Coordinates are in the unit's local metre frame (y = 0 at unit indoor finished floor).
  */
-import type { ApartmentData, SiteData } from '../core/types';
+import type { ApartmentData, CampusSiteData, PlotSiteData, SiteData } from '../core/types';
 import type { OccluderBox } from '../core/Layer';
-import { FLOOR_NUMBER, FLOOR_TO_FLOOR_M, GROUND_FLOOR_HEIGHT_M, RAILING_HEIGHT_M } from '../config/building';
-import { finishedFloorLevel } from '../config/levels';
+import {
+  DEFAULT_BUILDING_CONFIG,
+  finishedFloorLevelFor,
+  type LayoutBuildingConfig,
+} from '../config/layoutConfig';
 
 /** Rooftop parapet height above the top floor's roof slab (m). ⚠️ typical NBC parapet. */
-export const ROOF_PARAPET_M = RAILING_HEIGHT_M;
+export const ROOF_PARAPET_M = DEFAULT_BUILDING_CONFIG.railingHeightM;
 
 export interface SiteLevelOptions {
   floorNumber?: number;
   floorToFloor?: number;
   groundFloorHeight?: number;
+  plinthHeight?: number;
   includeParapet?: boolean;
 }
 
 export function towerRoofY(upperFloors: number, opts: SiteLevelOptions = {}): number {
-  const f2f = opts.floorToFloor ?? FLOOR_TO_FLOOR_M;
-  const gnd = opts.groundFloorHeight ?? GROUND_FLOOR_HEIGHT_M;
-  const unitFfl = finishedFloorLevel(opts.floorNumber ?? FLOOR_NUMBER, f2f, gnd);
-  const roof = finishedFloorLevel(upperFloors, f2f, gnd) + f2f;
+  const f2f = opts.floorToFloor ?? DEFAULT_BUILDING_CONFIG.floorToFloorM;
+  const gnd = opts.groundFloorHeight ?? DEFAULT_BUILDING_CONFIG.groundFloorHeightM;
+  const plinth = opts.plinthHeight ?? 0;
+  const unitFfl = finishedFloorLevelFor(opts.floorNumber ?? DEFAULT_BUILDING_CONFIG.floorNumber, f2f, gnd, plinth);
+  const roof = finishedFloorLevelFor(upperFloors, f2f, gnd, plinth) + f2f;
   const parapet = (opts.includeParapet ?? true) ? ROOF_PARAPET_M : 0;
   return roof + parapet - unitFfl;
 }
 
 export function groundY(opts: SiteLevelOptions = {}): number {
-  const f2f = opts.floorToFloor ?? FLOOR_TO_FLOOR_M;
-  const gnd = opts.groundFloorHeight ?? GROUND_FLOOR_HEIGHT_M;
-  return -finishedFloorLevel(opts.floorNumber ?? FLOOR_NUMBER, f2f, gnd);
+  const f2f = opts.floorToFloor ?? DEFAULT_BUILDING_CONFIG.floorToFloorM;
+  const gnd = opts.groundFloorHeight ?? DEFAULT_BUILDING_CONFIG.groundFloorHeightM;
+  const plinth = opts.plinthHeight ?? 0;
+  return -finishedFloorLevelFor(opts.floorNumber ?? DEFAULT_BUILDING_CONFIG.floorNumber, f2f, gnd, plinth);
 }
 
-export function buildSiteOccluders(
-  site: SiteData,
+export function siteLevelOptionsFromBuilding(b: LayoutBuildingConfig): SiteLevelOptions {
+  return {
+    floorNumber: b.floorNumber,
+    floorToFloor: b.floorToFloorM,
+    groundFloorHeight: b.groundFloorHeightM,
+    plinthHeight: b.plinthHeightM ?? 0,
+    includeParapet: true,
+  };
+}
+
+export function buildCampusOccluders(
+  site: CampusSiteData,
   apt: ApartmentData,
   opts: SiteLevelOptions = {},
 ): OccluderBox[] {
-  const f2f = opts.floorToFloor ?? FLOOR_TO_FLOOR_M;
+  const f2f = opts.floorToFloor ?? DEFAULT_BUILDING_CONFIG.floorToFloorM;
   const yGround = groundY(opts);
   const out: OccluderBox[] = [];
 
   for (const t of site.towers) {
     const yTop = towerRoofY(t.upperFloors, opts);
     if (t.isHostTower && t.hostFloor) {
-      // Other 7 units + central corridor of Tower E from ground to roof
+      // Other units + central corridor of host tower from ground to roof
       for (const b of t.hostFloor.boxes) {
         out.push({ min: [b.x0, yGround, b.z0], max: [b.x1, yTop, b.z1] });
       }
-      // Upper floors (Floors 17..27) of stack 25 directly above E-1625's indoor rooms & walls
+      // Upper floors directly above the subject flat's indoor rooms & walls
       if (yTop > f2f) {
         for (const r of apt.rooms) {
           if (r.type === 'balcony') continue;
@@ -70,4 +88,28 @@ export function buildSiteOccluders(
   }
 
   return out;
+}
+
+export function buildPlotOccluders(site: PlotSiteData): OccluderBox[] {
+  const out: OccluderBox[] = [];
+  const y0 = site.roadY;
+  for (const n of site.neighbours) {
+    if (n.occludes === false) continue;
+    out.push({ min: [n.x0, y0, n.z0], max: [n.x1, y0 + n.heightAboveRoadM, n.z1] });
+  }
+  if (site.frontGate) {
+    for (const w of site.frontGate.wallRects) {
+      out.push({ min: [w.x0, y0, w.z0], max: [w.x1, y0 + site.frontGate.wallHeightAboveRoadM, w.z1] });
+    }
+  }
+  return out;
+}
+
+export function buildSiteOccluders(
+  site: SiteData,
+  apt: ApartmentData,
+  opts: SiteLevelOptions = {},
+): OccluderBox[] {
+  if (site.kind === 'plot') return buildPlotOccluders(site);
+  return buildCampusOccluders(site, apt, opts);
 }

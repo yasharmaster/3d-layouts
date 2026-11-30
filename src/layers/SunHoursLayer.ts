@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import type { Layer, LayerContext } from '../core/Layer';
-import { SITE } from '../config/building';
 import { computeAnnualSunSummary, computeSunHours, type SunSample, type SunHoursResult } from '../sun/sunHours';
 import type { SunLayer } from './SunLayer';
 import { fmtIST } from './SunLayer';
@@ -36,7 +35,7 @@ export class SunHoursLayer implements Layer {
     const f = ctx.engine.folder('Sun');
     f.add({ run: () => this.run() }, 'run').name('▶ Compute sun-hours for this date');
     f.add({ annual: () => this.runAnnual() }, 'annual').name('▶ 12-month sun summary (21st)');
-    f.add(this.settings, 'includeSiteShadows').name('Include site/tower shadows');
+    f.add(this.settings, 'includeSiteShadows').name('Include site/neighbour shadows');
     f.add(this.settings, 'cell', [0.05, 0.1, 0.2, 0.25]).name('Grid size (m)');
     f.add(this.settings, 'step', [5, 10, 15, 30]).name('Time step (min)');
     f.add(this.settings, 'maxHours', 1, 12, 0.5).name('Colour scale max (h)').onFinishChange(() => this.last && this.paint(this.last));
@@ -53,7 +52,7 @@ export class SunHoursLayer implements Layer {
   private last: SunHoursResult | null = null;
 
   run(): void {
-    const { data, world } = this.ctx;
+    const { data, world, config } = this.ctx;
     const sun = this.ctx.engine.get<SunLayer>('sun')!;
     const cell = this.settings.cell;
     const xs = data.outline.map((p) => p[0]),
@@ -74,7 +73,7 @@ export class SunHoursLayer implements Layer {
     const useSite = this.settings.includeSiteShadows && world.siteEnabled;
     const occluders = useSite ? [...world.occluders, ...world.siteOccluders] : world.occluders;
     const t0 = performance.now();
-    const res = computeSunHours(sun.date, SITE, this.ctx.planUpAzimuth, this.samples, occluders, world.slabs, this.settings.step);
+    const res = computeSunHours(sun.date, config.site, this.ctx.planUpAzimuth, this.samples, occluders, world.slabs, this.settings.step);
     const ms = performance.now() - t0;
     this.last = res;
     this.paint(res);
@@ -111,7 +110,8 @@ export class SunHoursLayer implements Layer {
   }
 
   private table(res: SunHoursResult, dateStr: string, ms: number, siteBoxCount: number): void {
-    const { data } = this.ctx;
+    const { data, config } = this.ctx;
+    const utcOffset = config.site.utcOffsetHours;
     const cellArea = this.grid.cell ** 2;
     const rows = data.rooms.map((r, idx) => {
       let n = 0,
@@ -139,25 +139,26 @@ export class SunHoursLayer implements Layer {
       .map(
         (x) =>
           `<tr><td>${x.r.name}</td><td>${x.max.toFixed(1)} h</td><td>${x.litArea.toFixed(1)} m²</td>` +
-          `<td>${fmtIST(new Date(x.first - half))}–${fmtIST(new Date(x.last + half))}</td></tr>`,
+          `<td>${fmtIST(new Date(x.first - half), utcOffset)}–${fmtIST(new Date(x.last + half), utcOffset)}</td></tr>`,
       )
       .join('');
     const none = rows.filter((x) => x.max === 0).map((x) => x.r.name);
+    const siteDesc = config.siteOccludersNote ?? 'surrounding site buildings';
     this.panel.innerHTML =
       `<div class="panel-title">Direct sun on ${dateStr} <button id="sunhours-close" type="button" title="Hide">✕</button></div>` +
       `<div class="table-wrap"><table><thead><tr><th>Space</th><th>Max</th><th>Lit area</th><th>Sun window (IST)</th></tr></thead><tbody>${tr}</tbody></table></div>` +
       (none.length ? `<div class="muted">No direct sun on the floor: ${none.join(', ')}</div>` : '') +
       `<div class="muted">Floor-level sampling, ${this.grid.cell} m grid, ${res.stepMinutes}-min steps, ${this.samples.length} points, ${ms.toFixed(0)} ms. ` +
-      `Occluders: this flat's walls, slab above, sunshades, railings` +
+      `Occluders: walls, roof slab, sunshades, railings` +
       (siteBoxCount > 0
-        ? `, plus Tower E self-massing, neighbouring towers A–H & Clubhouse (${siteBoxCount} site boxes).</div>`
-        : ` (site/tower shadows excluded).</div>`);
+        ? `, plus ${siteDesc} (${siteBoxCount} site boxes).</div>`
+        : ` (site/neighbour shadows excluded).</div>`);
     this.panel.classList.remove('hidden');
     document.getElementById('sunhours-close')?.addEventListener('click', () => this.panel.classList.add('hidden'));
   }
 
   runAnnual(): void {
-    const { data, world } = this.ctx;
+    const { data, world, config } = this.ctx;
     const sun = this.ctx.engine.get<SunLayer>('sun')!;
     const year = Number(sun.dateStr.slice(0, 4)) || 2026;
     const cell = Math.max(this.settings.cell, 0.2);
@@ -178,13 +179,11 @@ export class SunHoursLayer implements Layer {
     const useSite = this.settings.includeSiteShadows && world.siteEnabled;
     const occluders = useSite ? [...world.occluders, ...world.siteOccluders] : world.occluders;
     const t0 = performance.now();
-    const rows = computeAnnualSunSummary(year, SITE, this.ctx.planUpAzimuth, samples, data.rooms.length, occluders, world.slabs, 20);
+    const rows = computeAnnualSunSummary(year, config.site, this.ctx.planUpAzimuth, samples, data.rooms.length, occluders, world.slabs, 20);
     const ms = performance.now() - t0;
 
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const litRows = rows
-      .filter((r) => r.annualAvg > 0)
-      .sort((a, b) => b.annualAvg - a.annualAvg);
+    const litRows = rows.filter((r) => r.annualAvg > 0).sort((a, b) => b.annualAvg - a.annualAvg);
 
     const cellBg = (h: number) => {
       if (h <= 0.05) return '';
@@ -201,11 +200,12 @@ export class SunHoursLayer implements Layer {
       )
       .join('');
 
+    const siteDesc = config.siteOccludersNote ?? 'surrounding site shadows';
     this.panel.innerHTML =
       `<div class="panel-title">12-Month Direct Sun Summary (${year}, 21st of each month) <button id="sunhours-close" type="button" title="Hide">✕</button></div>` +
       `<div class="table-wrap"><table><thead><tr><th>Space</th>${months.map((m) => `<th>${m}</th>`).join('')}<th>Avg</th></tr></thead><tbody>${tr}</tbody></table></div>` +
       `<div class="muted">Max direct-sun hours/day per space (${cell} m grid, 20-min steps, ${ms.toFixed(0)} ms). ` +
-      (useSite ? `Includes Tower D/E & campus shadows (${world.siteOccluders.length} site boxes).` : `Site/tower shadows excluded.`) +
+      (useSite ? `Includes ${siteDesc} (${world.siteOccluders.length} site boxes).` : `Site/neighbour shadows excluded.`) +
       `</div>`;
     this.panel.classList.remove('hidden');
     document.getElementById('sunhours-close')?.addEventListener('click', () => this.panel.classList.add('hidden'));

@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import type { ApartmentData, Opening, Room, Wall } from '../core/types';
-import { CEILING_HEIGHT_M } from '../config/levels';
-import { DOOR_HEAD_M, VENTILATOR_SILL_M, WINDOW_SILL_M } from '../config/building';
+import {
+  DEFAULT_BUILDING_CONFIG,
+  ceilingHeightM,
+  type LayoutBuildingConfig,
+} from '../config/layoutConfig';
 import type { FloorMaterialId, InteriorLighting, RoomFinish, WallSide } from './types';
 import { cctToHex } from './placement';
 
@@ -122,10 +125,10 @@ const TILE_SCALE_M: Record<Exclude<FloorMaterialId, 'default'>, [number, number]
   'wood-deck': [0.8, 0.6],
 };
 
-function openingVerticalSpan(o: Opening): [number, number] {
-  if (o.kind === 'window') return [WINDOW_SILL_M, DOOR_HEAD_M];
-  if (o.kind === 'ventilator') return [VENTILATOR_SILL_M, DOOR_HEAD_M];
-  return [0, DOOR_HEAD_M]; // door, sliding-door, passage
+function openingVerticalSpan(o: Opening, b: LayoutBuildingConfig): [number, number] {
+  if (o.kind === 'window') return [o.sillM ?? b.windowSillM, o.headM ?? b.doorHeadM];
+  if (o.kind === 'ventilator') return [o.sillM ?? b.ventilatorSillM, o.headM ?? b.doorHeadM];
+  return [o.sillM ?? 0, o.headM ?? b.doorHeadM]; // door, sliding-door, passage
 }
 
 /** Build opening-clipped thin wall paint strips along one interior face of a room. */
@@ -136,7 +139,10 @@ function addPaintedWallFace(
   color: string,
   walls: Wall[],
   openings: Opening[],
+  b: LayoutBuildingConfig,
 ): void {
+  const ceilH = ceilingHeightM(b);
+  const floorY = room.floorOffsetM ?? 0;
   const horiz = side === 'N' || side === 'S';
   const linePos = side === 'N' ? room.z0 : side === 'S' ? room.z1 : side === 'W' ? room.x0 : room.x1;
   const spanMin = horiz ? room.x0 : room.z0;
@@ -155,8 +161,8 @@ function addPaintedWallFace(
             : Math.abs(w.x0 - linePos);
     if (faceDist > 0.04) continue;
     const a = Math.max(spanMin, horiz ? w.x0 : w.z0);
-    const b = Math.min(spanMax, horiz ? w.x1 : w.z1);
-    if (b - a > 0.03) segs.push([a, b]);
+    const bPos = Math.min(spanMax, horiz ? w.x1 : w.z1);
+    if (bPos - a > 0.03) segs.push([a, bPos]);
   }
   if (segs.length === 0) return;
 
@@ -173,21 +179,21 @@ function addPaintedWallFace(
             : Math.abs(o.x0 - linePos);
     if (faceDist > 0.04) continue;
     const a = Math.max(spanMin, horiz ? o.x0 : o.z0);
-    const b = Math.min(spanMax, horiz ? o.x1 : o.z1);
-    if (b - a > 0.03) {
-      const [y0, y1] = openingVerticalSpan(o);
-      openRects.push({ a, b, y0, y1 });
+    const bPos = Math.min(spanMax, horiz ? o.x1 : o.z1);
+    if (bPos - a > 0.03) {
+      const [y0, y1] = openingVerticalSpan(o, b);
+      openRects.push({ a, b: bPos, y0, y1 });
     }
   }
 
   const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.02 });
   const inset = 0.004;
 
-  const placeStrip = (a: number, b: number, y0: number, y1: number) => {
-    const len = b - a;
+  const placeStrip = (a: number, bPos: number, y0: number, y1: number) => {
+    const len = bPos - a;
     const h = y1 - y0;
     if (len < 0.02 || h < 0.02) return;
-    const mid = (a + b) / 2;
+    const mid = (a + bPos) / 2;
     const ym = (y0 + y1) / 2;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(len, h), mat);
     if (side === 'N') {
@@ -206,10 +212,10 @@ function addPaintedWallFace(
     group.add(m);
   };
 
-  for (const [a, b] of segs) placeStrip(a, b, 0, CEILING_HEIGHT_M);
+  for (const [a, bPos] of segs) placeStrip(a, bPos, floorY, ceilH);
   for (const o of openRects) {
-    if (o.y0 > 0.02) placeStrip(o.a, o.b, 0, o.y0);
-    if (CEILING_HEIGHT_M - o.y1 > 0.02) placeStrip(o.a, o.b, o.y1, CEILING_HEIGHT_M);
+    if (o.y0 - floorY > 0.02) placeStrip(o.a, o.b, floorY, o.y0);
+    if (ceilH - o.y1 > 0.02) placeStrip(o.a, o.b, o.y1, ceilH);
   }
 }
 
@@ -226,7 +232,9 @@ export function buildFinishesAndLighting(
   apt: ApartmentData,
   finishes: Record<string, RoomFinish>,
   lighting: InteriorLighting,
+  b: LayoutBuildingConfig = DEFAULT_BUILDING_CONFIG,
 ): FinishesBuildResult {
+  const ceilH = ceilingHeightM(b);
   const group = new THREE.Group();
   group.name = 'interiors:finishes';
   const ceilingObjects: THREE.Object3D[] = [];
@@ -238,8 +246,9 @@ export function buildFinishesAndLighting(
     const rd = r.z1 - r.z0;
     const cx = (r.x0 + r.x1) / 2;
     const cz = (r.z0 + r.z1) / 2;
+    const floorY = r.floorOffsetM ?? 0;
 
-    // 1. Floor finish overlay (y = 0.003 m: sits above shell floor patch 0.001 m, below sun heatmap 0.008 m)
+    // 1. Floor finish overlay (y = floorY + 0.003 m: sits above shell floor patch, below sun heatmap)
     if (fin.floor && fin.floor !== 'default') {
       const baseTex = createFloorTexture(fin.floor);
       const tex = baseTex.clone();
@@ -256,7 +265,7 @@ export function buildFinishesAndLighting(
               : 0.62;
       const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: 0.04 });
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd).rotateX(-Math.PI / 2), mat);
-      mesh.position.set(cx, 0.003, cz);
+      mesh.position.set(cx, floorY + 0.003, cz);
       mesh.receiveShadow = true;
       mesh.name = `finish:floor:${r.id}`;
       group.add(mesh);
@@ -266,7 +275,7 @@ export function buildFinishesAndLighting(
     const sides: WallSide[] = ['N', 'S', 'E', 'W'];
     for (const side of sides) {
       const col = fin.accentWall?.side === side ? fin.accentWall.color : fin.wallColor;
-      if (col) addPaintedWallFace(group, r, side, col, apt.walls, apt.openings);
+      if (col) addPaintedWallFace(group, r, side, col, apt.walls, apt.openings, b);
     }
 
     // 3. Dropped gypsum false ceiling with recessed centre tray + optional warm LED cove
@@ -276,7 +285,7 @@ export function buildFinishesAndLighting(
       const trayGroup = new THREE.Group();
       trayGroup.name = `finish:ceiling:${r.id}`;
       const gypsumMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.92 });
-      const yMid = CEILING_HEIGHT_M - drop / 2;
+      const yMid = ceilH - drop / 2;
 
       // Four perimeter soffit boxes forming a clean central cove tray
       const addSoffit = (w: number, d: number, x: number, z: number) => {
@@ -300,7 +309,7 @@ export function buildFinishesAndLighting(
           emissiveIntensity: lit ? 1.4 * lighting.intensity : 0,
           roughness: 0.4,
         });
-        const yCove = CEILING_HEIGHT_M - drop + 0.025;
+        const yCove = ceilH - drop + 0.025;
         const innerW = Math.max(0.05, rw - band * 2);
         const stripT = 0.022;
         const addStrip = (w: number, d: number, x: number, z: number) => {
@@ -329,7 +338,7 @@ export function buildFinishesAndLighting(
   let activePointLights = 0;
   for (const fx of lighting.fixtures) {
     const fin = finishes[fx.roomId];
-    const ceilY = CEILING_HEIGHT_M - (fin?.falseCeiling?.dropM ?? 0);
+    const ceilY = ceilH - (fin?.falseCeiling?.dropM ?? 0);
     const hex = cctToHex(lighting.cctK || fx.cctK);
     const glowMat = new THREE.MeshStandardMaterial({
       color: lighting.enabled ? hex : 0xd0d4d8,
@@ -356,9 +365,9 @@ export function buildFinishesAndLighting(
     } else {
       // Recessed downlight (placed on ceiling)
       const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.012, 16), bezelMat);
-      bezel.position.set(fx.x, CEILING_HEIGHT_M - 0.008, fx.z);
+      bezel.position.set(fx.x, ceilH - 0.008, fx.z);
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.015, 16), glowMat);
-      disc.position.set(fx.x, CEILING_HEIGHT_M - 0.01, fx.z);
+      disc.position.set(fx.x, ceilH - 0.01, fx.z);
       fixtureObj.add(bezel, disc);
     }
 

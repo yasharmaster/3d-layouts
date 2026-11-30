@@ -1,6 +1,6 @@
 import type { InteriorDesign } from './types';
 
-const STORAGE_KEY = 'brigade-e1625-interiors-v1';
+export const DEFAULT_STORAGE_KEY = 'brigade-e1625-interiors-v1';
 
 export interface StoredDesignsState {
   activeId: string;
@@ -12,12 +12,12 @@ export function cloneDesign(d: InteriorDesign): InteriorDesign {
   return JSON.parse(JSON.stringify(d)) as InteriorDesign;
 }
 
-export function loadStoredDesigns(): StoredDesignsState {
+export function loadStoredDesigns(storageKey = DEFAULT_STORAGE_KEY): StoredDesignsState {
   if (typeof window === 'undefined' || !window.localStorage) {
     return { activeId: 'bare-shell', designs: {} };
   }
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw = window.localStorage.getItem(storageKey);
     if (!raw) return { activeId: 'bare-shell', designs: {} };
     const parsed = JSON.parse(raw) as Partial<StoredDesignsState>;
     return {
@@ -29,10 +29,10 @@ export function loadStoredDesigns(): StoredDesignsState {
   }
 }
 
-export function saveStoredDesigns(state: StoredDesignsState): void {
+export function saveStoredDesigns(state: StoredDesignsState, storageKey = DEFAULT_STORAGE_KEY): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    window.localStorage.setItem(storageKey, JSON.stringify(state));
   } catch {
     // Ignore quota / private-browsing storage errors cleanly
   }

@@ -5,7 +5,7 @@ import { rectArea } from '../src/core/types';
 import { finishedFloorLevel, UNIT_FFL_M, CEILING_HEIGHT_M } from '../src/config/levels';
 import { FLOOR_TO_FLOOR_M, GROUND_FLOOR_HEIGHT_M, FLOOR_NUMBER, SLAB_THICKNESS_M } from '../src/config/building';
 
-const data: ApartmentData = JSON.parse(fs.readFileSync('public/data/apartment/e1625.json', 'utf8'));
+const data: ApartmentData = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/apartment.json', 'utf8'));
 
 describe('apartment geometry vs Schedule C', () => {
   it('has all 15 spaces of the drawing', () => {

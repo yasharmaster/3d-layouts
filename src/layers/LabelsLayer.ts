@@ -30,7 +30,7 @@ export class LabelsLayer implements Layer {
         new THREE.PlaneGeometry(size, size / 2).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }),
       );
-      mesh.position.set((r.x0 + r.x1) / 2, 0.004, (r.z0 + r.z1) / 2);
+      mesh.position.set((r.x0 + r.x1) / 2, (r.floorOffsetM ?? 0) + 0.004, (r.z0 + r.z1) / 2);
       mesh.renderOrder = 1;
       this.group.add(mesh);
     }

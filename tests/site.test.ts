@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import type { ApartmentData, SiteData } from '../src/core/types';
+import type { ApartmentData, CampusSiteData } from '../src/core/types';
 import { buildSiteOccluders, towerRoofY, groundY, ROOF_PARAPET_M } from '../src/geometry/siteOccluders';
 import { buildShellBoxes } from '../src/geometry/shell';
 import { computeSunHours, isSunlit } from '../src/sun/sunHours';
@@ -8,8 +8,8 @@ import { sunDirectionPlan } from '../src/sun/solarPosition';
 import { SITE } from '../src/config/building';
 import { CEILING_HEIGHT_M } from '../src/config/levels';
 
-const apt: ApartmentData = JSON.parse(fs.readFileSync('public/data/apartment/e1625.json', 'utf8'));
-const site: SiteData = JSON.parse(fs.readFileSync('public/data/site/sanctuary.json', 'utf8'));
+const apt: ApartmentData = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/apartment.json', 'utf8'));
+const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/site.json', 'utf8'));
 
 function polygonArea(pts: [number, number][]): number {
   let a = 0;

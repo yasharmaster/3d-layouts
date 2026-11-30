@@ -2,9 +2,13 @@
  * Pure (three.js-free) construction of the bare shell as a list of axis-aligned boxes.
  * Keeping this pure makes it unit-testable and reusable by the sun-hours ray caster.
  */
-import type { ApartmentData, Opening, PlanRect } from '../core/types';
-import { CEILING_HEIGHT_M, openingHeights } from '../config/levels';
-import { DOOR_HEAD_M, RAILING_HEIGHT_M, UPSTAND_HEIGHT_M } from '../config/building';
+import type { ApartmentData, Opening, PlanRect, StairFlight } from '../core/types';
+import {
+  DEFAULT_BUILDING_CONFIG,
+  ceilingHeightM,
+  openingHeightsFor,
+  type LayoutBuildingConfig,
+} from '../config/layoutConfig';
 
 export type BoxKind =
   | 'wall'
@@ -17,6 +21,8 @@ export type BoxKind =
   | 'handrail'
   | 'sunshade'
   | 'door-leaf'
+  | 'stair'
+  | 'parapet'
   | 'blocker';
 
 export interface ShellBox {
@@ -75,11 +81,14 @@ export function splitLong(r: PlanRect, t: number): [PlanRect, PlanRect] {
   ];
 }
 
-function openingBoxes(o: Opening): ShellBox[] {
-  const { sill, head } = openingHeights(o.kind);
+function openingBoxes(o: Opening, b: LayoutBuildingConfig): ShellBox[] {
+  const ceilH = ceilingHeightM(b);
+  const defaults = openingHeightsFor(o.kind, b);
+  const sill = o.sillM ?? defaults.sill;
+  const head = o.headM ?? defaults.head;
   const out: ShellBox[] = [];
   if (sill > 0) out.push(box(`${o.id}:sill`, 'sill', o, 0, sill, true, true));
-  if (head < CEILING_HEIGHT_M) out.push(box(`${o.id}:lintel`, 'lintel', o, head, CEILING_HEIGHT_M, false, true));
+  if (head < ceilH) out.push(box(`${o.id}:lintel`, 'lintel', o, head, ceilH, false, true));
   const pane = centreSlice(o, GLASS_THICKNESS_M);
   switch (o.kind) {
     case 'window':
@@ -95,8 +104,8 @@ function openingBoxes(o: Opening): ShellBox[] {
       break;
     }
     case 'door':
-      if (o.id === 'D-MAIN') {
-        // main door shown closed (there is no corridor model beyond it yet)
+      if (o.closed || o.id === 'D-MAIN') {
+        // closed exterior door leaf
         out.push(box(`${o.id}:leaf`, 'door-leaf', centreSlice(o, DOOR_LEAF_THICKNESS_M), 0, head, true, true));
       }
       break;
@@ -107,21 +116,124 @@ function openingBoxes(o: Opening): ShellBox[] {
   return out;
 }
 
-export function buildShellBoxes(data: ApartmentData): ShellBox[] {
+/** Generate stepped boxes & optional handrail for a straight stair flight or flat landing. */
+export function buildStairBoxes(flight: StairFlight): ShellBox[] {
   const out: ShellBox[] = [];
-  for (const w of data.walls) out.push(box(w.id, 'wall', w, 0, CEILING_HEIGHT_M, true, true));
-  for (const o of data.openings) out.push(...openingBoxes(o));
-  for (const r of data.rails) {
-    out.push(box(`${r.id}:upstand`, 'upstand', r, 0, UPSTAND_HEIGHT_M, true, true));
-    if (r.kind === 'railing') {
-      out.push(
-        box(`${r.id}:glass`, 'rail-glass', centreSlice(r, GLASS_THICKNESS_M), UPSTAND_HEIGHT_M, RAILING_HEIGHT_M - HANDRAIL_SIZE_M, true, false),
-        box(`${r.id}:handrail`, 'handrail', centreSlice(r, HANDRAIL_SIZE_M), RAILING_HEIGHT_M - HANDRAIL_SIZE_M, RAILING_HEIGHT_M, true, true),
-      );
+  const slabT = flight.slabThicknessM ?? 0.14;
+  if (flight.direction === 'landing' || flight.steps <= 0) {
+    const yTop = flight.y0;
+    const yBot = Math.min(yTop - slabT, flight.y0 - slabT);
+    // Landing collides with walker only when at body height (0.4..1.8 m); high landings (> 2.0 m) can be walked under!
+    const collides = yTop > 0.35 && yBot < 1.9;
+    out.push(box(`${flight.id}:landing`, 'stair', flight, yBot, yTop, collides, true));
+    return out;
+  }
+
+  const n = flight.steps;
+  const dy = (flight.y1 - flight.y0) / n;
+  const alongX = flight.direction === '+x' || flight.direction === '-x';
+  const span = alongX ? flight.x1 - flight.x0 : flight.z1 - flight.z0;
+  const tread = span / n;
+
+  for (let i = 0; i < n; i++) {
+    const stepTop = flight.y0 + (i + 1) * dy;
+    const stepBot = Math.max(flight.y0 - slabT, stepTop - dy - slabT);
+    let r: PlanRect;
+    if (flight.direction === '+x') {
+      r = { x0: flight.x0 + i * tread, x1: flight.x0 + (i + 1) * tread, z0: flight.z0, z1: flight.z1 };
+    } else if (flight.direction === '-x') {
+      r = { x0: flight.x1 - (i + 1) * tread, x1: flight.x1 - i * tread, z0: flight.z0, z1: flight.z1 };
+    } else if (flight.direction === '+z') {
+      r = { x0: flight.x0, x1: flight.x1, z0: flight.z0 + i * tread, z1: flight.z0 + (i + 1) * tread };
+    } else {
+      r = { x0: flight.x0, x1: flight.x1, z0: flight.z1 - (i + 1) * tread, z1: flight.z1 - i * tread };
+    }
+    // Steps above 0.45 m and below 1.95 m block walking on the floor beneath; steps >= 2.0 m clear headroom underneath
+    const collides = stepTop > 0.45 && stepBot < 1.9;
+    out.push(box(`${flight.id}:step-${i}`, 'stair', r, stepBot, stepTop, collides, true));
+  }
+
+  // Optional simple balustrade posts/rail along one edge of the flight
+  if (flight.handrailSide && flight.handrailSide !== 'none') {
+    const railH = 0.9;
+    const t = 0.04;
+    const side = flight.handrailSide;
+    const midY = (flight.y0 + flight.y1) / 2 + railH;
+    let railRect: PlanRect;
+    if (side === 'N') railRect = { x0: flight.x0, x1: flight.x1, z0: flight.z0, z1: flight.z0 + t };
+    else if (side === 'S') railRect = { x0: flight.x0, x1: flight.x1, z0: flight.z1 - t, z1: flight.z1 };
+    else if (side === 'W') railRect = { x0: flight.x0, x1: flight.x0 + t, z0: flight.z0, z1: flight.z1 };
+    else railRect = { x0: flight.x1 - t, x1: flight.x1, z0: flight.z0, z1: flight.z1 };
+    // Sloped posts at start, mid, end
+    for (const frac of [0.1, 0.5, 0.9]) {
+      const postY0 = flight.y0 + (flight.y1 - flight.y0) * frac;
+      let pRect: PlanRect;
+      if (alongX) {
+        const px =
+          flight.direction === '+x' ? flight.x0 + span * frac : flight.x1 - span * frac;
+        pRect = { x0: px - t / 2, x1: px + t / 2, z0: railRect.z0, z1: railRect.z1 };
+      } else {
+        const pz =
+          flight.direction === '+z' ? flight.z0 + span * frac : flight.z1 - span * frac;
+        pRect = { x0: railRect.x0, x1: railRect.x1, z0: pz - t / 2, z1: pz + t / 2 };
+      }
+      out.push(box(`${flight.id}:post-${Math.round(frac * 10)}`, 'handrail', pRect, postY0, postY0 + railH, false, false));
+    }
+    // Top bar approximation at mid height only for flat runs; angled flights rely on posts + step treads
+    if (Math.abs(flight.y1 - flight.y0) < 0.05) {
+      out.push(box(`${flight.id}:rail`, 'handrail', railRect, midY - t, midY, false, false));
     }
   }
-  for (const s of data.sunshades) out.push(box(s.id, 'sunshade', s, DOOR_HEAD_M, DOOR_HEAD_M + SUNSHADE_THICKNESS_M, false, true));
+  return out;
+}
+
+export function buildShellBoxes(data: ApartmentData, b: LayoutBuildingConfig = DEFAULT_BUILDING_CONFIG): ShellBox[] {
+  const ceilH = ceilingHeightM(b);
+  const out: ShellBox[] = [];
+  for (const w of data.walls) {
+    out.push(box(w.id, 'wall', w, w.y0 ?? 0, w.y1 ?? ceilH, true, true));
+  }
+  for (const o of data.openings) out.push(...openingBoxes(o, b));
+  for (const r of data.rails) {
+    const baseY = r.y0 ?? 0;
+    if (r.kind === 'parapet') {
+      const h = r.heightM ?? b.parapetHeightM ?? 1.0;
+      out.push(box(`${r.id}:parapet`, 'parapet', r, baseY, baseY + h, baseY < 1.5, true));
+    } else {
+      out.push(box(`${r.id}:upstand`, 'upstand', r, baseY, baseY + b.upstandHeightM, baseY < 1.5, true));
+      if (r.kind === 'railing') {
+        const railH = r.heightM ?? b.railingHeightM;
+        out.push(
+          box(
+            `${r.id}:glass`,
+            'rail-glass',
+            centreSlice(r, GLASS_THICKNESS_M),
+            baseY + b.upstandHeightM,
+            baseY + railH - HANDRAIL_SIZE_M,
+            baseY < 1.5,
+            false,
+          ),
+          box(
+            `${r.id}:handrail`,
+            'handrail',
+            centreSlice(r, HANDRAIL_SIZE_M),
+            baseY + railH - HANDRAIL_SIZE_M,
+            baseY + railH,
+            baseY < 1.5,
+            true,
+          ),
+        );
+      }
+    }
+  }
+  for (const s of data.sunshades) {
+    out.push(box(s.id, 'sunshade', s, b.doorHeadM, b.doorHeadM + SUNSHADE_THICKNESS_M, false, true));
+  }
   // service shafts are not walkable (invisible blocker; the shaft floor is drawn by the shell layer)
-  for (const s of data.shafts) out.push(box(`${s.id}:block`, 'blocker', s, 0, CEILING_HEIGHT_M, true, false));
+  for (const s of data.shafts) out.push(box(`${s.id}:block`, 'blocker', s, 0, ceilH, true, false));
+  // optional stairs & landings
+  if (data.stairs) {
+    for (const fl of data.stairs) out.push(...buildStairBoxes(fl));
+  }
   return out;
 }

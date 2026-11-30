@@ -1,0 +1,74 @@
+{
+  "id": "bgsan-e-1625",
+  "title": "Brigade Sanctuary · E-1625",
+  "subtitle": "Tower E · 16th floor · 3 BHK · carpet 102.73 m²",
+  "controlsTitle": "E-1625 controls",
+  "slug": "bgsan-e-1625",
+  "storageKey": "brigade-e1625-interiors-v1",
+  "planUpAzimuthFallbackDeg": 8.871,
+  "site": {
+    "latitude": 12.894279570868981,
+    "longitude": 77.75147426792246,
+    "utcOffsetHours": 5.5,
+    "label": "East Bengaluru (IST)"
+  },
+  "building": {
+    "floorToFloorM": 3.0,
+    "groundFloorHeightM": 3.0,
+    "plinthHeightM": 0,
+    "floorNumber": 16,
+    "totalFloors": 27,
+    "slabThicknessM": 0.15,
+    "doorHeadM": 2.1,
+    "windowSillM": 0.9,
+    "ventilatorSillM": 1.5,
+    "upstandHeightM": 0.15,
+    "railingHeightM": 1.2,
+    "parapetHeightM": 1.2,
+    "eyeHeightM": 1.6,
+    "playerRadiusM": 0.2
+  },
+  "startRoomId": "FOY",
+  "startHeadingDeg": 90,
+  "roomHeadings": {
+    "BALN": 0,
+    "BALE": 90,
+    "BR1": 90,
+    "BR2": 0,
+    "MBR": 90,
+    "LIV": 90,
+    "KIT": 0,
+    "DIN": 180,
+    "FOY": 90
+  },
+  "minimapShortLabels": {
+    "MBR": "MBR",
+    "BR1": "BR1",
+    "BR2": "BR2",
+    "LIV": "LIV",
+    "DIN": "DIN",
+    "KIT": "KIT",
+    "FOY": "FOY",
+    "UTL": "UTL",
+    "BALN": "BAL N",
+    "BALE": "BAL E",
+    "T1": "T1",
+    "T2": "T2",
+    "T3": "T3"
+  },
+  "featuredViewpoints": [
+    { "name": "★ North balcony – at railing", "x": 8.266, "z": -0.008, "heading": 0 },
+    { "name": "★ East balcony – at railing", "x": 9.253, "z": 9.816, "heading": 90 }
+  ],
+  "exteriorViewLabel": "Campus",
+  "exteriorViewGuiLabel": "Campus overview (all 8 towers)",
+  "overlay": {
+    "image": "plan.png",
+    "cropPt": { "x0": 205, "x1": 515, "y0": 75, "y1": 560 }
+  },
+  "hasSite": true,
+  "siteOccludersNote": "Tower E self-massing, neighbouring towers A–H & Clubhouse",
+  "groundColor": "#6c8256",
+  "fogColor": "#cbd9e6",
+  "fogDensity": 0.00018
+}

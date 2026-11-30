@@ -1,8 +1,13 @@
 import './styles/main.css';
 import { Engine } from './core/Engine';
 import type { ApartmentData } from './core/types';
-import { PLAN_UP_AZIMUTH_FALLBACK_DEG, FLOOR_NUMBER, FLOOR_TO_FLOOR_M } from './config/building';
-import { UNIT_FFL_M, CEILING_HEIGHT_M } from './config/levels';
+import {
+  ceilingHeightM,
+  createAssetResolvers,
+  unitFflM,
+  type LayoutConfig,
+} from './config/layoutConfig';
+import { mountViewerShell } from './ui/viewerTemplate';
 import { ShellLayer } from './layers/ShellLayer';
 import { WalkLayer } from './layers/WalkLayer';
 import { LabelsLayer } from './layers/LabelsLayer';
@@ -16,15 +21,26 @@ import { MinimapLayer } from './layers/MinimapLayer';
 import { ShareLayer } from './layers/ShareLayer';
 
 async function main(): Promise<void> {
-  const res = await fetch(new URL('data/apartment/e1625.json', document.baseURI));
-  if (!res.ok) throw new Error(`Could not load apartment data (${res.status})`);
-  const data = (await res.json()) as ApartmentData;
-  const planUp = data.source.planNorthArrowDeg ?? PLAN_UP_AZIMUTH_FALLBACK_DEG;
+  const layoutId = document.body.dataset.layout?.trim() || 'bgsan-e-1625';
+  const assets = createAssetResolvers(window.location.href, layoutId);
 
-  const engine = new Engine(document.getElementById('app')!, data, planUp);
+  const [cfgRes, aptRes] = await Promise.all([
+    fetch(assets.layoutUrl('config.json')),
+    fetch(assets.layoutUrl('apartment.json')),
+  ]);
+  if (!cfgRes.ok) throw new Error(`Could not load layout config (${cfgRes.status})`);
+  if (!aptRes.ok) throw new Error(`Could not load layout geometry (${aptRes.status})`);
+
+  const config = (await cfgRes.json()) as LayoutConfig;
+  const data = (await aptRes.json()) as ApartmentData;
+  const planUp = data.source.planNorthArrowDeg ?? config.planUpAzimuthFallbackDeg;
+
+  mountViewerShell(config, assets.hubUrl);
+
+  const engine = new Engine(document.getElementById('app')!, data, config, planUp, assets);
   engine.folder('Layers');
 
-  // ── Register layers here. Order matters only for GUI ordering. ──
+  // ── Register shared layers. Order controls GUI ordering. ──
   await engine.add(new ShellLayer());
   await engine.add(new SiteLayer());
   await engine.add(new InteriorsLayer());
@@ -37,14 +53,24 @@ async function main(): Promise<void> {
   await engine.add(new MinimapLayer());
   await engine.add(new ShareLayer());
 
+  // Hub link in Tools folder
+  engine.folder('Tools').add({ hub: () => (window.location.href = assets.hubUrl) }, 'hub').name('← All 3D layouts');
+
+  const b = config.building;
+  const ceilH = ceilingHeightM(b);
+  const ffl = unitFflM(b);
+  const levelLabel =
+    b.floorNumber > 0
+      ? `Floor ${b.floorNumber} · FFL ${ffl.toFixed(2)} m`
+      : `Ground Floor · plinth ${(b.plinthHeightM ?? 0).toFixed(2)} m`;
   document.getElementById('info-floor')!.textContent =
-    `Floor ${FLOOR_NUMBER} · FFL ${UNIT_FFL_M.toFixed(2)} m · floor-to-floor ${FLOOR_TO_FLOOR_M.toFixed(2)} m · clear height ${CEILING_HEIGHT_M.toFixed(2)} m · plan-up = ${planUp.toFixed(1)}° from true north`;
+    `${levelLabel} · floor-to-floor ${b.floorToFloorM.toFixed(2)} m · clear height ${ceilH.toFixed(2)} m · plan-up = ${planUp.toFixed(1)}° from true north`;
   document.getElementById('loading')?.remove();
   engine.start();
 }
 
 main().catch((err) => {
   console.error(err);
-  const el = document.getElementById('loading');
-  if (el) el.textContent = `Failed to start: ${err instanceof Error ? err.message : String(err)}`;
+  const el = document.getElementById('loading') ?? document.body;
+  el.textContent = `Failed to start: ${err instanceof Error ? err.message : String(err)}`;
 });

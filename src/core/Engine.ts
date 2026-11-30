@@ -4,6 +4,7 @@ import type { ApartmentData } from './types';
 import type { Layer, LayerContext, World } from './Layer';
 import { EventBus, type AppEvents } from './EventBus';
 import { isMobileGpu, recommendedPixelRatio } from '../ui/device';
+import type { AssetUrlResolvers, LayoutConfig } from '../config/layoutConfig';
 
 export class Engine {
   readonly scene = new THREE.Scene();
@@ -23,12 +24,19 @@ export class Engine {
   private layers: Layer[] = [];
   private clock = new THREE.Clock();
   private ctx!: LayerContext;
+  private planCenter: [number, number];
 
   constructor(
     private container: HTMLElement,
     private data: ApartmentData,
+    private config: LayoutConfig,
     private planUpAzimuth: number,
+    private assets: AssetUrlResolvers,
   ) {
+    const xs = data.outline.map((p) => p[0]);
+    const zs = data.outline.map((p) => p[1]);
+    this.planCenter = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2];
+
     const mobile = isMobileGpu();
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(recommendedPixelRatio(window.devicePixelRatio, mobile));
@@ -41,7 +49,10 @@ export class Engine {
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 6000);
-    this.gui = new GUI({ title: 'E-1625 controls', width: window.innerWidth < 768 ? Math.min(280, window.innerWidth - 20) : 300 });
+    this.gui = new GUI({
+      title: config.controlsTitle || `${config.title} controls`,
+      width: window.innerWidth < 768 ? Math.min(280, window.innerWidth - 20) : 300,
+    });
     if (window.innerWidth < 768 || window.innerHeight < 500) {
       this.gui.close();
     }
@@ -59,10 +70,15 @@ export class Engine {
       camera: this.camera,
       renderer: this.renderer,
       data: this.data,
+      config: this.config,
       gui: this.gui,
       bus: this.bus,
       world: this.world,
       planUpAzimuth: this.planUpAzimuth,
+      planCenter: this.planCenter,
+      layoutUrl: this.assets.layoutUrl,
+      sharedUrl: this.assets.sharedUrl,
+      hubUrl: this.assets.hubUrl,
     };
     await layer.init(this.ctx);
     this.layers.push(layer);

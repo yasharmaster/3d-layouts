@@ -1,8 +1,8 @@
 {
-  "name": "brigade-sanctuary-3d",
-  "version": "0.1.0",
+  "name": "3d-layouts",
+  "version": "1.0.0",
   "private": true,
-  "description": "Walkable, dimensionally accurate 3D model of Brigade Sanctuary flat E-1625 with sun study, balcony views and customisable interiors.",
+  "description": "Multi-layout, dimensionally accurate walkable 3D architectural walkthroughs with NOAA sun studies, surrounding site context, mobile controls, and customisable interiors.",
   "license": "MIT",
   "author": "Yash Sharma",
   "type": "module",
@@ -13,10 +13,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
-    "extract": "node tools/extract-plan.mjs",
     "lint": "eslint .",
     "format": "prettier --write src tests",
-    "build:data": "node tools/extract-plan.mjs && node tools/build-apartment.mjs && node tools/build-site.mjs"
+    "build:bgsan-e-1625": "node tools/bgsan-e-1625/extract-plan.mjs && node tools/bgsan-e-1625/build-apartment.mjs && node tools/bgsan-e-1625/build-site.mjs"
   },
   "dependencies": {
     "lil-gui": "^0.21.0",
@@ -39,7 +38,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/yasharmaster/brigade-sanctuary-3d.git"
+    "url": "https://github.com/yasharmaster/3d-layouts.git"
   },
-  "homepage": "https://yasharmaster.github.io/brigade-sanctuary-3d/"
+  "homepage": "https://yasharmaster.github.io/3d-layouts/"
 }

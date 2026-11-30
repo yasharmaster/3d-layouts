@@ -92,10 +92,10 @@ export class InteriorsLayer implements Layer {
     this.panel = document.getElementById('interior-panel')!;
     this.createHiddenFileInputs();
 
-    // Load catalog & built-in preset designs from public/data/interiors/
+    // Load shared furniture catalog & layout-specific preset designs
     const [catRes, idxRes] = await Promise.all([
-      fetch(new URL('data/interiors/catalog.json', document.baseURI)),
-      fetch(new URL('data/interiors/designs.json', document.baseURI)),
+      fetch(ctx.sharedUrl('interiors/catalog.json')),
+      fetch(ctx.layoutUrl('interiors/designs.json')),
     ]);
     if (!catRes.ok || !idxRes.ok) throw new Error('Could not load interior catalog or designs index');
     this.catalog = (await catRes.json()) as CatalogItem[];
@@ -104,14 +104,14 @@ export class InteriorsLayer implements Layer {
     const index = (await idxRes.json()) as DesignIndexEntry[];
     const loaded = await Promise.all(
       index.map(async (entry) => {
-        const r = await fetch(new URL(`data/interiors/designs/${entry.file}`, document.baseURI));
+        const r = await fetch(ctx.layoutUrl(`interiors/designs/${entry.file}`));
         if (!r.ok) throw new Error(`Could not load interior design ${entry.file}`);
         return (await r.json()) as InteriorDesign;
       }),
     );
     for (const d of loaded) this.builtins.set(d.id, d);
 
-    this.stored = loadStoredDesigns();
+    this.stored = loadStoredDesigns(ctx.config.storageKey);
     const initialId = this.getAllDesignEntries().some((e) => e.id === this.stored.activeId)
       ? this.stored.activeId
       : 'bare-shell';
@@ -145,7 +145,7 @@ export class InteriorsLayer implements Layer {
         const design = parseImportedDesign(text);
         this.stored.designs[design.id] = design;
         this.stored.activeId = design.id;
-        saveStoredDesigns(this.stored);
+        saveStoredDesigns(this.stored, this.ctx.config.storageKey);
         this.loadDesignById(design.id, true);
         this.rebuildDesignDropdown();
       } catch (err) {
@@ -187,7 +187,7 @@ export class InteriorsLayer implements Layer {
     this.guiState.intensity = this.activeDesign.lighting.intensity;
     if (persistActive) {
       this.stored.activeId = this.activeDesign.id;
-      saveStoredDesigns(this.stored);
+      saveStoredDesigns(this.stored, this.ctx.config.storageKey);
     }
     this.rebuildScene();
     this.renderPanel();
@@ -196,7 +196,7 @@ export class InteriorsLayer implements Layer {
   private persistCurrentDesign(): void {
     this.stored.activeId = this.activeDesign.id;
     this.stored.designs[this.activeDesign.id] = cloneDesign(this.activeDesign);
-    saveStoredDesigns(this.stored);
+    saveStoredDesigns(this.stored, this.ctx.config.storageKey);
   }
 
   private setupGui(): void {
@@ -317,7 +317,7 @@ export class InteriorsLayer implements Layer {
     copy.builtin = false;
     this.stored.designs[id] = copy;
     this.stored.activeId = id;
-    saveStoredDesigns(this.stored);
+    saveStoredDesigns(this.stored, this.ctx.config.storageKey);
     this.loadDesignById(id, true);
     this.rebuildDesignDropdown();
   }
@@ -326,12 +326,12 @@ export class InteriorsLayer implements Layer {
     const builtin = this.builtins.get(this.activeDesign.id);
     if (builtin) {
       delete this.stored.designs[this.activeDesign.id];
-      saveStoredDesigns(this.stored);
+      saveStoredDesigns(this.stored, this.ctx.config.storageKey);
       this.loadDesignById(this.activeDesign.id, true);
     } else if (window.confirm(`Delete custom design "${this.activeDesign.name}"?`)) {
       delete this.stored.designs[this.activeDesign.id];
       this.stored.activeId = 'bare-shell';
-      saveStoredDesigns(this.stored);
+      saveStoredDesigns(this.stored, this.ctx.config.storageKey);
       this.loadDesignById('bare-shell', true);
       this.rebuildDesignDropdown();
     }
@@ -341,7 +341,7 @@ export class InteriorsLayer implements Layer {
     const blob = new Blob([JSON.stringify(this.activeDesign, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `e1625-${this.activeDesign.id}.json`;
+    a.download = `${this.ctx.config.slug || 'layout'}-${this.activeDesign.id}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   }
@@ -405,7 +405,7 @@ export class InteriorsLayer implements Layer {
     if (!copy.name || copy.name === 'Bare shell (empty)') copy.name = 'Shared design';
     this.stored.designs[id] = copy;
     this.stored.activeId = id;
-    saveStoredDesigns(this.stored);
+    saveStoredDesigns(this.stored, this.ctx.config.storageKey);
     this.loadDesignById(id, true);
     this.rebuildDesignDropdown();
     return copy.name;
@@ -513,7 +513,12 @@ export class InteriorsLayer implements Layer {
       disposeObjectTree(this.finishesGroup);
       this.finishesGroup = null;
     }
-    const built = buildFinishesAndLighting(this.ctx.data, this.activeDesign.finishes, this.activeDesign.lighting);
+    const built = buildFinishesAndLighting(
+      this.ctx.data,
+      this.activeDesign.finishes,
+      this.activeDesign.lighting,
+      this.ctx.config.building,
+    );
     this.finishesGroup = built.group;
     this.ceilingObjects = built.ceilingObjects;
     this.rootGroup.add(this.finishesGroup);

@@ -7,12 +7,12 @@ import { cctToHex, checkClearances, itemFootprint, snapPosition } from '../src/i
 import { parseImportedDesign } from '../src/interiors/storage';
 
 const root = resolve(import.meta.dirname, '..');
-const apt = JSON.parse(readFileSync(resolve(root, 'public/data/apartment/e1625.json'), 'utf8')) as ApartmentData;
-const catalog = JSON.parse(readFileSync(resolve(root, 'public/data/interiors/catalog.json'), 'utf8')) as CatalogItem[];
+const apt = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/apartment.json'), 'utf8')) as ApartmentData;
+const catalog = JSON.parse(readFileSync(resolve(root, 'public/shared/interiors/catalog.json'), 'utf8')) as CatalogItem[];
 const catMap = new Map(catalog.map((c) => [c.id, c]));
 
 const loadPreset = (file: string) =>
-  JSON.parse(readFileSync(resolve(root, 'public/data/interiors/designs', file), 'utf8')) as InteriorDesign;
+  JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/interiors/designs', file), 'utf8')) as InteriorDesign;
 
 describe('Interior catalog & shipped presets (Phase 6)', () => {
   it('loads valid catalog entries with positive dimensions', () => {

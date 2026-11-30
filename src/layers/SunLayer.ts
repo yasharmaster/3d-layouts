@@ -1,17 +1,15 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Layer, LayerContext } from '../core/Layer';
-import { SITE } from '../config/building';
 import { localMidnight, solarPosition, sunDirectionPlan, sunTimes } from '../sun/solarPosition';
 import { isMobileGpu, recommendedShadowMapSize } from '../ui/device';
 
-const CENTER = new THREE.Vector3(4.93, 0, 7.27); // centre of the flat on plan
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Formats a UTC instant as IST hh:mm. */
-export function fmtIST(d: Date | null): string {
+/** Formats a UTC instant as local hh:mm for the given UTC offset (defaults to IST +5.5). */
+export function fmtIST(d: Date | null, utcOffsetHours = 5.5): string {
   if (!d) return '—';
-  const t = new Date(d.getTime() + SITE.utcOffsetHours * 3600000);
+  const t = new Date(d.getTime() + utcOffsetHours * 3600000);
   return `${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}`;
 }
 
@@ -22,9 +20,10 @@ export class SunLayer implements Layer {
   private hemi = new THREE.HemisphereLight(0xdfeaff, 0xd2cabd, 0.6); // ground colour ≈ light floor bounce
   private sky = new Sky();
   private ctx!: LayerContext;
-  /** local calendar date (IST) as YYYY-MM-DD and minutes since local midnight */
-  dateStr: string;
-  minutes: number;
+  private center = new THREE.Vector3(0, 0, 0);
+  /** local calendar date as YYYY-MM-DD and minutes since local midnight */
+  dateStr = '2026-06-21';
+  minutes = 9 * 60; // default 09:00 local
   playing = false;
   /** simulated minutes per real second while playing */
   speed = 30;
@@ -40,15 +39,16 @@ export class SunLayer implements Layer {
     readout: null as unknown as HTMLElement,
   };
 
-  constructor() {
-    const now = new Date(Date.now() + SITE.utcOffsetHours * 3600000);
-    this.dateStr = now.toISOString().slice(0, 10);
-    this.minutes = 9 * 60; // default 09:00 IST
-  }
-
   init(ctx: LayerContext): void {
     this.ctx = ctx;
-    const { scene } = ctx;
+    const { scene, config, planCenter } = ctx;
+    const utcOffset = config.site.utcOffsetHours;
+    this.center.set(planCenter[0], 0, planCenter[1]);
+
+    const now = new Date(Date.now() + utcOffset * 3600000);
+    this.dateStr = now.toISOString().slice(0, 10);
+    this.minutes = 9 * 60;
+
     this.sky.scale.setScalar(10000);
     const u = this.sky.material.uniforms;
     u.turbidity.value = 6;
@@ -62,18 +62,18 @@ export class SunLayer implements Layer {
     const shadowSize = recommendedShadowMapSize(isMobileGpu());
     this.light.shadow.mapSize.set(shadowSize, shadowSize);
     const cam = this.light.shadow.camera;
-    cam.left = -18;
-    cam.right = 18;
-    cam.top = 18;
-    cam.bottom = -18;
+    cam.left = -22;
+    cam.right = 22;
+    cam.top = 22;
+    cam.bottom = -22;
     cam.near = 10;
     cam.far = 900;
     this.light.shadow.bias = -0.0004;
     this.light.shadow.normalBias = 0.02;
-    this.light.target.position.copy(CENTER);
+    this.light.target.position.copy(this.center);
     scene.add(this.light, this.light.target);
 
-    // ---- bottom bar controls (index.html)
+    // ---- bottom bar controls
     this.el.bar = document.getElementById('sunbar')!;
     this.el.date = document.getElementById('sun-date') as HTMLInputElement;
     this.el.time = document.getElementById('sun-time') as HTMLInputElement;
@@ -103,8 +103,8 @@ export class SunLayer implements Layer {
         const y = this.dateStr.slice(0, 4);
         const map: Record<string, string> = { mar: `${y}-03-20`, jun: `${y}-06-21`, sep: `${y}-09-23`, dec: `${y}-12-21` };
         if (p === 'now') {
-          const now = new Date(Date.now() + SITE.utcOffsetHours * 3600000);
-          this.set(now.toISOString().slice(0, 10), now.getUTCHours() * 60 + now.getUTCMinutes());
+          const cur = new Date(Date.now() + utcOffset * 3600000);
+          this.set(cur.toISOString().slice(0, 10), cur.getUTCHours() * 60 + cur.getUTCMinutes());
         } else this.set(map[p], this.minutes);
       }),
     );
@@ -115,12 +115,13 @@ export class SunLayer implements Layer {
     this.set(this.dateStr, this.minutes);
   }
 
-  /** Set local (IST) date and minutes since local midnight. */
+  /** Set local date and minutes since local midnight. */
   set(dateStr: string, minutes: number): void {
+    const utcOffset = this.ctx.config.site.utcOffsetHours;
     this.dateStr = dateStr;
     this.minutes = ((minutes % 1440) + 1440) % 1440;
     const [y, m, d] = dateStr.split('-').map(Number);
-    const midnight = localMidnight(new Date(Date.UTC(y, m - 1, d, 12) - SITE.utcOffsetHours * 3600000), SITE.utcOffsetHours);
+    const midnight = localMidnight(new Date(Date.UTC(y, m - 1, d, 12) - utcOffset * 3600000), utcOffset);
     this.date = new Date(midnight + this.minutes * 60000);
     this.el.date.value = dateStr;
     this.el.time.value = String(Math.round(this.minutes));
@@ -141,7 +142,8 @@ export class SunLayer implements Layer {
   private wideShadow = false;
 
   private apply(): void {
-    const p = solarPosition(this.date, SITE.latitude, SITE.longitude);
+    const site = this.ctx.config.site;
+    const p = solarPosition(this.date, site.latitude, site.longitude);
     const dir = sunDirectionPlan(p.elevation, p.azimuth, this.ctx.planUpAzimuth);
     const v = new THREE.Vector3(...dir);
     this.lastSunVec.copy(v);
@@ -150,21 +152,22 @@ export class SunLayer implements Layer {
     const day = THREE.MathUtils.smoothstep(p.elevation, -4, 6);
     this.light.intensity = 3.2 * THREE.MathUtils.smoothstep(p.elevation, -0.5, 8);
     this.light.color.setHSL(0.09, 0.6 * (1 - THREE.MathUtils.smoothstep(p.elevation, 0, 25)), 0.92);
-    this.hemi.intensity = 0.25 + 1.1 * day; // stands in for sky + interior bounce light
+    this.hemi.intensity = 0.25 + 1.1 * day;
     this.ctx.renderer.toneMappingExposure = 0.25 + 0.35 * day;
-    const t = sunTimes(this.date, SITE.latitude, SITE.longitude, SITE.utcOffsetHours);
+    const t = sunTimes(this.date, site.latitude, site.longitude, site.utcOffsetHours);
     this.el.readout.innerHTML =
       `Sun <b>${p.elevation.toFixed(1)}°</b> high, azimuth <b>${p.azimuth.toFixed(1)}°</b> ` +
-      `· sunrise ${fmtIST(t.sunrise)} · solar noon ${fmtIST(t.solarNoon)} (${t.noonElevation.toFixed(1)}°) · sunset ${fmtIST(t.sunset)}`;
+      `· sunrise ${fmtIST(t.sunrise, site.utcOffsetHours)} · solar noon ${fmtIST(t.solarNoon, site.utcOffsetHours)} (${t.noonElevation.toFixed(1)}°) · sunset ${fmtIST(t.sunset, site.utcOffsetHours)}`;
     this.ctx.bus.emit('sun:changed', { date: this.date, elevation: p.elevation, azimuth: p.azimuth, direction: dir });
   }
 
   private updateShadowFrustum(force = false): void {
-    const wide = this.ctx.camera.position.distanceTo(CENTER) >= 48;
+    const wide = this.ctx.camera.position.distanceTo(this.center) >= 48;
     if (!force && wide === this.wideShadow) return;
     this.wideShadow = wide;
-    const target = wide ? new THREE.Vector3(-55, -24, -20) : CENTER;
-    const half = wide ? 220 : 18;
+    const isHighRise = this.ctx.config.building.totalFloors >= 10;
+    const target = wide && isHighRise ? new THREE.Vector3(-55, -24, -20) : this.center;
+    const half = wide ? (isHighRise ? 220 : 48) : 22;
     this.light.target.position.copy(target);
     this.light.position.copy(target).addScaledVector(this.lastSunVec, 380);
     const cam = this.light.shadow.camera;
@@ -172,7 +175,7 @@ export class SunLayer implements Layer {
     cam.right = half;
     cam.top = half;
     cam.bottom = -half;
-    this.light.shadow.normalBias = wide ? 0.15 : 0.02;
+    this.light.shadow.normalBias = wide ? (isHighRise ? 0.15 : 0.04) : 0.02;
     cam.updateProjectionMatrix();
   }
 

@@ -56,6 +56,17 @@ body {
   overflow-y: auto;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
 }
+#start-overlay .hub-back {
+  display: inline-block;
+  margin-bottom: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b45309;
+  text-decoration: none;
+}
+#start-overlay .hub-back:hover {
+  text-decoration: underline;
+}
 #start-overlay h1 {
   margin: 0 0 4px;
   font-size: 22px;

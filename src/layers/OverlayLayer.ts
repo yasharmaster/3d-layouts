@@ -2,25 +2,31 @@ import * as THREE from 'three';
 import type { Layer, LayerContext } from '../core/Layer';
 
 /**
- * The original drawing (signature-free crop, public/assets/plan-e1625.png) laid on the floor, exactly aligned,
- * so any mismatch between the model and the drawing is visible.
- *
- * The crop covers PDF points x ∈ [205, 515], y ∈ [75, 560] (rendered at 5 px/pt). Converted to plan metres with
- * the drawing's scale and origin from e1625.json → source.
+ * The original floor-plan drawing (privacy-cropped, public/layouts/<id>/plan.png) laid on the floor,
+ * aligned to the unit's plan coordinate frame so any mismatch between the 3D model and the drawing is visible.
  */
-const CROP_PT = { x0: 205, x1: 515, y0: 75, y1: 560 };
-
 export class OverlayLayer implements Layer {
   readonly id = 'overlay';
-  private mesh!: THREE.Mesh;
+  private mesh: THREE.Mesh | null = null;
 
   async init(ctx: LayerContext): Promise<void> {
-    const { scaleMetresPerPoint: k, originPdfPoints: [ox, oy] } = ctx.data.source;
-    const x0 = (CROP_PT.x0 - ox) * k,
-      x1 = (CROP_PT.x1 - ox) * k;
-    const z0 = (oy - CROP_PT.y1) * k,
-      z1 = (oy - CROP_PT.y0) * k;
-    const tex = await new THREE.TextureLoader().loadAsync(new URL('assets/plan-e1625.png', document.baseURI).href);
+    const ov = ctx.config.overlay;
+    if (!ov) return;
+
+    let x0: number, x1: number, z0: number, z1: number;
+    if (ov.planBoundsM) {
+      ({ x0, x1, z0, z1 } = ov.planBoundsM);
+    } else if (ov.cropPt) {
+      const { scaleMetresPerPoint: k, originPdfPoints: [ox, oy] } = ctx.data.source;
+      x0 = (ov.cropPt.x0 - ox) * k;
+      x1 = (ov.cropPt.x1 - ox) * k;
+      z0 = (oy - ov.cropPt.y1) * k;
+      z1 = (oy - ov.cropPt.y0) * k;
+    } else {
+      return;
+    }
+
+    const tex = await new THREE.TextureLoader().loadAsync(ctx.layoutUrl(ov.image).href);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = ctx.renderer.capabilities.getMaxAnisotropy();
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.75, depthWrite: false });
