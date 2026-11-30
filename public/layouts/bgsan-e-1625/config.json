@@ -70,5 +70,16 @@
   "siteOccludersNote": "Tower E self-massing, neighbouring towers A–H & Clubhouse",
   "groundColor": "#6c8256",
   "fogColor": "#cbd9e6",
-  "fogDensity": 0.00018
+  "fogDensity": 0.00018,
+  "exteriorPalette": {
+    "wallPrimary": "#e5d9c9",
+    "wallSecondary": "#ccbba6",
+    "accentPrimary": "#bf8567",
+    "accentDark": "#9b664b",
+    "trimDark": "#4a3930",
+    "roofCap": "#c4b6a4",
+    "clubhouseWall": "#ba7f61",
+    "glassDark": "#415263",
+    "glassHighlight": "#718ca3"
+  }
 }

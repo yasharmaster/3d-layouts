@@ -10,7 +10,8 @@ import {
   type BoxKind,
   type ShellBox,
 } from '../geometry/shell';
-import { ceilingHeightM, openingHeightsFor, unitFflM } from '../config/layoutConfig';
+import { buildExteriorFaceStrips } from '../geometry/exteriorFaces';
+import { ceilingHeightM, openingHeightsFor, unitFflM, type ExteriorPaletteConfig } from '../config/layoutConfig';
 
 interface OpenableDoor {
   id: string;
@@ -29,20 +30,38 @@ const DOOR_AUTO_OPEN_DIST = 1.45;
 const DOOR_AUTO_CLOSE_DIST = 1.85;
 const DOOR_TOGGLE_DIST = 2.8;
 
-const MATERIALS: Record<Exclude<BoxKind, 'blocker'>, THREE.Material> = {
-  wall: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
-  sill: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
-  lintel: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
-  upstand: new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.9 }),
-  parapet: new THREE.MeshStandardMaterial({ color: 0xe9e4da, roughness: 0.92 }),
-  sunshade: new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.9 }),
-  stair: new THREE.MeshStandardMaterial({ color: 0xdad5cc, roughness: 0.85 }),
-  handrail: new THREE.MeshStandardMaterial({ color: 0x5a5d61, roughness: 0.4, metalness: 0.6 }),
-  'door-leaf': new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.6 }),
-  glass: new THREE.MeshStandardMaterial({ color: 0x9fc6dd, transparent: true, opacity: 0.18, roughness: 0.05, depthWrite: false }),
-  'rail-glass': new THREE.MeshStandardMaterial({ color: 0x9fc6dd, transparent: true, opacity: 0.22, roughness: 0.05, depthWrite: false }),
-  frosted: new THREE.MeshStandardMaterial({ color: 0xe8eef2, transparent: true, opacity: 0.6, roughness: 0.6, depthWrite: false }),
-};
+function createShellMaterials(palette?: ExteriorPaletteConfig): Record<Exclude<BoxKind, 'blocker'>, THREE.Material> {
+  return {
+    wall: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
+    sill: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
+    lintel: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
+    upstand: new THREE.MeshStandardMaterial({ color: palette ? palette.wallPrimary : 0xd8d4cc, roughness: 0.9 }),
+    parapet: new THREE.MeshStandardMaterial({ color: palette ? palette.wallPrimary : 0xe9e4da, roughness: 0.92 }),
+    sunshade: new THREE.MeshStandardMaterial({ color: palette ? palette.accentPrimary : 0xd8d4cc, roughness: 0.86 }),
+    stair: new THREE.MeshStandardMaterial({ color: 0xdad5cc, roughness: 0.85 }),
+    handrail: new THREE.MeshStandardMaterial({
+      color: palette ? palette.trimDark : 0x5a5d61,
+      roughness: 0.42,
+      metalness: 0.55,
+    }),
+    'door-leaf': new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.6 }),
+    glass: new THREE.MeshStandardMaterial({
+      color: palette ? palette.glassHighlight : 0x9fc6dd,
+      transparent: true,
+      opacity: palette ? 0.2 : 0.18,
+      roughness: 0.05,
+      depthWrite: false,
+    }),
+    'rail-glass': new THREE.MeshStandardMaterial({
+      color: palette ? palette.glassHighlight : 0x9fc6dd,
+      transparent: true,
+      opacity: palette ? 0.28 : 0.22,
+      roughness: 0.05,
+      depthWrite: false,
+    }),
+    frosted: new THREE.MeshStandardMaterial({ color: 0xe8eef2, transparent: true, opacity: 0.6, roughness: 0.6, depthWrite: false }),
+  };
+}
 
 const FLOOR_COLORS: Record<RoomType, number> = {
   room: 0xc9c4ba,
@@ -78,6 +97,7 @@ export class ShellLayer implements Layer {
   readonly group = new THREE.Group();
   boxes: ShellBox[] = [];
   private ctx!: LayerContext;
+  private materials!: Record<Exclude<BoxKind, 'blocker'>, THREE.Material>;
   private openableDoors: OpenableDoor[] = [];
   private raycaster = new THREE.Raycaster();
   private pointerDownPos: { x: number; y: number } | null = null;
@@ -90,6 +110,8 @@ export class ShellLayer implements Layer {
     const ceilH = ceilingHeightM(b);
     const uFfl = unitFflM(b);
     const slabT = b.slabThicknessM;
+    const palette = config.exteriorPalette;
+    this.materials = createShellMaterials(palette);
 
     this.group.name = 'apartment';
     scene.add(this.group);
@@ -116,7 +138,7 @@ export class ShellLayer implements Layer {
       (byKind.get(bx.kind) ?? byKind.set(bx.kind, []).get(bx.kind)!).push(g);
     }
     for (const [kind, geos] of byKind) {
-      const mesh = new THREE.Mesh(mergeGeometries(geos), MATERIALS[kind as Exclude<BoxKind, 'blocker'>]);
+      const mesh = new THREE.Mesh(mergeGeometries(geos), this.materials[kind as Exclude<BoxKind, 'blocker'>]);
       mesh.name = `shell:${kind}`;
       const transparent = kind === 'glass' || kind === 'rail-glass' || kind === 'frosted';
       mesh.castShadow = !transparent;
@@ -125,6 +147,52 @@ export class ShellLayer implements Layer {
       else world.pickable.push(mesh);
       if (kind === 'parapet') world.hideInOrbit.push(mesh);
       this.group.add(mesh);
+    }
+
+    // ---- exterior paint cladding on exposed outer / balcony wall faces (keeps indoor room walls unchanged)
+    if (palette) {
+      const strips = buildExteriorFaceStrips(data, this.boxes);
+      const primaryGeos: THREE.BufferGeometry[] = [];
+      const accentGeos: THREE.BufferGeometry[] = [];
+      const outset = 0.003;
+      for (const s of strips) {
+        const len = s.a1 - s.a0;
+        const h = s.y1 - s.y0;
+        const g = new THREE.PlaneGeometry(len, h);
+        const mid = (s.a0 + s.a1) / 2;
+        const ym = (s.y0 + s.y1) / 2;
+        if (s.side === 'N') {
+          g.rotateY(Math.PI);
+          g.translate(mid, ym, s.pos - outset);
+        } else if (s.side === 'S') {
+          g.translate(mid, ym, s.pos + outset);
+        } else if (s.side === 'E') {
+          g.rotateY(Math.PI / 2);
+          g.translate(s.pos + outset, ym, mid);
+        } else {
+          g.rotateY(-Math.PI / 2);
+          g.translate(s.pos - outset, ym, mid);
+        }
+        (s.tone === 'accent' ? accentGeos : primaryGeos).push(g);
+      }
+      if (primaryGeos.length > 0) {
+        const m = new THREE.Mesh(
+          mergeGeometries(primaryGeos),
+          new THREE.MeshStandardMaterial({ color: palette.wallPrimary, roughness: 0.88 }),
+        );
+        m.name = 'shell:exterior-primary';
+        m.receiveShadow = true;
+        this.group.add(m);
+      }
+      if (accentGeos.length > 0) {
+        const m = new THREE.Mesh(
+          mergeGeometries(accentGeos),
+          new THREE.MeshStandardMaterial({ color: palette.accentPrimary, roughness: 0.86 }),
+        );
+        m.name = 'shell:exterior-accent';
+        m.receiveShadow = true;
+        this.group.add(m);
+      }
     }
 
     // ---- floor slab (top at FFL = 0, with dropped floor rooms punched out and given recessed plinth slabs)
@@ -139,8 +207,14 @@ export class ShellLayer implements Layer {
     };
 
     const slabMat = new THREE.MeshStandardMaterial({ color: 0xbdb8ae, roughness: 0.95 });
+    const exteriorSlabEdgeMat = palette
+      ? new THREE.MeshStandardMaterial({ color: palette.wallPrimary, roughness: 0.88 })
+      : null;
     const floorDepth = b.plinthHeightM && b.plinthHeightM > slabT ? b.plinthHeightM : slabT;
-    const floor = new THREE.Mesh(extrudeShape(floorShape, floorDepth), slabMat);
+    const floor = new THREE.Mesh(
+      extrudeShape(floorShape, floorDepth),
+      exteriorSlabEdgeMat ? [slabMat, exteriorSlabEdgeMat] : slabMat,
+    );
     floor.position.y = -floorDepth;
     floor.receiveShadow = true;
     floor.castShadow = false; // coplanar with floor finish patches → avoids self-shadowing
@@ -171,7 +245,10 @@ export class ShellLayer implements Layer {
     }
 
     const ceilMat = new THREE.MeshStandardMaterial({ color: 0xf6f4f0, roughness: 0.95 });
-    const ceiling = new THREE.Mesh(extrudeShape(ceilShape, b.floorToFloorM - ceilH), ceilMat);
+    const ceiling = new THREE.Mesh(
+      extrudeShape(ceilShape, b.floorToFloorM - ceilH),
+      exteriorSlabEdgeMat ? [ceilMat, exteriorSlabEdgeMat] : ceilMat,
+    );
     ceiling.position.y = ceilH;
     ceiling.castShadow = true;
     ceiling.receiveShadow = true;
@@ -262,7 +339,7 @@ export class ShellLayer implements Layer {
     const pivot = new THREE.Group();
     pivot.name = `shell:door-pivot:${id}`;
 
-    const leafMat = MATERIALS['door-leaf'];
+    const leafMat = this.materials['door-leaf'];
     const handleMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.3, metalness: 0.85 });
 
     let leafMesh: THREE.Mesh;
@@ -405,7 +482,7 @@ export class ShellLayer implements Layer {
   private addRooftopStructure(rs: RooftopStructure, world: LayerContext['world']): void {
     const grp = new THREE.Group();
     grp.name = `shell:rooftop:${rs.id}`;
-    const wallMat = MATERIALS.wall;
+    const wallMat = this.materials.wall;
     const roofMat = new THREE.MeshStandardMaterial({ color: 0xe6e1d7, roughness: 0.92 });
     const t = rs.wallThicknessM;
     const y0 = rs.y0;

@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import type { ApartmentData, CampusSiteData } from '../src/core/types';
 import { buildSiteOccluders, towerRoofY, groundY, ROOF_PARAPET_M } from '../src/geometry/siteOccluders';
 import { buildShellBoxes } from '../src/geometry/shell';
+import { buildExteriorFaceStrips } from '../src/geometry/exteriorFaces';
+import type { LayoutConfig } from '../src/config/layoutConfig';
 import { computeSunHours, isSunlit } from '../src/sun/sunHours';
 import { sunDirectionPlan } from '../src/sun/solarPosition';
 import { SITE } from '../src/config/building';
@@ -121,5 +123,36 @@ describe('Phase 4 tower shadow & sun-hours physics', () => {
     const withSite = computeSunHours(jun21, SITE, planUp, samples, allBoxes, slabs, 10);
     expect(withSite.hours[0]).toBeGreaterThan(1.5); // still gets morning ENE + high midday sun over Tower D
     expect(withSite.hours[0]).toBeLessThan(bare.hours[0] - 1.0); // late-afternoon WNW sun blocked by Tower D & Tower E
+  });
+});
+
+describe('Brigade Sanctuary exterior palette & unit exterior cladding', () => {
+  const cfg: LayoutConfig = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/config.json', 'utf8'));
+
+  it('configures the Brigade Sanctuary warm sandstone + terracotta + bronze exterior palette on bgsan-e-1625', () => {
+    expect(cfg.exteriorPalette).toBeDefined();
+    for (const val of Object.values(cfg.exteriorPalette!)) {
+      expect(val).toMatch(/^#[0-9a-f]{6}$/i);
+    }
+  });
+
+  it('extracts exterior wall & balcony faces for E-1625 without ever painting into indoor rooms', () => {
+    const boxes = buildShellBoxes(apt, cfg.building);
+    const strips = buildExteriorFaceStrips(apt, boxes);
+    expect(strips.length).toBeGreaterThan(20);
+    expect(strips.some((s) => s.tone === 'primary')).toBe(true);
+    expect(strips.some((s) => s.tone === 'accent')).toBe(true);
+
+    const indoorRooms = apt.rooms.filter((r) => r.type !== 'balcony' && r.type !== 'porch');
+    for (const s of strips) {
+      const mid = (s.a0 + s.a1) / 2;
+      const eps = 0.05;
+      const tx = s.side === 'W' ? s.pos - eps : s.side === 'E' ? s.pos + eps : mid;
+      const tz = s.side === 'N' ? s.pos - eps : s.side === 'S' ? s.pos + eps : mid;
+      for (const r of indoorRooms) {
+        const insideIndoor = tx > r.x0 + 1e-3 && tx < r.x1 - 1e-3 && tz > r.z0 + 1e-3 && tz < r.z1 - 1e-3;
+        expect(insideIndoor, `Exterior strip (${s.side} at ${s.pos.toFixed(2)}) faces into indoor room ${r.id}`).toBe(false);
+      }
+    }
   });
 });

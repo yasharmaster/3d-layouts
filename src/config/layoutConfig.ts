@@ -59,6 +59,27 @@ export interface OverlayConfig {
   planBoundsM?: { x0: number; x1: number; z0: number; z1: number };
 }
 
+export interface ExteriorPaletteConfig {
+  /** Primary light exterior wall / pier / slab-band plaster colour (hex). */
+  wallPrimary: string;
+  /** Secondary slightly shaded horizontal slab / spandrel / upstand colour (hex). */
+  wallSecondary: string;
+  /** Signature warm accent cladding for vertical fins, corner returns & sunshades (hex). */
+  accentPrimary: string;
+  /** Deeper shaded accent / fin recess / shadow-line tone (hex). */
+  accentDark: string;
+  /** Dark architectural trim for roof crown, vertical reveals, mullions & handrails (hex). */
+  trimDark: string;
+  /** Roof terrace / deck cap colour (hex). */
+  roofCap: string;
+  /** Clubhouse / low-rise amenity building wall colour (hex). */
+  clubhouseWall: string;
+  /** Exterior window glazing deep tone (hex). */
+  glassDark: string;
+  /** Exterior window / balcony railing sky-reflection glass tone (hex). */
+  glassHighlight: string;
+}
+
 export interface LayoutConfig {
   id: string;
   title: string;
@@ -98,6 +119,8 @@ export interface LayoutConfig {
   /** Optional distance fog hex & density. */
   fogColor?: string;
   fogDensity?: number;
+  /** Optional architectural exterior colour palette (towers, clubhouse, unit exterior faces). */
+  exteriorPalette?: ExteriorPaletteConfig;
 }
 
 export const DEFAULT_BUILDING_CONFIG: LayoutBuildingConfig = {

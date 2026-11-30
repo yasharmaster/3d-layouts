@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LayerContext } from '../../core/Layer';
 import type { CampusSiteData, SiteCourt } from '../../core/types';
-import { roofLevelM, unitFflM } from '../../config/layoutConfig';
+import { roofLevelM, unitFflM, type ExteriorPaletteConfig } from '../../config/layoutConfig';
 import { buildCampusOccluders, ROOF_PARAPET_M, siteLevelOptionsFromBuilding } from '../../geometry/siteOccluders';
 import { pointInPolygon } from '../../geometry/collision';
 
@@ -12,36 +12,212 @@ export interface SiteRendererHandle {
   update?: () => void;
 }
 
-/** Procedural architectural façade texture: 1 V-repeat = 1 storey (floorToFloorM). */
-function createTowerFacadeTexture(floorToFloorM: number): THREE.CanvasTexture {
+const DEFAULT_EXTERIOR_PALETTE: ExteriorPaletteConfig = {
+  wallPrimary: '#e7e2d8',
+  wallSecondary: '#c8c1b4',
+  accentPrimary: '#c8c1b4',
+  accentDark: '#afa799',
+  trimDark: '#4a4d52',
+  roofCap: '#c9c3b8',
+  clubhouseWall: '#eae2d3',
+  glassDark: '#3b4a59',
+  glassHighlight: '#53697d',
+};
+
+const TOWER_MAIN_TILE_WIDTH_M = 12.0;
+const TOWER_ACCENT_TILE_WIDTH_M = 6.0;
+const SHORT_RETURN_EDGE_MAX_M = 2.4;
+
+/** Procedural architectural main façade texture: 1 U-repeat = 12 m (2 bays + accent pier), 1 V-repeat = 1 storey. */
+function createTowerFacadeTexture(palette: ExteriorPaletteConfig): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 256;
+  c.width = 512;
   c.height = 256;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#e7e2d8';
-  g.fillRect(0, 0, 256, 256);
-  g.fillStyle = '#c8c1b4';
-  g.fillRect(0, 232, 256, 24);
-  g.fillStyle = '#afa799';
-  g.fillRect(0, 250, 256, 6);
-  for (const [x, w] of [
-    [18, 86],
-    [132, 104],
-  ]) {
-    g.fillStyle = '#3b4a59';
-    g.fillRect(x, 68, w, 108);
-    g.fillStyle = '#53697d';
-    g.fillRect(x + 4, 72, w / 2 - 6, 48);
-    g.fillStyle = '#2a3540';
-    g.fillRect(x + w / 2 - 2, 68, 4, 108);
-    g.fillStyle = '#bdb5a7';
-    g.fillRect(x - 3, 176, w + 6, 6);
+
+  // Warm sandstone-cream primary facade plaster
+  g.fillStyle = palette.wallPrimary;
+  g.fillRect(0, 0, 512, 256);
+
+  // Subtle horizontal balcony soffit shadow under slab above (canvas top = ceiling of storey)
+  g.fillStyle = palette.wallSecondary;
+  g.fillRect(0, 0, 512, 18);
+  g.fillStyle = 'rgba(42, 30, 22, 0.16)';
+  g.fillRect(0, 18, 512, 5);
+
+  // Continuous warm terracotta vertical accent pilaster on left side of module (signature Brigade Sanctuary vertical fin)
+  g.fillStyle = palette.accentPrimary;
+  g.fillRect(0, 0, 32, 256);
+  g.fillStyle = palette.accentDark;
+  g.fillRect(28, 0, 6, 256);
+  g.fillStyle = palette.trimDark;
+  g.fillRect(34, 0, 3, 256);
+
+  // Central dark espresso vertical wing-joint reveal & slim terracotta accent rib
+  g.fillStyle = palette.trimDark;
+  g.fillRect(249, 0, 7, 256);
+  g.fillStyle = palette.accentPrimary;
+  g.fillRect(256, 0, 10, 256);
+  g.fillStyle = palette.accentDark;
+  g.fillRect(266, 0, 3, 256);
+
+  // Two recessed balcony + window bays framed by warm sandstone-cream piers
+  const bays: [number, number][] = [
+    [54, 178],
+    [286, 186],
+  ];
+  for (const [bx, bw] of bays) {
+    // Deep recessed balcony alcove shadow
+    g.fillStyle = palette.wallSecondary;
+    g.fillRect(bx - 4, 24, bw + 8, 184);
+
+    // Glazed sliding door / window opening
+    g.fillStyle = palette.glassDark;
+    g.fillRect(bx, 32, bw, 174);
+
+    // Sky reflection on upper glass panes
+    g.fillStyle = palette.glassHighlight;
+    g.fillRect(bx + 5, 37, bw * 0.46 - 6, 84);
+    g.fillRect(bx + bw * 0.52 + 2, 37, bw * 0.44 - 6, 72);
+
+    // Dark espresso-bronze outer frame & vertical mullions
+    g.strokeStyle = palette.trimDark;
+    g.lineWidth = 5;
+    g.strokeRect(bx + 2, 34, bw - 4, 170);
+    g.fillStyle = palette.trimDark;
+    g.fillRect(bx + Math.round(bw * 0.5) - 2, 32, 5, 174);
+    g.fillRect(bx, 118, bw, 4);
+
+    // Translucent cool-tinted glass balcony railing across lower bay
+    g.fillStyle = 'rgba(130, 158, 182, 0.34)';
+    g.fillRect(bx - 2, 144, bw + 4, 62);
+    g.fillStyle = 'rgba(230, 240, 248, 0.18)';
+    g.fillRect(bx + 2, 148, bw - 4, 14);
+
+    // Crisp dark bronze handrail & slim balusters
+    g.fillStyle = palette.trimDark;
+    g.fillRect(bx - 4, 140, bw + 8, 6);
+    for (let px = bx + 28; px < bx + bw - 12; px += 44) {
+      g.fillRect(px, 146, 3, 60);
+    }
+
+    // Balcony upstand kerb at base of railing
+    g.fillStyle = palette.wallPrimary;
+    g.fillRect(bx - 4, 198, bw + 8, 12);
   }
+
+  // Warm sandstone-cream continuous horizontal floor slab edge (bottom of canvas = floor line)
+  g.fillStyle = palette.wallPrimary;
+  g.fillRect(37, 210, 212, 28);
+  g.fillRect(269, 210, 243, 28);
+
+  // Shaded slab drip underside & crisp horizontal floor-line shadow across entire elevation
+  g.fillStyle = palette.wallSecondary;
+  g.fillRect(37, 238, 212, 12);
+  g.fillRect(269, 238, 243, 12);
+  g.fillStyle = 'rgba(54, 38, 28, 0.30)';
+  g.fillRect(0, 250, 512, 6);
+
+  // Subtle horizontal storey groove across terracotta fin so floor levels still read cleanly
+  g.fillStyle = palette.accentDark;
+  g.fillRect(0, 240, 32, 10);
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(1 / 6.0, 1 / floorToFloorM);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Procedural warm terracotta vertical cladding texture for side returns, corner fins & projecting cheeks. */
+function createTerracottaCladdingTexture(palette: ExteriorPaletteConfig): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+
+  g.fillStyle = palette.accentPrimary;
+  g.fillRect(0, 0, 256, 256);
+
+  // Subtle vertical architectural terracotta panel tonal variation
+  g.fillStyle = 'rgba(255, 235, 218, 0.08)';
+  g.fillRect(16, 0, 52, 256);
+  g.fillRect(136, 0, 56, 256);
+  g.fillStyle = 'rgba(60, 32, 18, 0.09)';
+  g.fillRect(88, 0, 32, 256);
+  g.fillRect(208, 0, 32, 256);
+
+  // Fine horizontal architectural plaster / stone courses
+  g.fillStyle = 'rgba(65, 36, 20, 0.08)';
+  for (let y = 32; y < 236; y += 32) {
+    g.fillRect(0, y, 256, 2);
+  }
+
+  // Storey slab shadow groove & thin warm-cream slab reveal line
+  g.fillStyle = palette.accentDark;
+  g.fillRect(0, 234, 256, 16);
+  g.fillStyle = palette.wallPrimary;
+  g.fillRect(0, 232, 256, 3);
+  g.fillStyle = 'rgba(46, 30, 22, 0.28)';
+  g.fillRect(0, 250, 256, 6);
+
+  // Crisp edge shadow seams
+  g.fillStyle = palette.trimDark;
+  g.fillRect(0, 0, 4, 256);
+  g.fillRect(252, 0, 4, 256);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Procedural terracotta + sandstone cornice facade texture for the low-rise Clubhouse. */
+function createClubhouseFacadeTexture(palette: ExteriorPaletteConfig): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 256;
+  const g = c.getContext('2d')!;
+
+  g.fillStyle = palette.clubhouseWall;
+  g.fillRect(0, 0, 256, 256);
+
+  // Subtle horizontal architectural banding
+  g.fillStyle = 'rgba(255, 235, 215, 0.08)';
+  for (let y = 20; y < 240; y += 28) g.fillRect(0, y, 256, 6);
+
+  // Dark bronze roof fascia trim & warm sandstone cornice at top
+  g.fillStyle = palette.trimDark;
+  g.fillRect(0, 0, 256, 16);
+  g.fillStyle = palette.wallPrimary;
+  g.fillRect(0, 16, 256, 10);
+
+  // Two-storey clubhouse architectural glazing bays
+  for (const rowY of [48, 148]) {
+    g.fillStyle = palette.accentDark;
+    g.fillRect(0, rowY + 74, 256, 8);
+    g.fillStyle = palette.wallPrimary;
+    g.fillRect(0, rowY + 82, 256, 6);
+    for (const bx of [22, 138]) {
+      g.fillStyle = palette.glassDark;
+      g.fillRect(bx, rowY, 96, 66);
+      g.fillStyle = palette.glassHighlight;
+      g.fillRect(bx + 5, rowY + 5, 40, 32);
+      g.strokeStyle = palette.trimDark;
+      g.lineWidth = 4;
+      g.strokeRect(bx + 1, rowY + 1, 94, 64);
+      g.fillStyle = palette.trimDark;
+      g.fillRect(bx + 46, rowY, 4, 66);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = 8;
   return tex;
 }
@@ -135,15 +311,179 @@ function shapeFromPlan(poly: [number, number][]): THREE.Shape {
   return new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z)));
 }
 
-function extrudePlan(polys: [number, number][][], y0: number, y1: number): THREE.BufferGeometry {
-  const depth = y1 - y0;
-  const geos = polys.map((p) => {
-    const g = new THREE.ExtrudeGeometry(shapeFromPlan(p), { depth, bevelEnabled: false });
-    g.rotateX(-Math.PI / 2);
-    g.translate(0, y0, 0);
-    return g;
-  });
-  return geos.length === 1 ? geos[0] : mergeGeometries(geos);
+function signedAreaXZ(poly: [number, number][]): number {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [x0, z0] = poly[i];
+    const [x1, z1] = poly[(i + 1) % poly.length];
+    a += x0 * z1 - x1 * z0;
+  }
+  return a / 2;
+}
+
+interface QuadBuffer {
+  pos: number[];
+  norm: number[];
+  uv: number[];
+}
+
+function makeQuadBuffer(): QuadBuffer {
+  return { pos: [], norm: [], uv: [] };
+}
+
+function pushSideQuad(
+  buf: QuadBuffer,
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  by0: number,
+  by1: number,
+  u0: number,
+  u1: number,
+  v0: number,
+  v1: number,
+): void {
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-5 || by1 - by0 < 1e-5) return;
+  const nx = dz / len;
+  const nz = -dx / len;
+  // Two outward-facing CCW triangles: (p0, p3, p2) and (p0, p2, p1)
+  buf.pos.push(
+    x0, by0, z0, x0, by1, z0, x1, by1, z1,
+    x0, by0, z0, x1, by1, z1, x1, by0, z1,
+  );
+  for (let i = 0; i < 6; i++) buf.norm.push(nx, 0, nz);
+  buf.uv.push(
+    u0, v0, u0, v1, u1, v1,
+    u0, v0, u1, v1, u1, v0,
+  );
+}
+
+function quadBufferToGeometry(buf: QuadBuffer): THREE.BufferGeometry | null {
+  if (buf.pos.length === 0) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(buf.pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(buf.norm, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(buf.uv, 2));
+  return g;
+}
+
+interface BuildingMassMaterials {
+  roof: THREE.Material;
+  main: THREE.Material;
+  accent: THREE.Material;
+  crown: THREE.Material;
+}
+
+/**
+ * Build a multi-material architectural mass from plan polygons:
+ * - Main wide faces (> accentMaxLen) get the multi-bay facade texture with corner-aligned U & storey-aligned V.
+ * - Short projecting returns / fins (<= accentMaxLen) get warm terracotta accent cladding.
+ * - Optional top crown band (crownY..y1) gets the dark espresso-bronze roofline trim.
+ */
+function buildBuildingMass(
+  polys: [number, number][][],
+  y0: number,
+  y1: number,
+  opts: {
+    yGnd: number;
+    vScaleM: number;
+    vOrigin?: number;
+    tileWMain: number;
+    tileWAccent: number;
+    accentMaxLen: number;
+    crownY: number | null;
+    includeBottomCap?: boolean;
+  },
+  mats: BuildingMassMaterials,
+): THREE.Mesh {
+  const mainBuf = makeQuadBuffer();
+  const accentBuf = makeQuadBuffer();
+  const crownBuf = makeQuadBuffer();
+  const capGeos: THREE.BufferGeometry[] = [];
+
+  const bodyTop = opts.crownY !== null ? Math.min(y1, opts.crownY) : y1;
+  const hasCrown = opts.crownY !== null && y1 > opts.crownY + 1e-4;
+  const vRef = opts.vOrigin ?? opts.yGnd;
+
+  for (const rawPoly of polys) {
+    const poly = signedAreaXZ(rawPoly) >= 0 ? rawPoly : [...rawPoly].reverse();
+
+    const topCap = new THREE.ShapeGeometry(shapeFromPlan(poly)).toNonIndexed();
+    topCap.rotateX(-Math.PI / 2);
+    topCap.translate(0, y1, 0);
+    capGeos.push(topCap);
+
+    if (opts.includeBottomCap) {
+      const botShape = new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, z)));
+      const botCap = new THREE.ShapeGeometry(botShape).toNonIndexed();
+      botCap.rotateX(Math.PI / 2);
+      botCap.translate(0, y0, 0);
+      capGeos.push(botCap);
+    }
+
+    for (let i = 0; i < poly.length; i++) {
+      const [x0, z0] = poly[i];
+      const [x1, z1] = poly[(i + 1) % poly.length];
+      const len = Math.hypot(x1 - x0, z1 - z0);
+      if (len < 1e-4) continue;
+
+      if (bodyTop > y0 + 1e-4) {
+        const isAccent = len <= opts.accentMaxLen;
+        const target = isAccent ? accentBuf : mainBuf;
+        const tileW = isAccent ? opts.tileWAccent : opts.tileWMain;
+        pushSideQuad(
+          target,
+          x0,
+          z0,
+          x1,
+          z1,
+          y0,
+          bodyTop,
+          0,
+          len / tileW,
+          (y0 - vRef) / opts.vScaleM,
+          (bodyTop - vRef) / opts.vScaleM,
+        );
+      }
+
+      if (hasCrown && opts.crownY !== null) {
+        pushSideQuad(crownBuf, x0, z0, x1, z1, opts.crownY, y1, 0, len / 4, 0, 1);
+      }
+    }
+  }
+
+  const groupGeos: THREE.BufferGeometry[] = [];
+  const groupMats: THREE.Material[] = [];
+
+  if (capGeos.length > 0) {
+    groupGeos.push(capGeos.length === 1 ? capGeos[0] : mergeGeometries(capGeos));
+    groupMats.push(mats.roof);
+  }
+  const mainGeo = quadBufferToGeometry(mainBuf);
+  if (mainGeo) {
+    groupGeos.push(mainGeo);
+    groupMats.push(mats.main);
+  }
+  const accentGeo = quadBufferToGeometry(accentBuf);
+  if (accentGeo) {
+    groupGeos.push(accentGeo);
+    groupMats.push(mats.accent);
+  }
+  const crownGeo = quadBufferToGeometry(crownBuf);
+  if (crownGeo) {
+    groupGeos.push(crownGeo);
+    groupMats.push(mats.crown);
+  }
+
+  const merged = mergeGeometries(groupGeos, true);
+  const mesh = new THREE.Mesh(merged, groupMats);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
 }
 
 function flatPlanMesh(poly: [number, number][], y: number, mat: THREE.Material): THREE.Mesh {
@@ -209,12 +549,27 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
   const yRoof = roofLevelM(b) - unitFflM(b);
   const yParapetTop = yRoof + ROOF_PARAPET_M;
 
-  const facadeTex = createTowerFacadeTexture(b.floorToFloorM);
-  const roofCapMat = new THREE.MeshStandardMaterial({ color: 0xc9c3b8, roughness: 0.92 });
+  const extPalette = ctx.config.exteriorPalette ?? DEFAULT_EXTERIOR_PALETTE;
+  const facadeTex = createTowerFacadeTexture(extPalette);
+  const accentTex = createTerracottaCladdingTexture(extPalette);
+  const clubTex = createClubhouseFacadeTexture(extPalette);
+
+  const roofCapMat = new THREE.MeshStandardMaterial({ color: extPalette.roofCap, roughness: 0.92 });
+  const crownMat = new THREE.MeshStandardMaterial({ color: extPalette.trimDark, roughness: 0.76 });
   const facadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, roughness: 0.82 });
-  const hostFacadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, color: 0xf7f4ee, roughness: 0.8 });
-  const towerMaterials = [roofCapMat, facadeMat];
-  const hostMaterials = [roofCapMat, hostFacadeMat];
+  const accentMat = new THREE.MeshStandardMaterial({ map: accentTex, roughness: 0.84 });
+  const hostFacadeMat = new THREE.MeshStandardMaterial({ map: facadeTex, color: 0xffffff, roughness: 0.8 });
+  const hostAccentMat = new THREE.MeshStandardMaterial({ map: accentTex, color: 0xffffff, roughness: 0.82 });
+
+  const towerMats: BuildingMassMaterials = { roof: roofCapMat, main: facadeMat, accent: accentMat, crown: crownMat };
+  const hostMats: BuildingMassMaterials = { roof: roofCapMat, main: hostFacadeMat, accent: hostAccentMat, crown: crownMat };
+  const towerMassOpts = {
+    yGnd,
+    vScaleM: b.floorToFloorM,
+    tileWMain: TOWER_MAIN_TILE_WIDTH_M,
+    tileWAccent: TOWER_ACCENT_TILE_WIDTH_M,
+    accentMaxLen: SHORT_RETURN_EDGE_MAX_M,
+  };
 
   let stackAbove: THREE.Object3D | null = null;
   let unitBeacon: THREE.Object3D | null = null;
@@ -223,28 +578,44 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
 
   for (const t of site.towers) {
     if (t.isHostTower && t.hostFloor) {
-      const restMesh = new THREE.Mesh(extrudePlan(t.hostFloor.polygons, yGnd, yParapetTop), hostMaterials);
-      restMesh.castShadow = true;
-      restMesh.receiveShadow = true;
+      const restMesh = buildBuildingMass(
+        t.hostFloor.polygons,
+        yGnd,
+        yParapetTop,
+        { ...towerMassOpts, crownY: yRoof },
+        hostMats,
+      );
       restMesh.name = 'site:tower-E-rest';
       group.add(restMesh);
 
-      const belowMesh = new THREE.Mesh(extrudePlan([ctx.data.outline], yGnd, -b.slabThicknessM), hostMaterials);
-      belowMesh.castShadow = true;
-      belowMesh.receiveShadow = true;
+      const belowMesh = buildBuildingMass(
+        [ctx.data.outline],
+        yGnd,
+        -b.slabThicknessM,
+        { ...towerMassOpts, crownY: null },
+        hostMats,
+      );
       belowMesh.name = 'site:tower-E-below';
       group.add(belowMesh);
 
-      const aboveMesh = new THREE.Mesh(extrudePlan([ctx.data.outline], b.floorToFloorM, yParapetTop), hostMaterials);
-      aboveMesh.castShadow = true;
-      aboveMesh.receiveShadow = true;
+      const aboveMesh = buildBuildingMass(
+        [ctx.data.outline],
+        b.floorToFloorM,
+        yParapetTop,
+        { ...towerMassOpts, crownY: yRoof, includeBottomCap: true },
+        hostMats,
+      );
       aboveMesh.name = 'site:tower-E-above';
       stackAbove = aboveMesh;
       group.add(aboveMesh);
     } else {
-      const towerMesh = new THREE.Mesh(extrudePlan(t.polygons, yGnd, yParapetTop), towerMaterials);
-      towerMesh.castShadow = true;
-      towerMesh.receiveShadow = true;
+      const towerMesh = buildBuildingMass(
+        t.polygons,
+        yGnd,
+        yParapetTop,
+        { ...towerMassOpts, crownY: yRoof },
+        towerMats,
+      );
       towerMesh.name = `site:tower:${t.id}`;
       group.add(towerMesh);
     }
@@ -283,10 +654,22 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
 
   // Clubhouse & Swimming Pool
   const club = site.clubhouse;
-  const clubMat = new THREE.MeshStandardMaterial({ color: 0xeae2d3, roughness: 0.78 });
-  const clubMesh = new THREE.Mesh(extrudePlan([club.polygon], yGnd, yGnd + club.heightM), [roofCapMat, clubMat]);
-  clubMesh.castShadow = true;
-  clubMesh.receiveShadow = true;
+  const clubMat = new THREE.MeshStandardMaterial({ map: clubTex, roughness: 0.82 });
+  const clubMesh = buildBuildingMass(
+    [club.polygon],
+    yGnd,
+    yGnd + club.heightM,
+    {
+      yGnd,
+      vScaleM: club.heightM,
+      vOrigin: yGnd,
+      tileWMain: 8.5,
+      tileWAccent: 8.5,
+      accentMaxLen: 0,
+      crownY: null,
+    },
+    { roof: roofCapMat, main: clubMat, accent: clubMat, crown: crownMat },
+  );
   clubMesh.name = 'site:clubhouse';
   group.add(clubMesh);
   labelsGroup.add(makeLabel(club.name, club.labelAt[0], yGnd + club.heightM + 5, club.labelAt[1], '#334155'));
