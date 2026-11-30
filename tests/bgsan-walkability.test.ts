@@ -7,8 +7,9 @@ import { ceilingHeightM } from '../src/config/layoutConfig';
 import type { CatalogItem, InteriorDesign } from '../src/interiors/types';
 import { buildShellBoxes } from '../src/geometry/shell';
 import { resolveCircle, pointInPolygon } from '../src/geometry/collision';
+import { stepWalkPosition } from '../src/geometry/walkElevation';
 import type { Collider } from '../src/core/Layer';
-import { checkClearances, itemFootprint, rectsOverlap } from '../src/interiors/placement';
+import { checkClearances, itemColliderRects, itemFootprint, rectsOverlap } from '../src/interiors/placement';
 import { ceilingSurfaceYAt } from '../src/interiors/finishes';
 
 const root = resolve(import.meta.dirname, '..');
@@ -51,15 +52,17 @@ function buildAllColliders(design: InteriorDesign): Collider[] {
     const cat = catMap.get(item.catalogId);
     const y0 = item.y ?? cat?.elevationM ?? 0;
     if (cat?.wallMounted || y0 >= 0.9) continue;
-    const fp = itemFootprint(item);
-    colliders.push({
-      id: `interior:${item.uid}`,
-      x0: fp.x0,
-      x1: fp.x1,
-      z0: fp.z0,
-      z1: fp.z1,
-      yMin: y0,
-      yMax: y0 + item.height,
+    const rects = itemColliderRects(item, cat?.model);
+    rects.forEach((fp, idx) => {
+      colliders.push({
+        id: rects.length === 1 ? `interior:${item.uid}` : `interior:${item.uid}:${idx}`,
+        x0: fp.x0,
+        x1: fp.x1,
+        z0: fp.z0,
+        z1: fp.z1,
+        yMin: y0,
+        yMax: y0 + item.height,
+      });
     });
   }
   return colliders;
@@ -286,14 +289,59 @@ describe('E-1625 walkability, clearances & finishes audit', () => {
     });
   }
 
-  it('keeps Living room center unobstructed in Option A — Warm Minimal (no sofa/coffee-table trap)', () => {
+  it('keeps Living room center unobstructed and allows direct stepWalkPosition traversal to Kitchen and Master Bedroom in Option A — Warm Minimal', () => {
     const wm = loadPreset('warm-minimal.json');
     const colliders = buildAllColliders(wm);
     const liv = roomById.get('LIV')!;
     const cx = (liv.x0 + liv.x1) / 2;
     const cz = (liv.z0 + liv.z1) / 2;
     expect(isWalkable(cx, cz, config.building.playerRadiusM, colliders)).toBe(true);
-    expect(isWalkable(cx, cz, 0.22, colliders)).toBe(true);
+    expect(isWalkable(cx, cz, 0.25, colliders)).toBe(true);
+
+    // Simulate walking in 5 cm steps from Living center → west around sofa → Passage → Kitchen & Master Bedroom
+    const walkWaypoints = (waypoints: [number, number][]) => {
+      let [x, z] = waypoints[0];
+      let footY = 0;
+      for (let i = 1; i < waypoints.length; i++) {
+        const [tx, tz] = waypoints[i];
+        const dist = Math.hypot(tx - x, tz - z);
+        const steps = Math.max(1, Math.ceil(dist / 0.05));
+        for (let s = 1; s <= steps; s++) {
+          const nx = x + ((tx - x) * s) / steps;
+          const nz = z + ((tz - z) * s) / steps;
+          const res = stepWalkPosition(x, z, footY, nx, nz, apt, config.building, colliders);
+          x = res.x;
+          z = res.z;
+          footY = res.footY;
+        }
+      }
+      return { x, z, footY };
+    };
+
+    const toKitchen = walkWaypoints([
+      [cx, cz],
+      [3.5, 9.2],
+      [3.5, 6.4],
+      [5.5, 6.4],
+    ]);
+    const kit = roomById.get('KIT')!;
+    expect(toKitchen.x).toBeGreaterThanOrEqual(kit.x0);
+    expect(toKitchen.x).toBeLessThanOrEqual(kit.x1);
+    expect(toKitchen.z).toBeGreaterThanOrEqual(kit.z0);
+    expect(toKitchen.z).toBeLessThanOrEqual(kit.z1);
+
+    const toMbr = walkWaypoints([
+      [cx, cz],
+      [3.5, 9.2],
+      [3.5, 4.5],
+      [6.5, 4.5],
+      [6.5, 3.0],
+    ]);
+    const mbr = roomById.get('MBR')!;
+    expect(toMbr.x).toBeGreaterThanOrEqual(mbr.x0);
+    expect(toMbr.x).toBeLessThanOrEqual(mbr.x1);
+    expect(toMbr.z).toBeGreaterThanOrEqual(mbr.z0);
+    expect(toMbr.z).toBeLessThanOrEqual(mbr.z1);
   });
 
   it('mounts ceiling fixtures flush against recessed center trays vs perimeter false-ceiling soffits', () => {

@@ -13,7 +13,7 @@ import type {
   RoomFinish,
   WallSide,
 } from '../interiors/types';
-import { checkClearances, itemFootprint, snapPosition } from '../interiors/placement';
+import { checkClearances, itemColliderRects, itemFootprint, snapPosition } from '../interiors/placement';
 import { buildProceduralItem, disposeObjectTree } from '../interiors/builders';
 import { buildFinishesAndLighting, FLOOR_MATERIAL_LABELS } from '../interiors/finishes';
 import { loadNormalizedGlb } from '../interiors/gltfLoader';
@@ -21,6 +21,7 @@ import {
   cloneDesign,
   loadStoredDesigns,
   parseImportedDesign,
+  pruneStaleBuiltinOverrides,
   saveStoredDesigns,
   type StoredDesignsState,
 } from '../interiors/storage';
@@ -92,10 +93,11 @@ export class InteriorsLayer implements Layer {
     this.panel = document.getElementById('interior-panel')!;
     this.createHiddenFileInputs();
 
-    // Load shared furniture catalog & layout-specific preset designs
+    // Load shared furniture catalog & layout-specific preset designs (no-cache so deployed fixes load immediately)
+    const fetchOpts: RequestInit = { cache: 'no-cache' };
     const [catRes, idxRes] = await Promise.all([
-      fetch(ctx.sharedUrl('interiors/catalog.json')),
-      fetch(ctx.layoutUrl('interiors/designs.json')),
+      fetch(ctx.sharedUrl('interiors/catalog.json'), fetchOpts),
+      fetch(ctx.layoutUrl('interiors/designs.json'), fetchOpts),
     ]);
     if (!catRes.ok || !idxRes.ok) throw new Error('Could not load interior catalog or designs index');
     this.catalog = (await catRes.json()) as CatalogItem[];
@@ -104,7 +106,7 @@ export class InteriorsLayer implements Layer {
     const index = (await idxRes.json()) as DesignIndexEntry[];
     const loaded = await Promise.all(
       index.map(async (entry) => {
-        const r = await fetch(ctx.layoutUrl(`interiors/designs/${entry.file}`));
+        const r = await fetch(ctx.layoutUrl(`interiors/designs/${entry.file}`), fetchOpts);
         if (!r.ok) throw new Error(`Could not load interior design ${entry.file}`);
         return (await r.json()) as InteriorDesign;
       }),
@@ -112,6 +114,9 @@ export class InteriorsLayer implements Layer {
     for (const d of loaded) this.builtins.set(d.id, d);
 
     this.stored = loadStoredDesigns(ctx.config.storageKey);
+    if (pruneStaleBuiltinOverrides(this.stored, this.builtins)) {
+      saveStoredDesigns(this.stored, ctx.config.storageKey);
+    }
     const initialId = this.getAllDesignEntries().some((e) => e.id === this.stored.activeId)
       ? this.stored.activeId
       : 'bare-shell';
@@ -542,15 +547,17 @@ export class InteriorsLayer implements Layer {
       const cat = this.catalogById.get(item.catalogId);
       const y0 = item.y ?? cat?.elevationM ?? 0;
       if (cat?.wallMounted || y0 >= 0.9) continue;
-      const fp = itemFootprint(item);
-      this.ctx.world.colliders.push({
-        id: `interior:${item.uid}`,
-        x0: fp.x0,
-        x1: fp.x1,
-        z0: fp.z0,
-        z1: fp.z1,
-        yMin: y0,
-        yMax: y0 + item.height,
+      const rects = itemColliderRects(item, cat?.model);
+      rects.forEach((fp, idx) => {
+        this.ctx.world.colliders.push({
+          id: rects.length === 1 ? `interior:${item.uid}` : `interior:${item.uid}:${idx}`,
+          x0: fp.x0,
+          x1: fp.x1,
+          z0: fp.z0,
+          z1: fp.z1,
+          yMin: y0,
+          yMax: y0 + item.height,
+        });
       });
     }
   }

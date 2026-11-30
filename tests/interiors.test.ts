@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ApartmentData } from '../src/core/types';
 import type { CatalogItem, InteriorDesign, PlacedItem } from '../src/interiors/types';
-import { cctToHex, checkClearances, itemFootprint, snapPosition } from '../src/interiors/placement';
-import { parseImportedDesign } from '../src/interiors/storage';
+import { cctToHex, checkClearances, itemColliderRects, itemFootprint, snapPosition } from '../src/interiors/placement';
+import { cloneDesign, parseImportedDesign, pruneStaleBuiltinOverrides, type StoredDesignsState } from '../src/interiors/storage';
 
 const root = resolve(import.meta.dirname, '..');
 const apt = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/apartment.json'), 'utf8')) as ApartmentData;
@@ -160,5 +160,55 @@ describe('Placement, snapping, and clearance rules (Phase 6)', () => {
     expect(parsed.name).toBe('My Option B');
     expect(parsed.items).toHaveLength(1);
     expect(() => parseImportedDesign('{"name":"bad"}')).toThrow();
+  });
+
+  it('splits L-sofa walk colliders into main run + chaise wing with no invisible corner block', () => {
+    const sofaRight = { x: 6.32, z: 8.54, width: 2.2, depth: 1.38, rotationDeg: 0, chaiseSide: 'right' as const };
+    const rects = itemColliderRects(sofaRight, 'l-sofa');
+    expect(rects).toHaveLength(2);
+    const [main, chaise] = rects;
+    // Main run along -Z (north)
+    expect(main.x0).toBeCloseTo(5.22, 2);
+    expect(main.x1).toBeCloseTo(7.42, 2);
+    expect(main.z0).toBeCloseTo(7.85, 2);
+    expect(main.z1).toBeLessThan(8.7);
+    // Chaise wing on +X (east) side, leaving southwest corner (x=5.4, z=9.0) completely free
+    expect(chaise.x0).toBeGreaterThan(6.4);
+    expect(chaise.x1).toBeCloseTo(7.42, 2);
+    expect(chaise.z1).toBeCloseTo(9.23, 2);
+    // Open floor point in front of the west seats must not lie inside either box
+    const openX = 5.6;
+    const openZ = 9.0;
+    for (const r of rects) {
+      expect(openX >= r.x0 && openX <= r.x1 && openZ >= r.z0 && openZ <= r.z1).toBe(false);
+    }
+  });
+
+  it('prunes stale pre-revision built-in overrides from localStorage while keeping current edits and custom designs', () => {
+    const wmBuiltin = loadPreset('warm-minimal.json');
+    expect(wmBuiltin.revision).toBeGreaterThanOrEqual(2);
+    const builtins = new Map<string, InteriorDesign>([[wmBuiltin.id, wmBuiltin]]);
+
+    const staleCopy = cloneDesign(wmBuiltin);
+    delete staleCopy.revision; // simulates pre-fix cached snapshot from an earlier visit
+    const customDesign: InteriorDesign = { ...cloneDesign(wmBuiltin), id: 'custom-1', name: 'My Layout', builtin: false };
+
+    const stored: StoredDesignsState = {
+      activeId: 'warm-minimal',
+      designs: {
+        'warm-minimal': staleCopy,
+        'custom-1': customDesign,
+      },
+    };
+
+    expect(pruneStaleBuiltinOverrides(stored, builtins)).toBe(true);
+    expect(stored.designs['warm-minimal']).toBeUndefined();
+    expect(stored.designs['custom-1']).toBeDefined();
+
+    // Edits made against the current revision are preserved
+    const currentEdit = cloneDesign(wmBuiltin);
+    stored.designs['warm-minimal'] = currentEdit;
+    expect(pruneStaleBuiltinOverrides(stored, builtins)).toBe(false);
+    expect(stored.designs['warm-minimal']).toBeDefined();
   });
 });

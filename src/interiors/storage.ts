@@ -38,6 +38,29 @@ export function saveStoredDesigns(state: StoredDesignsState, storageKey = DEFAUL
   }
 }
 
+/**
+ * Remove stale localStorage snapshots of built-in presets whose shipped `revision` has been bumped
+ * (e.g. after a layout bugfix), while preserving custom user designs and edits made against the
+ * current built-in revision. Returns true if any stale built-in snapshot was pruned.
+ */
+export function pruneStaleBuiltinOverrides(
+  stored: StoredDesignsState,
+  builtins: Map<string, InteriorDesign>,
+): boolean {
+  let changed = false;
+  for (const [id, builtin] of builtins) {
+    const saved = stored.designs[id];
+    if (!saved) continue;
+    const builtinRev = builtin.revision ?? 1;
+    const savedRev = saved.revision ?? 1;
+    if (savedRev < builtinRev) {
+      delete stored.designs[id];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** Validate and normalize an imported JSON object into a safe InteriorDesign. */
 export function parseImportedDesign(rawText: string): InteriorDesign {
   const obj = JSON.parse(rawText) as Partial<InteriorDesign>;
@@ -68,6 +91,7 @@ export function parseImportedDesign(rawText: string): InteriorDesign {
       color: typeof it.color === 'string' ? it.color : '#c8c0b4',
       secondaryColor: typeof it.secondaryColor === 'string' ? it.secondaryColor : undefined,
       glbUrl: typeof it.glbUrl === 'string' ? it.glbUrl : undefined,
+      chaiseSide: it.chaiseSide === 'left' || it.chaiseSide === 'right' ? it.chaiseSide : undefined,
     })),
     finishes: obj.finishes && typeof obj.finishes === 'object' ? obj.finishes : {},
     lighting: {

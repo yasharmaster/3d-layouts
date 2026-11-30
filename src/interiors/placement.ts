@@ -1,6 +1,6 @@
 import type { ApartmentData, Opening, PlanRect, Wall } from '../core/types';
 import { pointInPolygon } from '../geometry/collision';
-import type { CatalogItem, ClearanceWarning, PlacedItem } from './types';
+import type { CatalogItem, ClearanceWarning, ModelKind, PlacedItem } from './types';
 
 /** Axis-aligned plan footprint (m) of a placed item, accounting for arbitrary rotation. */
 export function itemFootprint(item: Pick<PlacedItem, 'x' | 'z' | 'width' | 'depth' | 'rotationDeg'>): PlanRect {
@@ -10,6 +10,44 @@ export function itemFootprint(item: Pick<PlacedItem, 'x' | 'z' | 'width' | 'dept
   const hx = (item.width * c + item.depth * s) / 2;
   const hz = (item.width * s + item.depth * c) / 2;
   return { x0: item.x - hx, x1: item.x + hx, z0: item.z - hz, z1: item.z + hz };
+}
+
+/**
+ * Walk-collision plan rectangles for a placed item.
+ * L-shaped sectionals split into two accurate boxes (main seat run + chaise wing) so the open
+ * floor space in front of the non-chaise seats never becomes an invisible collision block.
+ */
+export function itemColliderRects(
+  item: Pick<PlacedItem, 'x' | 'z' | 'width' | 'depth' | 'rotationDeg' | 'chaiseSide'>,
+  model?: ModelKind,
+): PlanRect[] {
+  if (model !== 'l-sofa') {
+    return [itemFootprint(item)];
+  }
+  const w = Math.max(0.1, item.width);
+  const d = Math.max(0.04, item.depth);
+  const mainD = Math.min(0.9, d * 0.56);
+  const chaiseW = Math.min(0.92, w * 0.4);
+  const cs = item.chaiseSide === 'right' ? 1 : -1;
+
+  // Match Three.js `grp.rotation.y = -degToRad(rotationDeg)` (clockwise on XZ plan):
+  // worldX = item.x + lx * cos(rad) - lz * sin(rad)
+  // worldZ = item.z + lx * sin(rad) + lz * cos(rad)
+  const rad = (item.rotationDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  const localBoxToWorld = (lx: number, lz: number, bw: number, bd: number): PlanRect => {
+    const wx = item.x + lx * cos - lz * sin;
+    const wz = item.z + lx * sin + lz * cos;
+    return itemFootprint({ x: wx, z: wz, width: bw, depth: bd, rotationDeg: item.rotationDeg });
+  };
+
+  return [
+    // Main run along local -Z
+    localBoxToWorld(0, -d / 2 + mainD / 2, w, mainD),
+    // Chaise wing extending along local +Z on either -X ('left') or +X ('right')
+    localBoxToWorld(cs * (w / 2 - chaiseW / 2), -d / 2 + mainD + (d - mainD) / 2, chaiseW, d - mainD),
+  ];
 }
 
 /** True if two axis-aligned plan rectangles overlap by more than `eps` metres on both axes. */

@@ -3,6 +3,7 @@
   "name": "Schedule C starter layout",
   "description": "Indicative furniture layout from Schedule C with modular parallel kitchen, built-in wardrobes, vanities, warm vitrified tiles and 3000K recessed lighting.",
   "builtin": true,
+  "revision": 2,
   "items": [
     {
       "uid": "mbr-bed",

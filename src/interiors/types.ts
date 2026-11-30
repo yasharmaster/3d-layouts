@@ -77,6 +77,8 @@ export interface PlacedItem {
   secondaryColor?: string;
   /** Optional URL (or data/blob URL) to a custom .glb / .gltf 3D model. */
   glbUrl?: string;
+  /** For L-shaped sectionals: which side (looking from front) the chaise wing extends on. Defaults to 'left' (-X). */
+  chaiseSide?: 'left' | 'right';
 }
 
 export type FloorMaterialId =
@@ -135,6 +137,8 @@ export interface InteriorDesign {
   description: string;
   /** True for built-in shipped presets loaded from public/data/interiors/designs/. */
   builtin?: boolean;
+  /** Monotonic built-in preset revision; when bumped, stale localStorage snapshots of older revisions are refreshed. */
+  revision?: number;
   items: PlacedItem[];
   finishes: Record<string, RoomFinish>;
   lighting: InteriorLighting;

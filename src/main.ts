@@ -25,8 +25,8 @@ async function main(): Promise<void> {
   const assets = createAssetResolvers(window.location.href, layoutId);
 
   const [cfgRes, aptRes] = await Promise.all([
-    fetch(assets.layoutUrl('config.json')),
-    fetch(assets.layoutUrl('apartment.json')),
+    fetch(assets.layoutUrl('config.json'), { cache: 'no-cache' }),
+    fetch(assets.layoutUrl('apartment.json'), { cache: 'no-cache' }),
   ]);
   if (!cfgRes.ok) throw new Error(`Could not load layout config (${cfgRes.status})`);
   if (!aptRes.ok) throw new Error(`Could not load layout geometry (${aptRes.status})`);

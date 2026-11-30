@@ -262,13 +262,15 @@ export function buildProceduralItem(kind: ModelKind, item: PlacedItem): THREE.Gr
       const chaiseW = Math.min(0.92, w * 0.4);
       const armW = 0.16;
       const backT = 0.18;
+      // Chaise wing sits on local -X by default ('left'), or local +X when chaiseSide === 'right'
+      const cs = item.chaiseSide === 'right' ? 1 : -1;
       // Main run along -Z
       addBox(g, w, 0.3, mainD, 0, legH + 0.15, -d / 2 + mainD / 2, pri);
       addBox(g, w, h - legH, backT, 0, legH + (h - legH) / 2, -d / 2 + backT / 2, pri);
-      // Chaise lounge wing on local -X (west side when facing south!)
-      addBox(g, chaiseW, 0.3, d - mainD, -w / 2 + chaiseW / 2, legH + 0.15, -d / 2 + mainD + (d - mainD) / 2, pri);
-      addBox(g, armW, 0.52, d, -w / 2 + armW / 2, legH + 0.26, 0, pri);
-      addBox(g, armW, 0.52, mainD, w / 2 - armW / 2, legH + 0.26, -d / 2 + mainD / 2, pri);
+      // Chaise lounge wing
+      addBox(g, chaiseW, 0.3, d - mainD, cs * (w / 2 - chaiseW / 2), legH + 0.15, -d / 2 + mainD + (d - mainD) / 2, pri);
+      addBox(g, armW, 0.52, d, cs * (w / 2 - armW / 2), legH + 0.26, 0, pri);
+      addBox(g, armW, 0.52, mainD, -cs * (w / 2 - armW / 2), legH + 0.26, -d / 2 + mainD / 2, pri);
       // Back cushions
       for (let i = 0; i < 3; i++) {
         const cx = -w / 2 + armW + ((w - armW * 2) / 3) * (i + 0.5);
@@ -278,9 +280,9 @@ export function buildProceduralItem(kind: ModelKind, item: PlacedItem): THREE.Gr
       for (const [lx, lz] of [
         [-w / 2 + 0.08, -d / 2 + 0.08],
         [w / 2 - 0.08, -d / 2 + 0.08],
-        [w / 2 - 0.08, -d / 2 + mainD - 0.08],
-        [-w / 2 + 0.08, d / 2 - 0.08],
-        [-w / 2 + chaiseW - 0.08, d / 2 - 0.08],
+        [-cs * (w / 2 - 0.08), -d / 2 + mainD - 0.08],
+        [cs * (w / 2 - 0.08), d / 2 - 0.08],
+        [cs * (w / 2 - chaiseW + 0.08), d / 2 - 0.08],
       ]) {
         addCyl(g, 0.025, 0.018, legH, lx, legH / 2, lz, sec, 8);
       }
