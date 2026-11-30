@@ -56,6 +56,13 @@
   },
   "featuredViewpoints": [
     {
+      "name": "★ Roof Terrace – overlooking Jaipur",
+      "x": 4.572,
+      "z": 6.096,
+      "y": 3.3528,
+      "heading": 180
+    },
+    {
       "name": "★ West Front Balcony – looking at road",
       "x": 5.4864,
       "z": 13.4722,
@@ -75,7 +82,7 @@
     }
   ],
   "exteriorViewLabel": "Plot",
-  "exteriorViewGuiLabel": "Plot & street overview (G+1 neighbours)",
+  "exteriorViewGuiLabel": "Plot & street overview (Ground Floor neighbours)",
   "overlay": {
     "image": "plan.png",
     "planBoundsM": {
@@ -86,7 +93,7 @@
     }
   },
   "hasSite": true,
-  "siteOccludersNote": "3 adjacent G+1 neighbours (N/E/S), opposite West house, staircase mumty & terrace parapet",
+  "siteOccludersNote": "3 adjacent Ground Floor neighbours (N/E/S), opposite West house, staircase mumty & terrace parapet",
   "groundColor": "#a69a84",
   "fogColor": "#e2dbd0",
   "fogDensity": 0.00032

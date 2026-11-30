@@ -80,8 +80,8 @@
       "x1": -0.04,
       "z0": 0,
       "z1": 13.4208,
-      "storeys": 2,
-      "heightAboveRoadM": 8.468,
+      "storeys": 1,
+      "heightAboveRoadM": 4.315,
       "color": "#e6dccb",
       "occludes": true
     },
@@ -92,8 +92,8 @@
       "x1": 15.8496,
       "z0": 0,
       "z1": 13.4208,
-      "storeys": 2,
-      "heightAboveRoadM": 8.468,
+      "storeys": 1,
+      "heightAboveRoadM": 4.315,
       "color": "#dfd6c7",
       "occludes": true
     },
@@ -104,8 +104,8 @@
       "x1": 15.8496,
       "z0": -14.0208,
       "z1": -0.04,
-      "storeys": 2,
-      "heightAboveRoadM": 8.468,
+      "storeys": 1,
+      "heightAboveRoadM": 4.315,
       "color": "#e3d9c8",
       "occludes": true
     },
@@ -116,8 +116,8 @@
       "x1": -8.2248,
       "z0": 0,
       "z1": 13.4208,
-      "storeys": 2,
-      "heightAboveRoadM": 8.068,
+      "storeys": 1,
+      "heightAboveRoadM": 4.165,
       "color": "#ddd5c8",
       "occludes": false
     },
@@ -128,8 +128,8 @@
       "x1": 24.56688,
       "z0": 0,
       "z1": 13.4208,
-      "storeys": 2,
-      "heightAboveRoadM": 8.768,
+      "storeys": 1,
+      "heightAboveRoadM": 4.435,
       "color": "#e4dac9",
       "occludes": false
     },
@@ -140,8 +140,8 @@
       "x1": 9.924800000000001,
       "z0": 25.264799999999997,
       "z1": 38.5648,
-      "storeys": 2,
-      "heightAboveRoadM": 8.468,
+      "storeys": 1,
+      "heightAboveRoadM": 4.315,
       "color": "#e0d7c7",
       "occludes": true
     },
@@ -152,8 +152,8 @@
       "x1": -2.4,
       "z0": 25.264799999999997,
       "z1": 38.5648,
-      "storeys": 2,
-      "heightAboveRoadM": 7.968,
+      "storeys": 1,
+      "heightAboveRoadM": 4.165,
       "color": "#dcd3c4",
       "occludes": false
     },
@@ -164,8 +164,8 @@
       "x1": 18.849600000000002,
       "z0": 25.264799999999997,
       "z1": 38.5648,
-      "storeys": 2,
-      "heightAboveRoadM": 8.868,
+      "storeys": 1,
+      "heightAboveRoadM": 4.435,
       "color": "#e5dccd",
       "occludes": false
     }

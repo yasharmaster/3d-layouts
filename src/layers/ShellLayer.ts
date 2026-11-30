@@ -2,8 +2,32 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Layer, LayerContext } from '../core/Layer';
 import type { PlanRect, RoomType, RooftopStructure } from '../core/types';
-import { buildShellBoxes, type BoxKind, type ShellBox } from '../geometry/shell';
-import { ceilingHeightM, unitFflM } from '../config/layoutConfig';
+import {
+  DOOR_LEAF_THICKNESS_M,
+  buildRooftopStructureBoxes,
+  buildShellBoxes,
+  runsAlongX,
+  type BoxKind,
+  type ShellBox,
+} from '../geometry/shell';
+import { ceilingHeightM, openingHeightsFor, unitFflM } from '../config/layoutConfig';
+
+interface OpenableDoor {
+  id: string;
+  pivot: THREE.Group;
+  leafMesh: THREE.Mesh;
+  centerX: number;
+  centerZ: number;
+  y0: number;
+  openAngleRad: number;
+  openAmount: number;
+  targetOpen: number;
+  manualOverride: 'open' | 'closed' | null;
+}
+
+const DOOR_AUTO_OPEN_DIST = 1.45;
+const DOOR_AUTO_CLOSE_DIST = 1.85;
+const DOOR_TOGGLE_DIST = 2.8;
 
 const MATERIALS: Record<Exclude<BoxKind, 'blocker'>, THREE.Material> = {
   wall: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
@@ -53,8 +77,14 @@ export class ShellLayer implements Layer {
   readonly id = 'shell';
   readonly group = new THREE.Group();
   boxes: ShellBox[] = [];
+  private ctx!: LayerContext;
+  private openableDoors: OpenableDoor[] = [];
+  private raycaster = new THREE.Raycaster();
+  private pointerDownPos: { x: number; y: number } | null = null;
+  private interactionLocked = false;
 
   init(ctx: LayerContext): void {
+    this.ctx = ctx;
     const { data, world, scene, config } = ctx;
     const b = config.building;
     const ceilH = ceilingHeightM(b);
@@ -154,11 +184,33 @@ export class ShellLayer implements Layer {
       holes: cutoutPolys.length ? cutoutPolys : undefined,
     });
 
+    // ---- interactive openable doors (hinged swinging leaves — never block walking)
+    for (const o of data.openings) {
+      if (o.kind === 'door' && o.openable === true && !o.closed) {
+        const defaults = openingHeightsFor(o.kind, b);
+        const head = o.headM ?? defaults.head;
+        this.addOpenableDoor({
+          id: o.id,
+          rect: o,
+          y0: 0,
+          heightM: head,
+          hingeSide: o.hingeSide ?? 'min',
+          swingSign: o.swingSign ?? 1,
+          parent: this.group,
+        });
+      }
+    }
+
     // ---- optional rooftop structures above roof slab (e.g. staircase mumty opening to terrace)
     if (data.rooftopStructures?.length) {
       for (const rs of data.rooftopStructures) {
         this.addRooftopStructure(rs, world);
       }
+    }
+
+    // Bind F-key & click toggle for openable doors
+    if (this.openableDoors.length > 0) {
+      this.bindDoorControls(ctx);
     }
 
     // ---- floor finish patches per room type & shafts
@@ -191,6 +243,165 @@ export class ShellLayer implements Layer {
     ctx.scene.add(ground);
   }
 
+  private addOpenableDoor(opts: {
+    id: string;
+    rect: PlanRect;
+    y0: number;
+    heightM: number;
+    hingeSide: 'min' | 'max';
+    swingSign: 1 | -1;
+    parent: THREE.Group;
+  }): void {
+    const { id, rect, y0, heightM, hingeSide, swingSign, parent } = opts;
+    const alongX = runsAlongX(rect);
+    const span = alongX ? rect.x1 - rect.x0 : rect.z1 - rect.z0;
+    const leafW = Math.max(0.1, span - 0.02);
+    const leafT = DOOR_LEAF_THICKNESS_M;
+    const dir = hingeSide === 'min' ? 1 : -1;
+
+    const pivot = new THREE.Group();
+    pivot.name = `shell:door-pivot:${id}`;
+
+    const leafMat = MATERIALS['door-leaf'];
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.3, metalness: 0.85 });
+
+    let leafMesh: THREE.Mesh;
+    if (alongX) {
+      const hingeX = hingeSide === 'min' ? rect.x0 + 0.01 : rect.x1 - 0.01;
+      const hingeZ = (rect.z0 + rect.z1) / 2;
+      pivot.position.set(hingeX, y0, hingeZ);
+      leafMesh = new THREE.Mesh(new THREE.BoxGeometry(leafW, heightM, leafT), leafMat);
+      leafMesh.position.set((dir * leafW) / 2, heightM / 2, 0);
+      // Lever handles on both faces
+      for (const sz of [-1, 1]) {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.045), handleMat);
+        handle.position.set(dir * (leafW - 0.12), Math.min(1.0, heightM * 0.48), sz * (leafT / 2 + 0.022));
+        pivot.add(handle);
+      }
+    } else {
+      const hingeX = (rect.x0 + rect.x1) / 2;
+      const hingeZ = hingeSide === 'min' ? rect.z0 + 0.01 : rect.z1 - 0.01;
+      pivot.position.set(hingeX, y0, hingeZ);
+      leafMesh = new THREE.Mesh(new THREE.BoxGeometry(leafT, heightM, leafW), leafMat);
+      leafMesh.position.set(0, heightM / 2, (dir * leafW) / 2);
+      for (const sx of [-1, 1]) {
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.025, 0.11), handleMat);
+        handle.position.set(sx * (leafT / 2 + 0.022), Math.min(1.0, heightM * 0.48), dir * (leafW - 0.12));
+        pivot.add(handle);
+      }
+    }
+
+    leafMesh.name = `shell:door-leaf:${id}`;
+    leafMesh.castShadow = true;
+    leafMesh.receiveShadow = true;
+    pivot.add(leafMesh);
+    parent.add(pivot);
+
+    this.openableDoors.push({
+      id,
+      pivot,
+      leafMesh,
+      centerX: (rect.x0 + rect.x1) / 2,
+      centerZ: (rect.z0 + rect.z1) / 2,
+      y0,
+      openAngleRad: swingSign * (Math.PI / 2),
+      openAmount: 0,
+      targetOpen: 0,
+      manualOverride: null,
+    });
+  }
+
+  private toggleDoor(door: OpenableDoor): void {
+    if (door.openAmount > 0.5 || door.targetOpen > 0.5) {
+      door.manualOverride = 'closed';
+      door.targetOpen = 0;
+    } else {
+      door.manualOverride = 'open';
+      door.targetOpen = 1;
+    }
+  }
+
+  private bindDoorControls(ctx: LayerContext): void {
+    const dom = ctx.renderer.domElement;
+    ctx.bus.on('interaction:lock', ({ locked }) => {
+      this.interactionLocked = locked;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.code !== 'KeyF') return;
+      const cam = ctx.camera.position;
+      const camFootY = cam.y - ctx.config.building.eyeHeightM;
+      let nearest: OpenableDoor | null = null;
+      let bestDist = DOOR_TOGGLE_DIST;
+      for (const d of this.openableDoors) {
+        if (Math.abs(camFootY - d.y0) > 1.5) continue;
+        const dist = Math.hypot(cam.x - d.centerX, cam.z - d.centerZ);
+        if (dist < bestDist) {
+          bestDist = dist;
+          nearest = d;
+        }
+      }
+      if (nearest) this.toggleDoor(nearest);
+    });
+
+    dom.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || this.interactionLocked) return;
+      this.pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    dom.addEventListener('click', (e) => {
+      if (this.interactionLocked || document.pointerLockElement === dom) return;
+      const down = this.pointerDownPos;
+      this.pointerDownPos = null;
+      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+
+      const rect = dom.getBoundingClientRect();
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      this.raycaster.setFromCamera(ndc, ctx.camera);
+      const hits = this.raycaster.intersectObjects(
+        this.openableDoors.map((d) => d.leafMesh),
+        false,
+      );
+      if (hits.length > 0 && hits[0].distance <= 4.5) {
+        const hitMesh = hits[0].object;
+        const door = this.openableDoors.find((d) => d.leafMesh === hitMesh);
+        if (door) this.toggleDoor(door);
+      }
+    });
+  }
+
+  update(dt: number): void {
+    if (this.openableDoors.length === 0) return;
+    const cam = this.ctx.camera.position;
+    const camFootY = cam.y - this.ctx.config.building.eyeHeightM;
+    const k = Math.min(1, dt * 7);
+
+    for (const d of this.openableDoors) {
+      const sameLevel = Math.abs(camFootY - d.y0) < 1.5;
+      const distXZ = Math.hypot(cam.x - d.centerX, cam.z - d.centerZ);
+
+      if (sameLevel && distXZ <= DOOR_AUTO_OPEN_DIST) {
+        if (d.manualOverride !== 'closed') {
+          d.targetOpen = 1;
+        }
+      } else if (!sameLevel || distXZ > DOOR_AUTO_CLOSE_DIST) {
+        if (d.manualOverride === 'closed') d.manualOverride = null;
+        d.targetOpen = d.manualOverride === 'open' ? 1 : 0;
+      }
+
+      if (Math.abs(d.targetOpen - d.openAmount) > 0.001) {
+        d.openAmount += (d.targetOpen - d.openAmount) * k;
+        if (Math.abs(d.targetOpen - d.openAmount) < 0.002) d.openAmount = d.targetOpen;
+        d.pivot.rotation.y = d.openAmount * d.openAngleRad;
+      }
+    }
+  }
+
   private addRooftopStructure(rs: RooftopStructure, world: LayerContext['world']): void {
     const grp = new THREE.Group();
     grp.name = `shell:rooftop:${rs.id}`;
@@ -202,51 +413,58 @@ export class ShellLayer implements Layer {
     const roofT = rs.roofThicknessM ?? 0.12;
     const { x0, x1, z0, z1 } = rs.rect;
 
-    const addWallBox = (bx0: number, bx1: number, bz0: number, bz1: number, by0: number, by1: number) => {
-      if (bx1 - bx0 < 0.01 || bz1 - bz0 < 0.01 || by1 - by0 < 0.01) return;
-      const m = new THREE.Mesh(new THREE.BoxGeometry(bx1 - bx0, by1 - by0, bz1 - bz0), wallMat);
-      m.position.set((bx0 + bx1) / 2, (by0 + by1) / 2, (bz0 + bz1) / 2);
+    const wallBoxes = buildRooftopStructureBoxes(rs);
+    for (const bx of wallBoxes) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(bx.max[0] - bx.min[0], bx.max[1] - bx.min[1], bx.max[2] - bx.min[2]),
+        wallMat,
+      );
+      m.position.set((bx.min[0] + bx.max[0]) / 2, (bx.min[1] + bx.max[1]) / 2, (bx.min[2] + bx.max[2]) / 2);
       m.castShadow = true;
       m.receiveShadow = true;
       grp.add(m);
-      world.occluders.push({ min: [bx0, by0, bz0], max: [bx1, by1, bz1] });
-    };
-
-    const addFace = (side: 'N' | 'S' | 'E' | 'W') => {
-      const d = rs.door?.side === side ? rs.door : null;
-      if (side === 'N' || side === 'S') {
-        const fz0 = side === 'N' ? z0 : z1 - t;
-        const fz1 = side === 'N' ? z0 + t : z1;
-        if (!d) {
-          addWallBox(x0, x1, fz0, fz1, y0, y1);
-        } else {
-          const dx0 = x0 + d.offsetM;
-          const dx1 = dx0 + d.widthM;
-          addWallBox(x0, dx0, fz0, fz1, y0, y1);
-          addWallBox(dx1, x1, fz0, fz1, y0, y1);
-          addWallBox(dx0, dx1, fz0, fz1, y0 + d.heightM, y1);
-        }
-      } else {
-        const fx0 = side === 'W' ? x0 : x1 - t;
-        const fx1 = side === 'W' ? x0 + t : x1;
-        const iz0 = z0 + t;
-        const iz1 = z1 - t;
-        if (!d) {
-          addWallBox(fx0, fx1, iz0, iz1, y0, y1);
-        } else {
-          const dz0 = z0 + d.offsetM;
-          const dz1 = dz0 + d.widthM;
-          addWallBox(fx0, fx1, iz0, Math.max(iz0, dz0), y0, y1);
-          addWallBox(fx0, fx1, Math.min(iz1, dz1), iz1, y0, y1);
-          addWallBox(fx0, fx1, dz0, dz1, y0 + d.heightM, y1);
-        }
+      if (bx.occlude) world.occluders.push({ min: bx.min, max: bx.max });
+      if (bx.collide) {
+        world.colliders.push({
+          id: bx.id,
+          x0: bx.min[0],
+          x1: bx.max[0],
+          z0: bx.min[2],
+          z1: bx.max[2],
+          yMin: bx.min[1],
+          yMax: bx.max[1],
+        });
       }
-    };
+    }
 
-    addFace('N');
-    addFace('S');
-    addFace('E');
-    addFace('W');
+    // Add an interactive auto-opening terrace door leaf inside the mumty group (hides in Orbit)
+    if (rs.door) {
+      const d = rs.door;
+      let doorRect: PlanRect;
+      let swingSign: 1 | -1;
+      if (d.side === 'N') {
+        doorRect = { x0: x0 + d.offsetM, x1: x0 + d.offsetM + d.widthM, z0, z1: z0 + t };
+        swingSign = 1; // swings outward (-z) onto open terrace
+      } else if (d.side === 'S') {
+        doorRect = { x0: x0 + d.offsetM, x1: x0 + d.offsetM + d.widthM, z0: z1 - t, z1 };
+        swingSign = -1;
+      } else if (d.side === 'W') {
+        doorRect = { x0, x1: x0 + t, z0: z0 + d.offsetM, z1: z0 + d.offsetM + d.widthM };
+        swingSign = -1;
+      } else {
+        doorRect = { x0: x1 - t, x1, z0: z0 + d.offsetM, z1: z0 + d.offsetM + d.widthM };
+        swingSign = 1;
+      }
+      this.addOpenableDoor({
+        id: `${rs.id}:door`,
+        rect: doorRect,
+        y0,
+        heightM: d.heightM,
+        hingeSide: 'min',
+        swingSign,
+        parent: grp,
+      });
+    }
 
     // Roof slab cap (with subtle 15 cm overhang)
     const ov = 0.15;

@@ -66,12 +66,24 @@ describe('Jaipur 26x46 West-Facing geometry & config', () => {
 
     const porch = apt.rooms.find((r) => r.id === 'PORCH')!;
     expect(porch.floorOffsetM).toBeCloseTo(-1 * FT, 3);
-    expect(apt.stairs!.length).toBeGreaterThanOrEqual(5);
+    expect(apt.stairs!.length).toBeGreaterThanOrEqual(7);
     expect(apt.rooftopStructures!.some((rs) => rs.id === 'MUMTY')).toBe(true);
+  });
+
+  it('models all adjacent and street neighbour buildings as Ground Floor only (no G+1)', () => {
+    expect(site.neighbours.length).toBeGreaterThanOrEqual(4);
+    for (const n of site.neighbours) {
+      expect(n.storeys, `${n.id} should be single-storey Ground Floor only`).toBe(1);
+      expect(n.heightAboveRoadM, `${n.id} height should match Ground Floor (~4.1-4.5 m)`).toBeGreaterThanOrEqual(4.0);
+      expect(n.heightAboveRoadM, `${n.id} height should not be G+1`).toBeLessThan(5.0);
+      expect(n.name).not.toMatch(/G\+1/i);
+    }
+    expect(cfg.exteriorViewGuiLabel ?? '').not.toMatch(/G\+1/i);
+    expect(cfg.siteOccludersNote ?? '').not.toMatch(/G\+1/i);
   });
 });
 
-describe('Jaipur 26x46 OTS sun penetration & G+1 neighbour shading', () => {
+describe('Jaipur 26x46 OTS sun penetration & Ground Floor neighbour shading', () => {
   const ceilH = ceilingHeightM(cfg.building);
   const shellBoxes = buildShellBoxes(apt, cfg.building).filter((b) => b.occlude).map((b) => ({ min: b.min, max: b.max }));
   const siteBoxes = buildSiteOccluders(site, apt);
@@ -95,12 +107,12 @@ describe('Jaipur 26x46 OTS sun penetration & G+1 neighbour shading', () => {
     expect(isSunlit(livingCenter, highSun, [...shellBoxes, ...siteBoxes], slabs)).toBe(false);
   });
 
-  it('G+1 East/South neighbours block low morning sun into the Rear SE OTS while West balcony receives afternoon West sun', () => {
+  it('Ground Floor East/South neighbours & perimeter walls block low morning sun into the Rear SE OTS while West balcony receives afternoon West sun', () => {
     const otsCenter: [number, number, number] = [23 * FT, 0.02, 2.5 * FT];
     const lowEast = sunDirectionPlan(25, 95, apt.source.planNorthArrowDeg);
     expect(isSunlit(otsCenter, lowEast, [...shellBoxes, ...siteBoxes], slabs)).toBe(false);
 
-    // West balcony receives > 2 hours of direct afternoon sun in June even with opposite G+1 houses across 30' road
+    // West balcony receives > 2 hours of direct afternoon sun in June with opposite Ground Floor houses across 30' road
     const balW = apt.rooms.find((r) => r.id === 'BAL-W')!;
     const sample = [{ x: (balW.x0 + balW.x1) / 2, z: balW.z1 - 0.3, region: 0 }];
     const jun21 = new Date('2026-06-21T12:00:00+05:30');

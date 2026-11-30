@@ -120,9 +120,10 @@ export function buildPlotSite(ctx: LayerContext, site: PlotSiteData): SiteRender
     rim.position.set((n.x0 + n.x1) / 2, yRoad + h + 0.06, (n.z0 + n.z1) / 2);
     group.add(rim);
 
+    const storeyTag = n.storeys <= 1 ? 'Ground Floor' : `G+${n.storeys - 1}`;
     labelsGroup.add(
       makeSpriteLabel(
-        `${n.name} (G+${Math.max(0, n.storeys - 1)})`,
+        `${n.name} (${storeyTag})`,
         (n.x0 + n.x1) / 2,
         yRoad + h + 1.4,
         (n.z0 + n.z1) / 2,

@@ -29,7 +29,7 @@ const PLINTH_H = ft(2, 6);   // 0.762 m (2'-6" above West road)
 const PORCH_DROP = -ft(1);   // -0.3048 m (2 steps down from indoor FFL)
 const PARAPET_H = 1.0;       // 1.0 m terrace parapet wall above roof slab
 const ROAD_W = ft(30);       // 9.144 m (30'-0" West front road)
-const NEIGHBOUR_H = ft(2, 6) + 2 * F2F + 1.0; // G+1: plinth + 2 floors + parapet ≈ 8.47 m above road
+const NEIGHBOUR_H = Number((PLINTH_H + F2F + 0.2).toFixed(3)); // Ground Floor only: plinth + 11' GF + low parapet ≈ 4.315 m above road
 
 const PLOT_W = ft(26);       // 7.9248 m
 const PLOT_D = ft(46);       // 14.0208 m
@@ -94,8 +94,17 @@ const walls = [
 
 // ── 2. Openings (doors, windows, ventilators, wide kitchen passage) ───────
 const openings = [
-  // Main entrance double door (Porch entry landing -> Living Area; kept open so you can walk straight in/out)
-  { id: 'D-MAIN', kind: 'door', label: 'Main Entrance (3\'-6")', closed: false, ...rectFt(7.625, 11.125, 27.125, 27.5) },
+  // Main entrance door (Porch entry landing -> Living Area; animated auto-opening hinged leaf, swings inward into Hall)
+  {
+    id: 'D-MAIN',
+    kind: 'door',
+    label: 'Main Entrance (3\'-6")',
+    closed: false,
+    openable: true,
+    hingeSide: 'min',
+    swingSign: 1,
+    ...rectFt(7.625, 11.125, 27.125, 27.5),
+  },
   // Bedroom & Toilet doors
   { id: 'D-BR-NE', kind: 'door', label: 'NE Bedroom Door (3\'-4")', ...rectFt(9.4167, 12.75, 13.75, 14.125) },
   { id: 'D-BR-SW', kind: 'door', label: 'SW Bedroom Door (3\'-4")', ...rectFt(11.875, 15.2083, 27.125, 27.5) },
@@ -120,9 +129,12 @@ const rails = [
   { id: 'RL-BAL-W', kind: 'railing', label: 'West Balcony Railing', ...rectFt(12.625, 25.25, 45.625, 46.0), heightM: 1.05 },
   // Terrace parapet walls above Ground Floor roof slab (y0 = F2F = 3.3528 m, height = 1.0 m)
   { id: 'PR-E', kind: 'parapet', label: 'Terrace East Parapet', ...rectFt(0, 26.0, 0, 0.5), y0: F2F, heightM: PARAPET_H },
-  { id: 'PR-N', kind: 'parapet', label: 'Terrace North Parapet', ...rectFt(0, 0.5, 0.5, 45.5), y0: F2F, heightM: PARAPET_H },
+  { id: 'PR-N-E', kind: 'parapet', label: 'Terrace North Parapet (East)', ...rectFt(0, 0.5, 0.5, 30.25), y0: F2F, heightM: PARAPET_H },
+  { id: 'PR-N-W', kind: 'parapet', label: 'Terrace North Parapet (West)', ...rectFt(0, 0.5, 44.4167, 45.5), y0: F2F, heightM: PARAPET_H },
   { id: 'PR-S', kind: 'parapet', label: 'Terrace South Parapet', ...rectFt(25.5, 26.0, 0.5, 45.5), y0: F2F, heightM: PARAPET_H },
   { id: 'PR-W', kind: 'parapet', label: 'Terrace West Parapet', ...rectFt(0, 26.0, 45.5, 46.0), y0: F2F, heightM: PARAPET_H },
+  // Protective guardrail parapet along open stairwell side of top mumty landing (x = 4.0833', z = 31.0..38.5')
+  { id: 'PR-STAIR-TOP', kind: 'parapet', label: 'Stairwell Top Guardrail', ...rectFt(4.0833, 4.3333, 31.0, 38.5), y0: F2F, heightM: 0.95 },
   // Low protective parapet curb around Rear SE OTS cutout on the terrace
   { id: 'PR-OTS-N', kind: 'parapet', label: 'Rear OTS Curb N', ...rectFt(20.375, 25.5, 0.5, 0.75), y0: F2F, heightM: 0.9 },
   { id: 'PR-OTS-W', kind: 'parapet', label: 'Rear OTS Curb W', ...rectFt(20.375, 20.75, 0.75, 4.625), y0: F2F, heightM: 0.9 },
@@ -140,12 +152,12 @@ const roofCutouts = [
 //  - 2 entry steps up from Porch (-0.305 m) onto the East Entry Landing (0.00 m, level with Main Door)
 //  - 11-tread main flight (3'-4" wide, 10" treads) climbing West along South porch wall (0.00 -> 2.24 m)
 //  - 3'-6" wide West upper landing & cross-steps above the car-parking bay (>2.4 m clear headroom!)
-//  - Final return flight climbing East up to Terrace level (3.353 m) inside the Mumty
+//  - Final return steps + top gallery landing climbing East to Terrace level (3.353 m) right to the Mumty door
 const stairs = [
   {
     id: 'ST-ENTRY',
     label: 'Porch Entry Steps (2 steps up)',
-    ...rectFt(0.75, 4.0833, 31.0, 32.6667),
+    ...rectFt(0.75, 7.7917, 31.0, 32.6667),
     direction: '-z',
     y0: PORCH_DROP,
     y1: 0,
@@ -208,24 +220,35 @@ const stairs = [
     slabThicknessM: 0.15,
     handrailSide: 'E',
   },
+  {
+    id: 'ST-LAND-TOP',
+    label: 'Terrace Top Landing (to Mumty Door)',
+    ...rectFt(0.75, 4.0833, 31.0, 38.5),
+    direction: 'landing',
+    y0: F2F,
+    y1: F2F,
+    steps: 0,
+    slabThicknessM: 0.15,
+    handrailSide: 'none',
+  },
 ];
 
-// ── 6. Rooftop Staircase Mumty (opens East onto the Roof Terrace) ─────────
-// Covers the upper staircase headroom & landings while keeping the open front Porch lightwell
-// (x = 0.75..7.6', z = 31.0..38.5') open to the sky!
+// ── 6. Rooftop Staircase Mumty (encloses stairwell opening, opens East onto solid Roof Terrace) ─
+// Cleanly wraps OTS-PORCH (x = 0.75..11.125', z = 31.0..43.6667') with 9" walls aligned to structural beams,
+// giving >= 2.4 m clear headroom over the entire staircase and opening straight onto the solid terrace at z = 30.25'.
 const rooftopStructures = [
   {
     id: 'MUMTY',
     label: 'Staircase Mumty (opens to terrace)',
-    rect: rectFt(0.5, 11.5, 38.25, 44.0),
+    rect: rectFt(0.0, 11.875, 30.25, 44.4167),
     y0: F2F,
     heightM: 2.4,
     wallThicknessM: 0.2286,
     roofThicknessM: 0.14,
     door: {
-      side: 'N', // -z face in local plan = East towards the main roof terrace!
-      offsetM: 0.35,
-      widthM: 1.0,
+      side: 'N', // -z face in local plan = East directly onto the solid roof terrace!
+      offsetM: 0.24,
+      widthM: 0.98,
       heightM: 2.1,
     },
   },
@@ -321,7 +344,7 @@ const apartment = {
 
 fs.writeFileSync(path.join(OUT_DIR, 'apartment.json'), JSON.stringify(apartment, null, 2) + '\n');
 
-// ── 8. Site JSON (3 adjacent G+1 neighbours + 30' West road + opposite row) ──
+// ── 8. Site JSON (3 adjacent Ground Floor neighbours + 30' West road + opposite row) ──
 const roadZ0 = PLOT_D + 0.9; // 0.9 m narrow front verge/drain strip
 const roadZ1 = roadZ0 + ROAD_W;
 const site = {
@@ -359,7 +382,7 @@ const site = {
     ],
   },
   neighbours: [
-    // Adjacent North Neighbour (flush along x = 0)
+    // Adjacent North Neighbour (flush along x = 0, Ground Floor only)
     {
       id: 'N-NORTH',
       name: 'North Neighbour',
@@ -367,12 +390,12 @@ const site = {
       x1: -0.04,
       z0: 0,
       z1: PLOT_D - 0.6,
-      storeys: 2,
+      storeys: 1,
       heightAboveRoadM: Number(NEIGHBOUR_H.toFixed(3)),
       color: '#e6dccb',
       occludes: true,
     },
-    // Adjacent South Neighbour (flush along x = 26')
+    // Adjacent South Neighbour (flush along x = 26', Ground Floor only)
     {
       id: 'N-SOUTH',
       name: 'South Neighbour',
@@ -380,12 +403,12 @@ const site = {
       x1: PLOT_W * 2,
       z0: 0,
       z1: PLOT_D - 0.6,
-      storeys: 2,
+      storeys: 1,
       heightAboveRoadM: Number(NEIGHBOUR_H.toFixed(3)),
       color: '#dfd6c7',
       occludes: true,
     },
-    // Adjacent East / Rear Neighbour (flush along z = 0)
+    // Adjacent East / Rear Neighbour (flush along z = 0, Ground Floor only)
     {
       id: 'N-EAST',
       name: 'East Neighbour',
@@ -393,12 +416,12 @@ const site = {
       x1: PLOT_W * 2,
       z0: -PLOT_D,
       z1: -0.04,
-      storeys: 2,
+      storeys: 1,
       heightAboveRoadM: Number(NEIGHBOUR_H.toFixed(3)),
       color: '#e3d9c8',
       occludes: true,
     },
-    // Second-row North & South houses along the street for visual continuity
+    // Second-row North & South Ground Floor houses along the street for visual continuity
     {
       id: 'N-NORTH-2',
       name: 'Street House N2',
@@ -406,8 +429,8 @@ const site = {
       x1: -PLOT_W - 0.3,
       z0: 0,
       z1: PLOT_D - 0.6,
-      storeys: 2,
-      heightAboveRoadM: Number((NEIGHBOUR_H - 0.4).toFixed(3)),
+      storeys: 1,
+      heightAboveRoadM: Number((NEIGHBOUR_H - 0.15).toFixed(3)),
       color: '#ddd5c8',
       occludes: false,
     },
@@ -418,12 +441,12 @@ const site = {
       x1: PLOT_W * 3.1,
       z0: 0,
       z1: PLOT_D - 0.6,
-      storeys: 2,
-      heightAboveRoadM: Number((NEIGHBOUR_H + 0.3).toFixed(3)),
+      storeys: 1,
+      heightAboveRoadM: Number((NEIGHBOUR_H + 0.12).toFixed(3)),
       color: '#e4dac9',
       occludes: false,
     },
-    // Opposite-side houses across the 30' West road (casts late-afternoon low-angle sun shadows!)
+    // Opposite-side Ground Floor houses across the 30' West road
     {
       id: 'N-OPP-1',
       name: 'Opposite House (West)',
@@ -431,7 +454,7 @@ const site = {
       x1: PLOT_W + 2,
       z0: roadZ1 + 1.2,
       z1: roadZ1 + 14.5,
-      storeys: 2,
+      storeys: 1,
       heightAboveRoadM: Number(NEIGHBOUR_H.toFixed(3)),
       color: '#e0d7c7',
       occludes: true,
@@ -443,8 +466,8 @@ const site = {
       x1: -2.4,
       z0: roadZ1 + 1.2,
       z1: roadZ1 + 14.5,
-      storeys: 2,
-      heightAboveRoadM: Number((NEIGHBOUR_H - 0.5).toFixed(3)),
+      storeys: 1,
+      heightAboveRoadM: Number((NEIGHBOUR_H - 0.15).toFixed(3)),
       color: '#dcd3c4',
       occludes: false,
     },
@@ -455,8 +478,8 @@ const site = {
       x1: PLOT_W * 2 + 3,
       z0: roadZ1 + 1.2,
       z1: roadZ1 + 14.5,
-      storeys: 2,
-      heightAboveRoadM: Number((NEIGHBOUR_H + 0.4).toFixed(3)),
+      storeys: 1,
+      heightAboveRoadM: Number((NEIGHBOUR_H + 0.12).toFixed(3)),
       color: '#e5dccd',
       occludes: false,
     },
@@ -527,18 +550,19 @@ const config = {
     T2: 'T2',
   },
   featuredViewpoints: [
+    { name: '★ Roof Terrace – overlooking Jaipur', x: ft(15.0), z: ft(20.0), y: F2F, heading: 180 },
     { name: '★ West Front Balcony – looking at road', x: ft(18.0), z: ft(44.2), heading: 180 },
     { name: '★ Rear East Balcony – under SE OTS', x: ft(22.8), z: ft(2.5), heading: 0 },
     { name: '★ Porch – looking at stairs & entry', x: ft(4.5), z: ft(43.2), heading: 0 },
   ],
   exteriorViewLabel: 'Plot',
-  exteriorViewGuiLabel: 'Plot & street overview (G+1 neighbours)',
+  exteriorViewGuiLabel: 'Plot & street overview (Ground Floor neighbours)',
   overlay: {
     image: 'plan.png',
     planBoundsM: { x0: 0, x1: PLOT_W, z0: 0, z1: PLOT_D },
   },
   hasSite: true,
-  siteOccludersNote: '3 adjacent G+1 neighbours (N/E/S), opposite West house, staircase mumty & terrace parapet',
+  siteOccludersNote: '3 adjacent Ground Floor neighbours (N/E/S), opposite West house, staircase mumty & terrace parapet',
   groundColor: '#a69a84',
   fogColor: '#e2dbd0',
   fogDensity: 0.00032,

@@ -594,6 +594,7 @@
    "id": "D-MAIN",
    "kind": "door",
    "label": "Main entrance door",
+   "closed": true,
    "x0": 0.903,
    "x1": 1.063,
    "z0": 10.037,

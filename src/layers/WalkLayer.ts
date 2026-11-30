@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PointerLockControls } from 'three/examples/jsm/controls/PointerLockControls.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { Layer, LayerContext } from '../core/Layer';
-import { resolveCircle, pointInPolygon } from '../geometry/collision';
+import { groundFloorYAt, stepWalkPosition } from '../geometry/walkElevation';
 import { rectCenter } from '../core/types';
 import { TouchControls, type TouchControlsVisibility } from '../ui/TouchControls';
 import {
@@ -20,6 +20,8 @@ interface Viewpoint {
   name: string;
   x: number;
   z: number;
+  /** Optional floor elevation above unit FFL (m), e.g. floorToFloorM for terrace viewpoints. */
+  y?: number;
   /** heading on plan: 0 = plan-up (−z), 90 = plan-right (+x) */
   heading: number;
 }
@@ -37,19 +39,16 @@ export class WalkLayer implements Layer {
   private walkHintEl: HTMLElement | null = null;
   private mobileModeBtn: HTMLButtonElement | null = null;
   private mobileGotoSel: HTMLSelectElement | null = null;
+  /** Current walkable foot elevation above unit FFL (m): porch, indoor, stair, or terrace. */
+  private footY = 0;
   viewpoints: Viewpoint[] = [];
 
   private floorYAt(x: number, z: number): number {
-    for (const r of this.ctx.data.rooms) {
-      if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) {
-        return r.floorOffsetM ?? 0;
-      }
-    }
-    return 0;
+    return groundFloorYAt(x, z, this.ctx.data);
   }
 
-  private eyeYAt(x: number, z: number): number {
-    return this.floorYAt(x, z) + this.ctx.config.building.eyeHeightM;
+  private eyeYForFoot(footY: number): number {
+    return footY + this.ctx.config.building.eyeHeightM;
   }
 
   init(ctx: LayerContext): void {
@@ -307,7 +306,7 @@ export class WalkLayer implements Layer {
     this.state.viewpoint = v.name;
     if (this.mobileGotoSel) this.mobileGotoSel.value = v.name;
     this.dismissIntro();
-    this.teleport(v.x, v.z, v.heading);
+    this.teleport(v.x, v.z, v.heading, v.y);
     this.syncWalkHint();
   }
 
@@ -430,7 +429,7 @@ export class WalkLayer implements Layer {
       this.orbit.enabled = false;
       world.hideInOrbit.forEach((o) => (o.visible = true));
       const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.viewpoints[0];
-      this.teleport(v.x, v.z, v.heading);
+      this.teleport(v.x, v.z, v.heading, v.y);
       if (!this.hasDismissedIntro && (this.touch.isTouchDevice() || this.touch.getVisibilityMode() === 'show')) {
         this.dismissIntro();
       }
@@ -448,10 +447,11 @@ export class WalkLayer implements Layer {
     this.orbit.update();
   }
 
-  teleport(x: number, z: number, headingDeg: number): void {
+  teleport(x: number, z: number, headingDeg: number, footYOverride?: number): void {
     if (this.mode !== 'walk') this.setMode('walk');
     const cam = this.ctx.camera;
-    const eyeY = this.eyeYAt(x, z);
+    this.footY = footYOverride ?? this.floorYAt(x, z);
+    const eyeY = this.eyeYForFoot(this.footY);
     cam.position.set(x, eyeY, z);
     // heading 0 → look along −z, 90 → +x
     const h = THREE.MathUtils.degToRad(headingDeg);
@@ -516,7 +516,8 @@ export class WalkLayer implements Layer {
       const z = pose.z ?? cam.position.z;
       const h = THREE.MathUtils.degToRad(pose.h ?? this.ctx.config.startHeadingDeg);
       const p = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(pose.p ?? 0, -85, 85));
-      cam.position.set(x, this.eyeYAt(x, z), z);
+      this.footY = this.floorYAt(x, z);
+      cam.position.set(x, this.eyeYForFoot(this.footY), z);
       const euler = new THREE.Euler(p, -h, 0, 'YXZ');
       cam.quaternion.setFromEuler(euler);
       this.dismissIntro();
@@ -548,11 +549,25 @@ export class WalkLayer implements Layer {
         const prev = camera.position.clone();
         this.plc.moveForward(fwd * speed);
         this.plc.moveRight(right * speed);
-        let [x, z] = resolveCircle(camera.position.x, camera.position.z, config.building.playerRadiusM, world.colliders);
-        if (!pointInPolygon(x, z, data.outline)) [x, z] = [prev.x, prev.z];
-        const targetEyeY = this.eyeYAt(x, z);
+        const step = stepWalkPosition(
+          prev.x,
+          prev.z,
+          this.footY,
+          camera.position.x,
+          camera.position.z,
+          data,
+          config.building,
+          world.colliders,
+        );
+        this.footY = step.footY;
+        const targetEyeY = this.eyeYForFoot(this.footY);
         const smoothY = THREE.MathUtils.lerp(prev.y, targetEyeY, Math.min(1, dt * 12));
-        camera.position.set(x, smoothY, z);
+        camera.position.set(step.x, smoothY, step.z);
+      } else {
+        const targetEyeY = this.eyeYForFoot(this.footY);
+        if (Math.abs(camera.position.y - targetEyeY) > 0.001) {
+          camera.position.y = THREE.MathUtils.lerp(camera.position.y, targetEyeY, Math.min(1, dt * 12));
+        }
       }
     }
     const az = this.headingAzimuth();

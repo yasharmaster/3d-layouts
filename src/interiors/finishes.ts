@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import type { ApartmentData, Opening, Room, Wall } from '../core/types';
+import type { ApartmentData, Opening, PlanRect, Room, Wall } from '../core/types';
 import {
   DEFAULT_BUILDING_CONFIG,
   ceilingHeightM,
   type LayoutBuildingConfig,
 } from '../config/layoutConfig';
+import { pointInPolygon } from '../geometry/collision';
 import type { FloorMaterialId, InteriorLighting, RoomFinish, WallSide } from './types';
-import { cctToHex } from './placement';
+import { cctToHex, rectsOverlap } from './placement';
 
 export const FLOOR_MATERIAL_LABELS: Record<FloorMaterialId, string> = {
   default: 'Builder default',
@@ -224,6 +225,59 @@ export interface FinishesBuildResult {
   ceilingObjects: THREE.Object3D[];
 }
 
+function addFloorFinishPatch(
+  group: THREE.Group,
+  rect: PlanRect,
+  floorKind: Exclude<FloorMaterialId, 'default'>,
+  floorY: number,
+  name: string,
+): void {
+  const rw = rect.x1 - rect.x0;
+  const rd = rect.z1 - rect.z0;
+  if (rw < 0.02 || rd < 0.02) return;
+  const baseTex = createFloorTexture(floorKind);
+  const tex = baseTex.clone();
+  tex.needsUpdate = true;
+  const [sx, sz] = TILE_SCALE_M[floorKind];
+  tex.repeat.set(rw / sx, rd / sz);
+  const rough =
+    floorKind === 'vitrified-ivory' || floorKind === 'vitrified-grey'
+      ? 0.32
+      : floorKind === 'terrazzo'
+        ? 0.45
+        : floorKind === 'antiskid-slate'
+          ? 0.85
+          : 0.62;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: 0.04 });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd).rotateX(-Math.PI / 2), mat);
+  mesh.position.set((rect.x0 + rect.x1) / 2, floorY + 0.003, (rect.z0 + rect.z1) / 2);
+  mesh.receiveShadow = true;
+  mesh.name = name;
+  group.add(mesh);
+}
+
+/**
+ * Compute the actual finished ceiling height at (x, z) inside a room:
+ * inside the perimeter false-ceiling soffit band it is `ceilH - drop`,
+ * while in the central recessed tray (or when no false ceiling exists) it is `ceilH`.
+ */
+export function ceilingSurfaceYAt(
+  room: Room | undefined,
+  fin: RoomFinish | undefined,
+  x: number,
+  z: number,
+  ceilH: number,
+): number {
+  if (!room || !fin?.falseCeiling || fin.falseCeiling.dropM < 0.04) return ceilH;
+  const drop = Math.min(0.4, fin.falseCeiling.dropM);
+  const rw = room.x1 - room.x0;
+  const rd = room.z1 - room.z0;
+  const band = Math.min(0.45, Math.min(rw, rd) * 0.24);
+  const inSoffit =
+    x < room.x0 + band || x > room.x1 - band || z < room.z0 + band || z > room.z1 - band;
+  return inSoffit ? ceilH - drop : ceilH;
+}
+
 /**
  * Build all per-room floor finishes, wall paint / accent walls, dropped gypsum false ceilings
  * with optional warm cove strips, and interior light fixtures.
@@ -238,6 +292,7 @@ export function buildFinishesAndLighting(
   const group = new THREE.Group();
   group.name = 'interiors:finishes';
   const ceilingObjects: THREE.Object3D[] = [];
+  const roomById = new Map(apt.rooms.map((r) => [r.id, r]));
 
   for (const r of apt.rooms) {
     const fin = finishes[r.id];
@@ -250,25 +305,7 @@ export function buildFinishesAndLighting(
 
     // 1. Floor finish overlay (y = floorY + 0.003 m: sits above shell floor patch, below sun heatmap)
     if (fin.floor && fin.floor !== 'default') {
-      const baseTex = createFloorTexture(fin.floor);
-      const tex = baseTex.clone();
-      tex.needsUpdate = true;
-      const [sx, sz] = TILE_SCALE_M[fin.floor];
-      tex.repeat.set(rw / sx, rd / sz);
-      const rough =
-        fin.floor === 'vitrified-ivory' || fin.floor === 'vitrified-grey'
-          ? 0.32
-          : fin.floor === 'terrazzo'
-            ? 0.45
-            : fin.floor === 'antiskid-slate'
-              ? 0.85
-              : 0.62;
-      const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: 0.04 });
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd).rotateX(-Math.PI / 2), mat);
-      mesh.position.set(cx, floorY + 0.003, cz);
-      mesh.receiveShadow = true;
-      mesh.name = `finish:floor:${r.id}`;
-      group.add(mesh);
+      addFloorFinishPatch(group, r, fin.floor, floorY, `finish:floor:${r.id}`);
     }
 
     // 2. Wall paint & accent wall (clipped around all doors/windows/passages)
@@ -328,6 +365,57 @@ export function buildFinishesAndLighting(
     }
   }
 
+  // 1b. Bridge open, wall-free interior floor junctions between rooms sharing the same floor finish
+  // (e.g. unlabelled foyer–dining–living hall connector in Schedule C CAD plans).
+  const obstacles: PlanRect[] = [...apt.walls, ...apt.shafts, ...apt.rails];
+  const bridged: PlanRect[] = [];
+  for (let i = 0; i < apt.rooms.length; i++) {
+    const a = apt.rooms[i];
+    const fa = finishes[a.id]?.floor;
+    if (!fa || fa === 'default') continue;
+    const ay = a.floorOffsetM ?? 0;
+    for (let j = i + 1; j < apt.rooms.length; j++) {
+      const bRoom = apt.rooms[j];
+      const fb = finishes[bRoom.id]?.floor;
+      if (fb !== fa || (bRoom.floorOffsetM ?? 0) !== ay) continue;
+
+      // Check horizontal gap (along X) with overlapping Z
+      const left = a.x1 <= bRoom.x0 ? a : bRoom;
+      const right = left === a ? bRoom : a;
+      const gapX = right.x0 - left.x1;
+      const oz0 = Math.max(left.z0, right.z0);
+      const oz1 = Math.min(left.z1, right.z1);
+      if (gapX > 0.05 && gapX <= 1.5 && oz1 - oz0 >= 0.5) {
+        const gapRect: PlanRect = { x0: left.x1, x1: right.x0, z0: oz0, z1: oz1 };
+        // Also extend slightly north/south across a thin wall-line strip if another same-floor room borders it
+        for (const cRoom of apt.rooms) {
+          if (finishes[cRoom.id]?.floor !== fa || (cRoom.floorOffsetM ?? 0) !== ay) continue;
+          if (cRoom.x0 <= gapRect.x0 + 0.02 && cRoom.x1 >= gapRect.x1 - 0.02) {
+            if (cRoom.z1 < gapRect.z0 && gapRect.z0 - cRoom.z1 <= 0.25) {
+              const ext: PlanRect = { x0: gapRect.x0, x1: gapRect.x1, z0: cRoom.z1, z1: gapRect.z0 };
+              if (!obstacles.some((o) => rectsOverlap(ext, o, 0.01))) gapRect.z0 = cRoom.z1;
+            }
+            if (cRoom.z0 > gapRect.z1 && cRoom.z0 - gapRect.z1 <= 0.25) {
+              const ext: PlanRect = { x0: gapRect.x0, x1: gapRect.x1, z0: gapRect.z1, z1: cRoom.z0 };
+              if (!obstacles.some((o) => rectsOverlap(ext, o, 0.01))) gapRect.z1 = cRoom.z0;
+            }
+          }
+        }
+        const cx = (gapRect.x0 + gapRect.x1) / 2;
+        const cz = (gapRect.z0 + gapRect.z1) / 2;
+        const blocked =
+          !pointInPolygon(cx, cz, apt.outline) ||
+          obstacles.some((o) => rectsOverlap(gapRect, o, 0.01)) ||
+          apt.rooms.some((rm) => rectsOverlap(gapRect, rm, 0.02)) ||
+          bridged.some((br) => rectsOverlap(gapRect, br, 0.01));
+        if (!blocked) {
+          bridged.push(gapRect);
+          addFloorFinishPatch(group, gapRect, fa, ay, `finish:floor:bridge:${left.id}-${right.id}`);
+        }
+      }
+    }
+  }
+
   // 4. Interior light fixtures (downlights, dining pendants + mobile-friendly PointLights)
   const fixturesGroup = new THREE.Group();
   fixturesGroup.name = 'interiors:lighting';
@@ -337,8 +425,9 @@ export function buildFinishesAndLighting(
 
   let activePointLights = 0;
   for (const fx of lighting.fixtures) {
+    const room = roomById.get(fx.roomId);
     const fin = finishes[fx.roomId];
-    const ceilY = ceilH - (fin?.falseCeiling?.dropM ?? 0);
+    const ceilY = ceilingSurfaceYAt(room, fin, fx.x, fx.z, ceilH);
     const hex = cctToHex(lighting.cctK || fx.cctK);
     const glowMat = new THREE.MeshStandardMaterial({
       color: lighting.enabled ? hex : 0xd0d4d8,
@@ -363,11 +452,11 @@ export function buildFinishesAndLighting(
       fixtureObj.add(cord, canopy, shade, bulb);
       lightY = ceilY - dropLen - 0.22;
     } else {
-      // Recessed downlight (placed on ceiling)
+      // Recessed downlight (mounted flush on actual ceiling surface at fixture X/Z)
       const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.012, 16), bezelMat);
-      bezel.position.set(fx.x, ceilH - 0.008, fx.z);
+      bezel.position.set(fx.x, ceilY - 0.008, fx.z);
       const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.015, 16), glowMat);
-      disc.position.set(fx.x, ceilH - 0.01, fx.z);
+      disc.position.set(fx.x, ceilY - 0.01, fx.z);
       fixtureObj.add(bezel, disc);
     }
 

@@ -35,7 +35,11 @@
 | SW Wardrobe Niche | `5′-0″ × 2′-0″` | `1.524 × 0.610` | `0.93` |
 | West Front Balcony (5′ + 3′) | `8′-9″ × 5′-0″` + `5′-4.5″ × 3′-0″` | `2.667 × 1.524` + `1.638 × 0.914` | `5.56` |
 
-## 4. Roof Slab Cutouts (Page 11 — Slab Casting Area)
+## 4. Roof Slab Cutouts, Staircase & Terrace Access (Page 11 — Slab Casting Area)
 
-- **Rear SE OTS Cutout (`OTS-REAR`):** `4′-6″ × 3′-7.5″` (`1.372 m × 1.105 m`), inset `9″` from East and `9″` from South over the Rear East Balcony — lets high sun pour directly down into the rear utility/balcony and adjacent Kitchen/NE Bedroom windows.
+- **Rear SE OTS Cutout (`OTS-REAR`):** `4′-6″ × 3′-7.5″` (`1.372 m × 1.105 m`), inset `9″` from East and `9″` from South over the Rear East Balcony — lets high sun pour directly down into the rear utility/balcony and adjacent Kitchen/NE Bedroom windows. Protected on the terrace by `0.90 m` parapet curbs on all open sides.
 - **Porch & Stairwell Cutout (`OTS-PORCH`):** `10′-4.5″ × 12′-8″` (`3.162 m × 3.861 m`), inset `9″` from North and `2′-4″` from West (leaving a `2′-4″` front RCC canopy beam).
+- **Walkable Staircase & Mumty:**
+  - `ST-ENTRY` (`-0.305 m → 0.00 m`, 2 steps, `7′-0.5″` wide) connects the dropped Porch onto `ENTRY` right outside the openable main door (`D-MAIN`, `3′-6″` = `1.067 m` wide, swings smoothly inward into `LIV`).
+  - `ST-MAIN-S` (11 steps, `0.00 → 2.24 m`) → `ST-LAND-SW` (`2.24 m`) → `ST-BRIDGE-W` (4 steps, `2.24 → 2.98 m`) → `ST-LAND-NW` (`2.98 m`) → `ST-TOP-N` (2 steps, `2.98 → 3.353 m`) → `ST-LAND-TOP` (`3.353 m`) → Mumty East Door (`0.98 m × 2.10 m`) → open **Roof Terrace** (`3.353 m`).
+- **Adjacent Neighbours:** All surrounding N/E/S and opposite-road neighbours are Ground Floor only (`storeys: 1`, `~4.17–4.44 m` above road level, matching our single-storey residence).

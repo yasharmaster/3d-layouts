@@ -20,8 +20,14 @@ export interface Opening extends PlanRect {
   id: string;
   kind: OpeningKind;
   label: string;
-  /** Render a closed door leaf (e.g. main exterior entrance door when corridor isn't modelled). */
+  /** Render a static closed door leaf (e.g. main exterior entrance door when corridor isn't modelled). */
   closed?: boolean;
+  /** Render an interactive swinging door leaf that opens smoothly when approached or toggled. */
+  openable?: boolean;
+  /** Hinge end along the opening's long axis ('min' = x0/z0 jamb, 'max' = x1/z1 jamb). Defaults to 'min'. */
+  hingeSide?: 'min' | 'max';
+  /** Swing rotation direction sign around +Y (+1 or -1). Defaults to +1. */
+  swingSign?: 1 | -1;
   /** Optional custom sill height above FFL (m). */
   sillM?: number;
   /** Optional custom head height above FFL (m). */

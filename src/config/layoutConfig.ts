@@ -44,6 +44,8 @@ export interface FeaturedViewpoint {
   name: string;
   x: number;
   z: number;
+  /** Optional floor elevation above unit FFL (m), e.g. floorToFloorM for a roof terrace viewpoint. */
+  y?: number;
   /** Heading on plan: 0 = plan-up (-z), 90 = plan-right (+x). */
   heading: number;
 }

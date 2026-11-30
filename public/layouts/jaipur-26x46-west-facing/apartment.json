@@ -303,6 +303,9 @@
       "kind": "door",
       "label": "Main Entrance (3'-6\")",
       "closed": false,
+      "openable": true,
+      "hingeSide": "min",
+      "swingSign": 1,
       "x0": 2.3241,
       "x1": 3.3909,
       "z0": 8.2677,
@@ -440,12 +443,23 @@
       "heightM": 1
     },
     {
-      "id": "PR-N",
+      "id": "PR-N-E",
       "kind": "parapet",
-      "label": "Terrace North Parapet",
+      "label": "Terrace North Parapet (East)",
       "x0": 0,
       "x1": 0.1524,
       "z0": 0.1524,
+      "z1": 9.2202,
+      "y0": 3.3528,
+      "heightM": 1
+    },
+    {
+      "id": "PR-N-W",
+      "kind": "parapet",
+      "label": "Terrace North Parapet (West)",
+      "x0": 0,
+      "x1": 0.1524,
+      "z0": 13.5382,
       "z1": 13.8684,
       "y0": 3.3528,
       "heightM": 1
@@ -471,6 +485,17 @@
       "z1": 14.0208,
       "y0": 3.3528,
       "heightM": 1
+    },
+    {
+      "id": "PR-STAIR-TOP",
+      "kind": "parapet",
+      "label": "Stairwell Top Guardrail",
+      "x0": 1.2446,
+      "x1": 1.3208,
+      "z0": 9.4488,
+      "z1": 11.7348,
+      "y0": 3.3528,
+      "heightM": 0.95
     },
     {
       "id": "PR-OTS-N",
@@ -755,7 +780,7 @@
       "id": "ST-ENTRY",
       "label": "Porch Entry Steps (2 steps up)",
       "x0": 0.2286,
-      "x1": 1.2446,
+      "x1": 2.3749,
       "z0": 9.4488,
       "z1": 9.9568,
       "direction": "-z",
@@ -834,6 +859,20 @@
       "steps": 2,
       "slabThicknessM": 0.15,
       "handrailSide": "E"
+    },
+    {
+      "id": "ST-LAND-TOP",
+      "label": "Terrace Top Landing (to Mumty Door)",
+      "x0": 0.2286,
+      "x1": 1.2446,
+      "z0": 9.4488,
+      "z1": 11.7348,
+      "direction": "landing",
+      "y0": 3.3528,
+      "y1": 3.3528,
+      "steps": 0,
+      "slabThicknessM": 0.15,
+      "handrailSide": "none"
     }
   ],
   "rooftopStructures": [
@@ -841,10 +880,10 @@
       "id": "MUMTY",
       "label": "Staircase Mumty (opens to terrace)",
       "rect": {
-        "x0": 0.1524,
-        "x1": 3.5052,
-        "z0": 11.6586,
-        "z1": 13.4112
+        "x0": 0,
+        "x1": 3.6195,
+        "z0": 9.2202,
+        "z1": 13.5382
       },
       "y0": 3.3528,
       "heightM": 2.4,
@@ -852,8 +891,8 @@
       "roofThicknessM": 0.14,
       "door": {
         "side": "N",
-        "offsetM": 0.35,
-        "widthM": 1,
+        "offsetM": 0.24,
+        "widthM": 0.98,
         "heightM": 2.1
       }
     }

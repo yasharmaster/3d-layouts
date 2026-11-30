@@ -2,7 +2,8 @@
  * Pure (three.js-free) construction of the bare shell as a list of axis-aligned boxes.
  * Keeping this pure makes it unit-testable and reusable by the sun-hours ray caster.
  */
-import type { ApartmentData, Opening, PlanRect, StairFlight } from '../core/types';
+import type { ApartmentData, Opening, PlanRect, RooftopStructure, StairFlight } from '../core/types';
+import type { Collider } from '../core/Layer';
 import {
   DEFAULT_BUILDING_CONFIG,
   ceilingHeightM,
@@ -104,8 +105,8 @@ function openingBoxes(o: Opening, b: LayoutBuildingConfig): ShellBox[] {
       break;
     }
     case 'door':
-      if (o.closed || o.id === 'D-MAIN') {
-        // closed exterior door leaf
+      if (o.closed === true) {
+        // closed non-openable exterior door leaf
         out.push(box(`${o.id}:leaf`, 'door-leaf', centreSlice(o, DOOR_LEAF_THICKNESS_M), 0, head, true, true));
       }
       break;
@@ -122,10 +123,9 @@ export function buildStairBoxes(flight: StairFlight): ShellBox[] {
   const slabT = flight.slabThicknessM ?? 0.14;
   if (flight.direction === 'landing' || flight.steps <= 0) {
     const yTop = flight.y0;
-    const yBot = Math.min(yTop - slabT, flight.y0 - slabT);
-    // Landing collides with walker only when at body height (0.4..1.8 m); high landings (> 2.0 m) can be walked under!
-    const collides = yTop > 0.35 && yBot < 1.9;
-    out.push(box(`${flight.id}:landing`, 'stair', flight, yBot, yTop, collides, true));
+    const yBot = yTop - slabT;
+    // Elevation-aware collision handles walking both on top of and underneath high landings
+    out.push(box(`${flight.id}:landing`, 'stair', flight, yBot, yTop, true, true));
     return out;
   }
 
@@ -148,9 +148,8 @@ export function buildStairBoxes(flight: StairFlight): ShellBox[] {
     } else {
       r = { x0: flight.x0, x1: flight.x1, z0: flight.z1 - (i + 1) * tread, z1: flight.z1 - i * tread };
     }
-    // Steps above 0.45 m and below 1.95 m block walking on the floor beneath; steps >= 2.0 m clear headroom underneath
-    const collides = stepTop > 0.45 && stepBot < 1.9;
-    out.push(box(`${flight.id}:step-${i}`, 'stair', r, stepBot, stepTop, collides, true));
+    // Elevation-aware collision lets the walker climb steps smoothly while blocking low undersides
+    out.push(box(`${flight.id}:step-${i}`, 'stair', r, stepBot, stepTop, true, true));
   }
 
   // Optional simple balustrade posts/rail along one edge of the flight
@@ -198,9 +197,9 @@ export function buildShellBoxes(data: ApartmentData, b: LayoutBuildingConfig = D
     const baseY = r.y0 ?? 0;
     if (r.kind === 'parapet') {
       const h = r.heightM ?? b.parapetHeightM ?? 1.0;
-      out.push(box(`${r.id}:parapet`, 'parapet', r, baseY, baseY + h, baseY < 1.5, true));
+      out.push(box(`${r.id}:parapet`, 'parapet', r, baseY, baseY + h, true, true));
     } else {
-      out.push(box(`${r.id}:upstand`, 'upstand', r, baseY, baseY + b.upstandHeightM, baseY < 1.5, true));
+      out.push(box(`${r.id}:upstand`, 'upstand', r, baseY, baseY + b.upstandHeightM, true, true));
       if (r.kind === 'railing') {
         const railH = r.heightM ?? b.railingHeightM;
         out.push(
@@ -210,7 +209,7 @@ export function buildShellBoxes(data: ApartmentData, b: LayoutBuildingConfig = D
             centreSlice(r, GLASS_THICKNESS_M),
             baseY + b.upstandHeightM,
             baseY + railH - HANDRAIL_SIZE_M,
-            baseY < 1.5,
+            true,
             false,
           ),
           box(
@@ -219,7 +218,7 @@ export function buildShellBoxes(data: ApartmentData, b: LayoutBuildingConfig = D
             centreSlice(r, HANDRAIL_SIZE_M),
             baseY + railH - HANDRAIL_SIZE_M,
             baseY + railH,
-            baseY < 1.5,
+            true,
             true,
           ),
         );
@@ -236,4 +235,87 @@ export function buildShellBoxes(data: ApartmentData, b: LayoutBuildingConfig = D
     for (const fl of data.stairs) out.push(...buildStairBoxes(fl));
   }
   return out;
+}
+
+/** Generate wall & doorway lintel boxes for a rooftop structure (e.g. staircase mumty). */
+export function buildRooftopStructureBoxes(rs: RooftopStructure): ShellBox[] {
+  const out: ShellBox[] = [];
+  const t = rs.wallThicknessM;
+  const y0 = rs.y0;
+  const y1 = rs.y0 + rs.heightM;
+  const { x0, x1, z0, z1 } = rs.rect;
+
+  const pushBox = (
+    suffix: string,
+    kind: 'wall' | 'lintel',
+    bx0: number,
+    bx1: number,
+    bz0: number,
+    bz1: number,
+    by0: number,
+    by1: number,
+    collide: boolean,
+  ) => {
+    if (bx1 - bx0 < 0.01 || bz1 - bz0 < 0.01 || by1 - by0 < 0.01) return;
+    out.push(box(`${rs.id}:${suffix}`, kind, { x0: bx0, x1: bx1, z0: bz0, z1: bz1 }, by0, by1, collide, true));
+  };
+
+  const addFace = (side: 'N' | 'S' | 'E' | 'W') => {
+    const d = rs.door?.side === side ? rs.door : null;
+    if (side === 'N' || side === 'S') {
+      const fz0 = side === 'N' ? z0 : z1 - t;
+      const fz1 = side === 'N' ? z0 + t : z1;
+      if (!d) {
+        pushBox(side, 'wall', x0, x1, fz0, fz1, y0, y1, true);
+      } else {
+        const dx0 = x0 + d.offsetM;
+        const dx1 = dx0 + d.widthM;
+        pushBox(`${side}-a`, 'wall', x0, dx0, fz0, fz1, y0, y1, true);
+        pushBox(`${side}-b`, 'wall', dx1, x1, fz0, fz1, y0, y1, true);
+        pushBox(`${side}-lintel`, 'lintel', dx0, dx1, fz0, fz1, y0 + d.heightM, y1, false);
+      }
+    } else {
+      const fx0 = side === 'W' ? x0 : x1 - t;
+      const fx1 = side === 'W' ? x0 + t : x1;
+      const iz0 = z0 + t;
+      const iz1 = z1 - t;
+      if (!d) {
+        pushBox(side, 'wall', fx0, fx1, iz0, iz1, y0, y1, true);
+      } else {
+        const dz0 = z0 + d.offsetM;
+        const dz1 = dz0 + d.widthM;
+        pushBox(`${side}-a`, 'wall', fx0, fx1, iz0, Math.max(iz0, dz0), y0, y1, true);
+        pushBox(`${side}-b`, 'wall', fx0, fx1, Math.min(iz1, dz1), iz1, y0, y1, true);
+        pushBox(`${side}-lintel`, 'lintel', fx0, fx1, dz0, dz1, y0 + d.heightM, y1, false);
+      }
+    }
+  };
+
+  addFace('N');
+  addFace('S');
+  addFace('E');
+  addFace('W');
+  return out;
+}
+
+/** Build all shell + rooftop structure colliders for physics and unit tests. */
+export function buildAllShellColliders(
+  data: ApartmentData,
+  b: LayoutBuildingConfig = DEFAULT_BUILDING_CONFIG,
+): Collider[] {
+  const boxes: ShellBox[] = [...buildShellBoxes(data, b)];
+  if (data.rooftopStructures) {
+    for (const rs of data.rooftopStructures) boxes.push(...buildRooftopStructureBoxes(rs));
+  }
+  return boxes
+    .filter((bx) => bx.collide)
+    .map((bx) => ({
+      id: bx.id,
+      x0: bx.min[0],
+      x1: bx.max[0],
+      z0: bx.min[2],
+      z1: bx.max[2],
+      yMin: bx.min[1],
+      yMax: bx.max[1],
+    }));
 }
