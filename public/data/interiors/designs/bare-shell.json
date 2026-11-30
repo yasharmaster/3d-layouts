@@ -1,0 +1,14 @@
+{
+  "id": "bare-shell",
+  "name": "Bare shell (empty)",
+  "description": "Empty RCC apartment shell with builder-default finishes and natural daylight only.",
+  "builtin": true,
+  "items": [],
+  "finishes": {},
+  "lighting": {
+    "enabled": false,
+    "cctK": 3000,
+    "intensity": 1.0,
+    "fixtures": []
+  }
+}

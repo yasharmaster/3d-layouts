@@ -1,0 +1,1062 @@
+import * as THREE from 'three';
+import type GUI from 'lil-gui';
+import type { Controller } from 'lil-gui';
+import type { Layer, LayerContext } from '../core/Layer';
+import { rectCenter } from '../core/types';
+import type {
+  CatalogItem,
+  ClearanceWarning,
+  DesignIndexEntry,
+  FloorMaterialId,
+  InteriorDesign,
+  PlacedItem,
+  RoomFinish,
+  WallSide,
+} from '../interiors/types';
+import { checkClearances, itemFootprint, snapPosition } from '../interiors/placement';
+import { buildProceduralItem, disposeObjectTree } from '../interiors/builders';
+import { buildFinishesAndLighting, FLOOR_MATERIAL_LABELS } from '../interiors/finishes';
+import { loadNormalizedGlb } from '../interiors/gltfLoader';
+import {
+  cloneDesign,
+  loadStoredDesigns,
+  parseImportedDesign,
+  saveStoredDesigns,
+  type StoredDesignsState,
+} from '../interiors/storage';
+
+const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+/**
+ * Phase 6: Customisable interiors layer.
+ * - Standard furniture catalog + parametric built-ins + custom .glb/.gltf models
+ * - Interactive place / drag-move / nudge / rotate / resize (mouse & touch)
+ * - 5 cm grid + wall snapping, walk collision & live fit/clearance warnings
+ * - Per-room floor finishes, opening-clipped wall paint & accent walls, false ceilings & cove lighting
+ * - Named switchable designs persisted in localStorage + JSON import/export
+ */
+export class InteriorsLayer implements Layer {
+  readonly id = 'interiors';
+  private ctx!: LayerContext;
+
+  private rootGroup = new THREE.Group();
+  private itemsGroup = new THREE.Group();
+  private finishesGroup: THREE.Group | null = null;
+  private helpersGroup = new THREE.Group();
+  private selectionBox: THREE.BoxHelper | null = null;
+
+  private catalog: CatalogItem[] = [];
+  private catalogById = new Map<string, CatalogItem>();
+  private builtins = new Map<string, InteriorDesign>();
+  private stored: StoredDesignsState = { activeId: 'bare-shell', designs: {} };
+  private activeDesign!: InteriorDesign;
+
+  private itemGroups = new Map<string, THREE.Group>();
+  private ceilingObjects: THREE.Object3D[] = [];
+  private interiorPickables: THREE.Object3D[] = [];
+  private warnings: ClearanceWarning[] = [];
+
+  visible = true;
+  private editing = false;
+  private snapEnabled = true;
+  private selectedUid: string | null = null;
+  private selectedRoomId = 'LIV';
+  private activeTab: 'item' | 'finishes' | 'clearances' = 'item';
+  private viewMode: 'walk' | 'orbit' = 'walk';
+
+  private panel!: HTMLElement;
+  private guiFolder!: GUI;
+  private designCtrl: Controller | null = null;
+  private guiState = {
+    designId: 'bare-shell',
+    editing: false,
+    lightsOn: false,
+    cctK: 3000,
+    intensity: 1.0,
+  };
+
+  // Floor-plane dragging state
+  private ray = new THREE.Raycaster();
+  private dragState: { uid: string; pointerId: number; offsetX: number; offsetZ: number; moved: boolean } | null = null;
+  private fileInputJson!: HTMLInputElement;
+  private fileInputGlb!: HTMLInputElement;
+
+  async init(ctx: LayerContext): Promise<void> {
+    this.ctx = ctx;
+    this.rootGroup.name = 'interiors';
+    this.itemsGroup.name = 'interiors:items';
+    this.helpersGroup.name = 'interiors:helpers';
+    this.rootGroup.add(this.itemsGroup, this.helpersGroup);
+    ctx.scene.add(this.rootGroup);
+
+    this.panel = document.getElementById('interior-panel')!;
+    this.createHiddenFileInputs();
+
+    // Load catalog & built-in preset designs from public/data/interiors/
+    const [catRes, idxRes] = await Promise.all([
+      fetch(new URL('data/interiors/catalog.json', document.baseURI)),
+      fetch(new URL('data/interiors/designs.json', document.baseURI)),
+    ]);
+    if (!catRes.ok || !idxRes.ok) throw new Error('Could not load interior catalog or designs index');
+    this.catalog = (await catRes.json()) as CatalogItem[];
+    this.catalogById = new Map(this.catalog.map((c) => [c.id, c]));
+
+    const index = (await idxRes.json()) as DesignIndexEntry[];
+    const loaded = await Promise.all(
+      index.map(async (entry) => {
+        const r = await fetch(new URL(`data/interiors/designs/${entry.file}`, document.baseURI));
+        if (!r.ok) throw new Error(`Could not load interior design ${entry.file}`);
+        return (await r.json()) as InteriorDesign;
+      }),
+    );
+    for (const d of loaded) this.builtins.set(d.id, d);
+
+    this.stored = loadStoredDesigns();
+    const initialId = this.getAllDesignEntries().some((e) => e.id === this.stored.activeId)
+      ? this.stored.activeId
+      : 'bare-shell';
+    this.loadDesignById(initialId, false);
+
+    // Track walk/orbit mode so false ceilings stay hidden in orbit/plan view
+    ctx.bus.on('view:mode', ({ mode }) => {
+      this.viewMode = mode;
+      this.syncCeilingVisibility();
+    });
+
+    this.setupGui();
+    this.setupPointerEditing();
+    this.setupKeyboardShortcuts();
+    this.rebuildScene();
+    this.renderPanel();
+  }
+
+  private createHiddenFileInputs(): void {
+    this.fileInputJson = document.createElement('input');
+    this.fileInputJson.type = 'file';
+    this.fileInputJson.accept = '.json,application/json';
+    this.fileInputJson.className = 'hidden';
+    document.body.appendChild(this.fileInputJson);
+    this.fileInputJson.addEventListener('change', async () => {
+      const file = this.fileInputJson.files?.[0];
+      this.fileInputJson.value = '';
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const design = parseImportedDesign(text);
+        this.stored.designs[design.id] = design;
+        this.stored.activeId = design.id;
+        saveStoredDesigns(this.stored);
+        this.loadDesignById(design.id, true);
+        this.rebuildDesignDropdown();
+      } catch (err) {
+        alert(`Could not import design JSON: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    });
+
+    this.fileInputGlb = document.createElement('input');
+    this.fileInputGlb.type = 'file';
+    this.fileInputGlb.accept = '.glb,.gltf';
+    this.fileInputGlb.className = 'hidden';
+    document.body.appendChild(this.fileInputGlb);
+    this.fileInputGlb.addEventListener('change', () => {
+      const file = this.fileInputGlb.files?.[0];
+      this.fileInputGlb.value = '';
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const baseName = file.name.replace(/\.(glb|gltf)$/i, '');
+      this.addCatalogItem('custom-glb', baseName, url);
+    });
+  }
+
+  private getAllDesignEntries(): { id: string; name: string }[] {
+    const map = new Map<string, string>();
+    for (const [id, d] of this.builtins) map.set(id, d.name);
+    for (const [id, d] of Object.entries(this.stored.designs)) map.set(id, d.name);
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }
+
+  private loadDesignById(id: string, persistActive = true): void {
+    const saved = this.stored.designs[id];
+    const builtin = this.builtins.get(id);
+    const source = saved ?? builtin ?? this.builtins.get('bare-shell')!;
+    this.activeDesign = cloneDesign(source);
+    this.selectedUid = null;
+    this.guiState.designId = this.activeDesign.id;
+    this.guiState.lightsOn = this.activeDesign.lighting.enabled;
+    this.guiState.cctK = this.activeDesign.lighting.cctK;
+    this.guiState.intensity = this.activeDesign.lighting.intensity;
+    if (persistActive) {
+      this.stored.activeId = this.activeDesign.id;
+      saveStoredDesigns(this.stored);
+    }
+    this.rebuildScene();
+    this.renderPanel();
+  }
+
+  private persistCurrentDesign(): void {
+    this.stored.activeId = this.activeDesign.id;
+    this.stored.designs[this.activeDesign.id] = cloneDesign(this.activeDesign);
+    saveStoredDesigns(this.stored);
+  }
+
+  private setupGui(): void {
+    const layersFolder = this.ctx.engine.folder('Layers');
+    layersFolder
+      .add(this, 'visible')
+      .name('Interiors (furniture & finishes)')
+      .onChange((v: boolean) => {
+        this.rootGroup.visible = v;
+        this.syncColliders();
+      });
+
+    this.guiFolder = this.ctx.engine.folder('Interiors');
+    this.rebuildDesignDropdown();
+
+    this.guiFolder
+      .add(this.guiState, 'editing')
+      .name('Edit interiors (E)')
+      .listen()
+      .onChange((v: boolean) => this.setEditing(v));
+
+    this.guiFolder
+      .add(this.guiState, 'lightsOn')
+      .name('Interior lights')
+      .listen()
+      .onChange((v: boolean) => {
+        this.activeDesign.lighting.enabled = v;
+        this.persistCurrentDesign();
+        this.rebuildFinishesOnly();
+        this.renderPanel();
+      });
+
+    this.guiFolder
+      .add(this.guiState, 'cctK', 2200, 6000, 100)
+      .name('Light temp (K)')
+      .listen()
+      .onChange((v: number) => {
+        this.activeDesign.lighting.cctK = v;
+        this.persistCurrentDesign();
+        this.rebuildFinishesOnly();
+      });
+
+    this.guiFolder
+      .add(this.guiState, 'intensity', 0.2, 1.5, 0.05)
+      .name('Light brightness')
+      .listen()
+      .onChange((v: number) => {
+        this.activeDesign.lighting.intensity = v;
+        this.persistCurrentDesign();
+        this.rebuildFinishesOnly();
+      });
+
+    this.guiFolder
+      .add({ day: () => this.previewLightingTime(9 * 60, false) }, 'day')
+      .name('Preview: Day (09:00 IST)');
+    this.guiFolder
+      .add({ evening: () => this.previewLightingTime(19 * 60 + 30, true) }, 'evening')
+      .name('Preview: Evening (19:30 IST)');
+    this.guiFolder
+      .add({ night: () => this.previewLightingTime(21 * 60 + 30, true) }, 'night')
+      .name('Preview: Night (21:30 IST)');
+
+    this.guiFolder
+      .add({ saveAs: () => this.saveAsNewDesign() }, 'saveAs')
+      .name('Save as new design…');
+    this.guiFolder
+      .add({ reset: () => this.resetCurrentDesign() }, 'reset')
+      .name('Reset current preset');
+    this.guiFolder
+      .add({ exportJson: () => this.exportDesignJson() }, 'exportJson')
+      .name('Export design JSON');
+    this.guiFolder
+      .add({ importJson: () => this.fileInputJson.click() }, 'importJson')
+      .name('Import design JSON');
+    this.guiFolder
+      .add({ importGlb: () => this.fileInputGlb.click() }, 'importGlb')
+      .name('Import custom .glb / .gltf');
+  }
+
+  private rebuildDesignDropdown(): void {
+    const entries = this.getAllDesignEntries();
+    const options: Record<string, string> = {};
+    for (const e of entries) options[e.name] = e.id;
+
+    if (this.designCtrl) {
+      this.designCtrl.options(options);
+      this.designCtrl.setValue(this.activeDesign.id);
+      return;
+    }
+    this.designCtrl = this.guiFolder
+      .add(this.guiState, 'designId', options)
+      .name('Design')
+      .listen()
+      .onChange((id: string) => this.loadDesignById(id, true));
+  }
+
+  private previewLightingTime(minutes: number, enableLights: boolean): void {
+    this.activeDesign.lighting.enabled = enableLights;
+    this.guiState.lightsOn = enableLights;
+    // If bare shell has no fixtures yet, add default room downlights so night preview illuminates cleanly
+    if (enableLights && this.activeDesign.lighting.fixtures.length === 0) {
+      const sch = this.builtins.get('schedule-c');
+      if (sch) this.activeDesign.lighting.fixtures = cloneDesign(sch).lighting.fixtures;
+    }
+    this.persistCurrentDesign();
+    this.rebuildFinishesOnly();
+    this.ctx.bus.emit('sun:setTime', { minutes });
+    this.renderPanel();
+  }
+
+  private saveAsNewDesign(): void {
+    const name = window.prompt('Name for the new interior design:', `${this.activeDesign.name} (copy)`);
+    if (!name || !name.trim()) return;
+    const id = `custom-${Date.now().toString(36)}`;
+    const copy = cloneDesign(this.activeDesign);
+    copy.id = id;
+    copy.name = name.trim();
+    copy.builtin = false;
+    this.stored.designs[id] = copy;
+    this.stored.activeId = id;
+    saveStoredDesigns(this.stored);
+    this.loadDesignById(id, true);
+    this.rebuildDesignDropdown();
+  }
+
+  private resetCurrentDesign(): void {
+    const builtin = this.builtins.get(this.activeDesign.id);
+    if (builtin) {
+      delete this.stored.designs[this.activeDesign.id];
+      saveStoredDesigns(this.stored);
+      this.loadDesignById(this.activeDesign.id, true);
+    } else if (window.confirm(`Delete custom design "${this.activeDesign.name}"?`)) {
+      delete this.stored.designs[this.activeDesign.id];
+      this.stored.activeId = 'bare-shell';
+      saveStoredDesigns(this.stored);
+      this.loadDesignById('bare-shell', true);
+      this.rebuildDesignDropdown();
+    }
+  }
+
+  private exportDesignJson(): void {
+    const blob = new Blob([JSON.stringify(this.activeDesign, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `e1625-${this.activeDesign.id}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  setEditing(on: boolean): void {
+    this.editing = on;
+    this.guiState.editing = on;
+    this.panel.classList.toggle('hidden', !on);
+    document.body.classList.toggle('editing-interiors', on);
+    if (!on) {
+      this.selectedUid = null;
+      this.endDrag();
+    }
+    this.rebuildHelpers();
+    this.renderPanel();
+  }
+
+  // ------------------------------------------------------------------ 3D Scene Building
+
+  private rebuildScene(): void {
+    this.clearItems();
+    this.rebuildFinishesOnly();
+
+    for (const item of this.activeDesign.items) {
+      this.spawnItemMesh(item);
+    }
+    this.syncColliders();
+    this.refreshClearances();
+    this.rebuildHelpers();
+  }
+
+  private clearItems(): void {
+    // Remove previous interior meshes from world.pickable
+    if (this.interiorPickables.length > 0) {
+      const set = new Set(this.interiorPickables);
+      this.ctx.world.pickable = this.ctx.world.pickable.filter((o) => !set.has(o));
+      this.interiorPickables = [];
+    }
+    for (const grp of this.itemGroups.values()) {
+      this.itemsGroup.remove(grp);
+      disposeObjectTree(grp);
+    }
+    this.itemGroups.clear();
+  }
+
+  private spawnItemMesh(item: PlacedItem): void {
+    const cat = this.catalogById.get(item.catalogId);
+    const kind = cat?.model ?? 'coffee-table';
+    const grp = buildProceduralItem(kind, item);
+    const y = item.y ?? cat?.elevationM ?? 0;
+    grp.position.set(item.x, y, item.z);
+    grp.rotation.y = -THREE.MathUtils.degToRad(item.rotationDeg);
+    grp.userData.interiorUid = item.uid;
+    grp.traverse((obj) => {
+      obj.userData.interiorUid = item.uid;
+      if ((obj as THREE.Mesh).isMesh) {
+        this.ctx.world.pickable.push(obj);
+        this.interiorPickables.push(obj);
+      }
+    });
+    this.itemsGroup.add(grp);
+    this.itemGroups.set(item.uid, grp);
+
+    // If custom .glb URL is attached, load & hot-swap geometry cleanly
+    if (item.glbUrl) {
+      void loadNormalizedGlb(item.glbUrl, item)
+        .then((glbGroup) => {
+          const current = this.itemGroups.get(item.uid);
+          if (!current) return;
+          while (current.children.length > 0) {
+            const ch = current.children[0];
+            current.remove(ch);
+            disposeObjectTree(ch);
+          }
+          glbGroup.traverse((obj) => {
+            obj.userData.interiorUid = item.uid;
+            if ((obj as THREE.Mesh).isMesh) {
+              this.ctx.world.pickable.push(obj);
+              this.interiorPickables.push(obj);
+            }
+          });
+          current.add(glbGroup);
+          if (this.selectedUid === item.uid) this.rebuildHelpers();
+        })
+        .catch((err) => console.warn('Failed to load custom GLB:', err));
+    }
+  }
+
+  private rebuildSingleItem(uid: string): void {
+    const item = this.activeDesign.items.find((i) => i.uid === uid);
+    if (!item) return;
+    const old = this.itemGroups.get(uid);
+    if (old) {
+      const removed = new Set<THREE.Object3D>();
+      old.traverse((o) => removed.add(o));
+      this.ctx.world.pickable = this.ctx.world.pickable.filter((o) => !removed.has(o));
+      this.interiorPickables = this.interiorPickables.filter((o) => !removed.has(o));
+      this.itemsGroup.remove(old);
+      disposeObjectTree(old);
+      this.itemGroups.delete(uid);
+    }
+    this.spawnItemMesh(item);
+    this.syncColliders();
+    this.refreshClearances();
+    this.rebuildHelpers();
+  }
+
+  private rebuildFinishesOnly(): void {
+    // Unregister previous ceiling objects from hideInOrbit
+    if (this.ceilingObjects.length > 0) {
+      const set = new Set(this.ceilingObjects);
+      this.ctx.world.hideInOrbit = this.ctx.world.hideInOrbit.filter((o) => !set.has(o));
+      this.ceilingObjects = [];
+    }
+    if (this.finishesGroup) {
+      this.rootGroup.remove(this.finishesGroup);
+      disposeObjectTree(this.finishesGroup);
+      this.finishesGroup = null;
+    }
+    const built = buildFinishesAndLighting(this.ctx.data, this.activeDesign.finishes, this.activeDesign.lighting);
+    this.finishesGroup = built.group;
+    this.ceilingObjects = built.ceilingObjects;
+    this.rootGroup.add(this.finishesGroup);
+    this.ctx.world.hideInOrbit.push(...this.ceilingObjects);
+    this.syncCeilingVisibility();
+  }
+
+  private syncCeilingVisibility(): void {
+    const show = this.viewMode === 'walk';
+    for (const o of this.ceilingObjects) o.visible = show;
+  }
+
+  private syncColliders(): void {
+    this.ctx.world.colliders = this.ctx.world.colliders.filter((c) => !c.id.startsWith('interior:'));
+    if (!this.visible) return;
+    for (const item of this.activeDesign.items) {
+      const cat = this.catalogById.get(item.catalogId);
+      const y0 = item.y ?? cat?.elevationM ?? 0;
+      if (cat?.wallMounted || y0 >= 0.9) continue;
+      const fp = itemFootprint(item);
+      this.ctx.world.colliders.push({
+        id: `interior:${item.uid}`,
+        x0: fp.x0,
+        x1: fp.x1,
+        z0: fp.z0,
+        z1: fp.z1,
+        yMin: y0,
+        yMax: y0 + item.height,
+      });
+    }
+  }
+
+  private refreshClearances(): void {
+    this.warnings = checkClearances(this.activeDesign.items, this.catalogById, this.ctx.data);
+  }
+
+  private rebuildHelpers(): void {
+    while (this.helpersGroup.children.length > 0) {
+      const ch = this.helpersGroup.children[0];
+      this.helpersGroup.remove(ch);
+      disposeObjectTree(ch);
+    }
+    this.selectionBox = null;
+
+    if (!this.editing) return;
+
+    // Highlight selected item with an amber bounding box
+    if (this.selectedUid) {
+      const grp = this.itemGroups.get(this.selectedUid);
+      if (grp) {
+        this.selectionBox = new THREE.BoxHelper(grp, 0xf59e0b);
+        this.helpersGroup.add(this.selectionBox);
+      }
+    }
+
+    // Draw crisp floor footprint rings around any item with a clearance warning/error
+    const warned = new Map<string, 'error' | 'warning'>();
+    for (const w of this.warnings) {
+      const cur = warned.get(w.itemUid);
+      if (!cur || w.severity === 'error') warned.set(w.itemUid, w.severity);
+    }
+    for (const [uid, sev] of warned) {
+      const item = this.activeDesign.items.find((i) => i.uid === uid);
+      if (!item) continue;
+      const fp = itemFootprint(item);
+      const pts = [
+        new THREE.Vector3(fp.x0, 0.02, fp.z0),
+        new THREE.Vector3(fp.x1, 0.02, fp.z0),
+        new THREE.Vector3(fp.x1, 0.02, fp.z1),
+        new THREE.Vector3(fp.x0, 0.02, fp.z1),
+        new THREE.Vector3(fp.x0, 0.02, fp.z0),
+      ];
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({ color: sev === 'error' ? 0xef4444 : 0xf59e0b, depthTest: false }),
+      );
+      line.renderOrder = 12;
+      this.helpersGroup.add(line);
+    }
+  }
+
+  // ------------------------------------------------------------------ Interactive Editing (Mouse & Touch)
+
+  private setupPointerEditing(): void {
+    const dom = this.ctx.renderer.domElement;
+
+    const getNdc = (e: PointerEvent): THREE.Vector2 => {
+      const rect = dom.getBoundingClientRect();
+      return new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    };
+
+    const rayToFloor = (e: PointerEvent): THREE.Vector3 | null => {
+      this.ray.setFromCamera(getNdc(e), this.ctx.camera);
+      const hit = new THREE.Vector3();
+      return this.ray.ray.intersectPlane(FLOOR_PLANE, hit) ? hit : null;
+    };
+
+    dom.addEventListener('pointerdown', (e) => {
+      if (!this.editing || !this.visible) return;
+      if (document.pointerLockElement === dom) return;
+      if (e.pointerType !== 'touch' && e.button !== 0) return;
+
+      this.ray.setFromCamera(getNdc(e), this.ctx.camera);
+      const roots = Array.from(this.itemGroups.values());
+      const hits = this.ray.intersectObjects(roots, true);
+      if (hits.length === 0) return;
+
+      const uid = hits[0].object.userData.interiorUid as string | undefined;
+      if (!uid) return;
+      const item = this.activeDesign.items.find((i) => i.uid === uid);
+      if (!item) return;
+
+      this.selectedUid = uid;
+      this.activeTab = 'item';
+      this.rebuildHelpers();
+      this.renderPanel();
+
+      const floorPt = rayToFloor(e);
+      if (floorPt) {
+        this.dragState = {
+          uid,
+          pointerId: e.pointerId,
+          offsetX: item.x - floorPt.x,
+          offsetZ: item.z - floorPt.z,
+          moved: false,
+        };
+        this.ctx.bus.emit('interaction:lock', { locked: true });
+      }
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!this.dragState || e.pointerId !== this.dragState.pointerId) return;
+      const item = this.activeDesign.items.find((i) => i.uid === this.dragState!.uid);
+      if (!item) return;
+      const floorPt = rayToFloor(e);
+      if (!floorPt) return;
+
+      let nx = floorPt.x + this.dragState.offsetX;
+      let nz = floorPt.z + this.dragState.offsetZ;
+      if (this.snapEnabled) {
+        const s = snapPosition(nx, nz, item.width, item.depth, item.rotationDeg, this.ctx.data.walls);
+        nx = s.x;
+        nz = s.z;
+      } else {
+        nx = Number(nx.toFixed(3));
+        nz = Number(nz.toFixed(3));
+      }
+      if (Math.abs(nx - item.x) > 0.001 || Math.abs(nz - item.z) > 0.001) {
+        this.dragState.moved = true;
+        item.x = nx;
+        item.z = nz;
+        const grp = this.itemGroups.get(item.uid);
+        if (grp) {
+          grp.position.x = nx;
+          grp.position.z = nz;
+          this.selectionBox?.update();
+        }
+      }
+    });
+
+    const onUp = (e: PointerEvent) => {
+      if (!this.dragState || e.pointerId !== this.dragState.pointerId) return;
+      const moved = this.dragState.moved;
+      this.endDrag();
+      if (moved) {
+        this.persistCurrentDesign();
+        this.syncColliders();
+        this.refreshClearances();
+        this.rebuildHelpers();
+        this.renderPanel();
+      }
+    };
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  }
+
+  private endDrag(): void {
+    if (!this.dragState) return;
+    this.dragState = null;
+    this.ctx.bus.emit('interaction:lock', { locked: false });
+  }
+
+  private setupKeyboardShortcuts(): void {
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.code === 'KeyE') {
+        this.setEditing(!this.editing);
+      } else if (this.editing && this.selectedUid && e.code === 'KeyR') {
+        this.rotateSelected(45);
+      } else if (this.editing && this.selectedUid && (e.code === 'Delete' || e.code === 'Backspace')) {
+        this.deleteSelected();
+      }
+    });
+  }
+
+  // ------------------------------------------------------------------ Item Mutations
+
+  private findRoomForCamera(): { x: number; z: number } {
+    const cam = this.ctx.camera.position;
+    const room = this.ctx.data.rooms.find((r) => cam.x >= r.x0 && cam.x <= r.x1 && cam.z >= r.z0 && cam.z <= r.z1);
+    if (room) {
+      const [cx, cz] = rectCenter(room);
+      return { x: Number(cx.toFixed(2)), z: Number(cz.toFixed(2)) };
+    }
+    const fallback = this.ctx.data.rooms.find((r) => r.id === this.selectedRoomId) ?? this.ctx.data.rooms.find((r) => r.id === 'LIV')!;
+    const [cx, cz] = rectCenter(fallback);
+    return { x: Number(cx.toFixed(2)), z: Number(cz.toFixed(2)) };
+  }
+
+  private addCatalogItem(catalogId: string, customLabel?: string, glbUrl?: string): void {
+    const cat = this.catalogById.get(catalogId);
+    if (!cat) return;
+    const pos = this.findRoomForCamera();
+    const uid = `it-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
+    const item: PlacedItem = {
+      uid,
+      catalogId: cat.id,
+      label: customLabel ?? cat.name.replace(/\s*\(.*\)$/, ''),
+      x: pos.x,
+      z: pos.z,
+      y: cat.elevationM,
+      rotationDeg: 0,
+      width: cat.size[0],
+      depth: cat.size[1],
+      height: cat.size[2],
+      color: cat.color,
+      secondaryColor: cat.secondaryColor,
+      glbUrl,
+    };
+    this.activeDesign.items.push(item);
+    this.selectedUid = uid;
+    this.activeTab = 'item';
+    this.spawnItemMesh(item);
+    this.persistCurrentDesign();
+    this.syncColliders();
+    this.refreshClearances();
+    this.rebuildHelpers();
+    this.renderPanel();
+  }
+
+  private nudgeSelected(dx: number, dz: number): void {
+    const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+    if (!item) return;
+    item.x = Number((item.x + dx).toFixed(3));
+    item.z = Number((item.z + dz).toFixed(3));
+    const grp = this.itemGroups.get(item.uid);
+    if (grp) {
+      grp.position.x = item.x;
+      grp.position.z = item.z;
+    }
+    this.persistCurrentDesign();
+    this.syncColliders();
+    this.refreshClearances();
+    this.rebuildHelpers();
+    this.renderPanel();
+  }
+
+  private rotateSelected(deltaDeg: number): void {
+    const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+    if (!item) return;
+    item.rotationDeg = (((item.rotationDeg + deltaDeg) % 360) + 360) % 360;
+    const grp = this.itemGroups.get(item.uid);
+    if (grp) grp.rotation.y = -THREE.MathUtils.degToRad(item.rotationDeg);
+    this.persistCurrentDesign();
+    this.syncColliders();
+    this.refreshClearances();
+    this.rebuildHelpers();
+    this.renderPanel();
+  }
+
+  private duplicateSelected(): void {
+    const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+    if (!item) return;
+    const copy: PlacedItem = {
+      ...item,
+      uid: `it-${Date.now().toString(36)}`,
+      x: Number((item.x + 0.35).toFixed(3)),
+      z: Number((item.z + 0.35).toFixed(3)),
+    };
+    this.activeDesign.items.push(copy);
+    this.selectedUid = copy.uid;
+    this.spawnItemMesh(copy);
+    this.persistCurrentDesign();
+    this.syncColliders();
+    this.refreshClearances();
+    this.rebuildHelpers();
+    this.renderPanel();
+  }
+
+  private deleteSelected(): void {
+    if (!this.selectedUid) return;
+    const idx = this.activeDesign.items.findIndex((i) => i.uid === this.selectedUid);
+    if (idx < 0) return;
+    const [removed] = this.activeDesign.items.splice(idx, 1);
+    const old = this.itemGroups.get(removed.uid);
+    if (old) {
+      const dead = new Set<THREE.Object3D>();
+      old.traverse((o) => dead.add(o));
+      this.ctx.world.pickable = this.ctx.world.pickable.filter((o) => !dead.has(o));
+      this.interiorPickables = this.interiorPickables.filter((o) => !dead.has(o));
+      this.itemsGroup.remove(old);
+      disposeObjectTree(old);
+      this.itemGroups.delete(removed.uid);
+    }
+    this.selectedUid = null;
+    this.persistCurrentDesign();
+    this.syncColliders();
+    this.refreshClearances();
+    this.rebuildHelpers();
+    this.renderPanel();
+  }
+
+  // ------------------------------------------------------------------ Editor Inspector UI
+
+  private renderPanel(): void {
+    if (!this.editing) return;
+    const warnCount = this.warnings.length;
+    const errCount = this.warnings.filter((w) => w.severity === 'error').length;
+    const badgeClass = errCount > 0 ? 'badge-err' : warnCount > 0 ? 'badge-warn' : 'badge-ok';
+    const badgeText = warnCount === 0 ? '✓ Fit OK' : `⚠ ${warnCount} fit`;
+
+    const bodyHtml =
+      this.activeTab === 'item'
+        ? this.renderItemTab()
+        : this.activeTab === 'finishes'
+          ? this.renderFinishesTab()
+          : this.renderClearancesTab();
+
+    this.panel.innerHTML =
+      `<div class="int-head">` +
+      `<span class="int-title">${this.escape(this.activeDesign.name)}</span>` +
+      `<button type="button" class="int-badge ${badgeClass}" data-tab="clearances">${badgeText}</button>` +
+      `<button type="button" class="int-close" data-int-close title="Close editor">✕</button>` +
+      `</div>` +
+      `<div class="int-tabs">` +
+      `<button type="button" class="${this.activeTab === 'item' ? 'active' : ''}" data-tab="item">Furniture</button>` +
+      `<button type="button" class="${this.activeTab === 'finishes' ? 'active' : ''}" data-tab="finishes">Finishes &amp; Lights</button>` +
+      `<button type="button" class="${this.activeTab === 'clearances' ? 'active' : ''}" data-tab="clearances">Fit (${warnCount})</button>` +
+      `</div>` +
+      `<div class="int-body">${bodyHtml}</div>`;
+
+    this.wirePanelEvents();
+  }
+
+  private renderItemTab(): string {
+    const catOpts = this.catalog
+      .filter((c) => c.id !== 'custom-glb')
+      .map((c) => `<option value="${c.id}">${this.escape(c.name)}</option>`)
+      .join('');
+
+    const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+    const selHtml = item
+      ? `<div class="int-sel">` +
+        `<div class="int-row"><strong>${this.escape(item.label ?? item.catalogId)}</strong><span class="int-coords">(${item.x.toFixed(2)}, ${item.z.toFixed(2)}) · ${item.rotationDeg}°</span></div>` +
+        `<div class="int-row int-btn-row">` +
+        `<button type="button" data-nudge="-0.05,0" title="West 5 cm">←</button>` +
+        `<button type="button" data-nudge="0,-0.05" title="North 5 cm">↑</button>` +
+        `<button type="button" data-nudge="0,0.05" title="South 5 cm">↓</button>` +
+        `<button type="button" data-nudge="0.05,0" title="East 5 cm">→</button>` +
+        `<button type="button" data-rot="-45">⟲ 45°</button>` +
+        `<button type="button" data-rot="45">⟳ 45°</button>` +
+        `<button type="button" data-rot="90">⟳ 90°</button>` +
+        `</div>` +
+        `<div class="int-grid3">` +
+        `<label>W (m)<input type="number" step="0.05" min="0.2" max="5" value="${item.width.toFixed(2)}" data-dim="width" /></label>` +
+        `<label>D (m)<input type="number" step="0.05" min="0.04" max="4" value="${item.depth.toFixed(2)}" data-dim="depth" /></label>` +
+        `<label>H (m)<input type="number" step="0.05" min="0.1" max="2.8" value="${item.height.toFixed(2)}" data-dim="height" /></label>` +
+        `</div>` +
+        `<div class="int-row">` +
+        `<label class="int-color">Main <input type="color" value="${item.color}" data-col="color" /></label>` +
+        `<label class="int-color">Trim <input type="color" value="${item.secondaryColor ?? '#6d5846'}" data-col="secondaryColor" /></label>` +
+        `<button type="button" data-dup>Copy</button>` +
+        `<button type="button" class="danger" data-del>Delete</button>` +
+        `</div>` +
+        `</div>`
+      : `<div class="int-hint">Tap or click any furniture item in 3D to select, drag to move (5 cm grid + wall snap), or add an item above.</div>`;
+
+    return (
+      `<div class="int-row">` +
+      `<select id="int-add-sel">${catOpts}</select>` +
+      `<button type="button" class="primary" data-add>+ Place</button>` +
+      `<button type="button" data-glb title="Import local .glb or .gltf model">.glb</button>` +
+      `</div>` +
+      `<div class="int-row"><label class="int-chk"><input type="checkbox" ${this.snapEnabled ? 'checked' : ''} data-snap /> Snap 5 cm grid &amp; walls</label></div>` +
+      selHtml
+    );
+  }
+
+  private renderFinishesTab(): string {
+    const roomOpts = this.ctx.data.rooms
+      .map((r) => `<option value="${r.id}" ${r.id === this.selectedRoomId ? 'selected' : ''}>${this.escape(r.name)}</option>`)
+      .join('');
+    const fin: RoomFinish = this.activeDesign.finishes[this.selectedRoomId] ?? {};
+    const floorOpts = (Object.entries(FLOOR_MATERIAL_LABELS) as [FloorMaterialId, string][])
+      .map(([id, label]) => `<option value="${id}" ${(fin.floor ?? 'default') === id ? 'selected' : ''}>${label}</option>`)
+      .join('');
+    const accentSide = fin.accentWall?.side ?? '';
+    const fc = fin.falseCeiling;
+
+    return (
+      `<div class="int-row"><label class="int-lbl">Room</label><select data-fin-room>${roomOpts}</select></div>` +
+      `<div class="int-row"><label class="int-lbl">Floor</label><select data-fin-floor>${floorOpts}</select></div>` +
+      `<div class="int-row">` +
+      `<label class="int-color">Walls <input type="color" value="${fin.wallColor ?? '#f1eee8'}" data-fin-wall /></label>` +
+      `<button type="button" data-fin-wall-reset>Reset</button>` +
+      `</div>` +
+      `<div class="int-row">` +
+      `<label class="int-lbl">Accent</label>` +
+      `<select data-fin-accent-side>` +
+      `<option value="" ${accentSide === '' ? 'selected' : ''}>None</option>` +
+      `<option value="N" ${accentSide === 'N' ? 'selected' : ''}>North wall</option>` +
+      `<option value="S" ${accentSide === 'S' ? 'selected' : ''}>South wall</option>` +
+      `<option value="E" ${accentSide === 'E' ? 'selected' : ''}>East wall</option>` +
+      `<option value="W" ${accentSide === 'W' ? 'selected' : ''}>West wall</option>` +
+      `</select>` +
+      `<input type="color" value="${fin.accentWall?.color ?? '#8e9e8b'}" data-fin-accent-col />` +
+      `</div>` +
+      `<div class="int-row">` +
+      `<label class="int-chk"><input type="checkbox" ${fc ? 'checked' : ''} data-fin-fc /> False ceiling</label>` +
+      `<label class="int-chk"><input type="checkbox" ${fc?.cove ? 'checked' : ''} data-fin-cove /> LED cove</label>` +
+      `<input type="color" value="${fc?.coveColor ?? '#ffdca8'}" data-fin-cove-col title="Cove colour" />` +
+      `</div>` +
+      `<div class="int-row int-btn-row">` +
+      `<label class="int-chk"><input type="checkbox" ${this.activeDesign.lighting.enabled ? 'checked' : ''} data-lit-on /> Lights</label>` +
+      `<button type="button" data-time="540">Day</button>` +
+      `<button type="button" data-time="1170">Evening</button>` +
+      `<button type="button" data-time="1290">Night</button>` +
+      `</div>`
+    );
+  }
+
+  private renderClearancesTab(): string {
+    if (this.warnings.length === 0) {
+      return `<div class="int-ok">✓ All ${this.activeDesign.items.length} placed items pass wall, door-swing, and 600 mm bedside clearance checks.</div>`;
+    }
+    return (
+      `<div class="int-warn-list">` +
+      this.warnings
+        .map(
+          (w) =>
+            `<button type="button" class="int-warn-item ${w.severity}" data-select-uid="${w.itemUid}">` +
+            `<span>${w.severity === 'error' ? '⛔' : '⚠'}</span> ${this.escape(w.message)}` +
+            `</button>`,
+        )
+        .join('') +
+      `</div>`
+    );
+  }
+
+  private wirePanelEvents(): void {
+    this.panel.querySelector('[data-int-close]')?.addEventListener('click', () => this.setEditing(false));
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.activeTab = b.dataset.tab as 'item' | 'finishes' | 'clearances';
+        this.renderPanel();
+      }),
+    );
+
+    // Item tab actions
+    this.panel.querySelector('[data-add]')?.addEventListener('click', () => {
+      const sel = this.panel.querySelector<HTMLSelectElement>('#int-add-sel');
+      if (sel) this.addCatalogItem(sel.value);
+    });
+    this.panel.querySelector('[data-glb]')?.addEventListener('click', () => this.fileInputGlb.click());
+    this.panel.querySelector<HTMLInputElement>('[data-snap]')?.addEventListener('change', (e) => {
+      this.snapEnabled = (e.target as HTMLInputElement).checked;
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-nudge]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const [dx, dz] = b.dataset.nudge!.split(',').map(Number);
+        this.nudgeSelected(dx, dz);
+      }),
+    );
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-rot]').forEach((b) =>
+      b.addEventListener('click', () => this.rotateSelected(Number(b.dataset.rot))),
+    );
+    this.panel.querySelectorAll<HTMLInputElement>('[data-dim]').forEach((inp) =>
+      inp.addEventListener('change', () => {
+        const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+        if (!item) return;
+        const key = inp.dataset.dim as 'width' | 'depth' | 'height';
+        const val = Math.max(key === 'depth' ? 0.04 : 0.1, Number(inp.value) || item[key]);
+        item[key] = Number(val.toFixed(3));
+        this.persistCurrentDesign();
+        this.rebuildSingleItem(item.uid);
+        this.renderPanel();
+      }),
+    );
+    this.panel.querySelectorAll<HTMLInputElement>('[data-col]').forEach((inp) =>
+      inp.addEventListener('input', () => {
+        const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+        if (!item) return;
+        const key = inp.dataset.col as 'color' | 'secondaryColor';
+        item[key] = inp.value;
+        this.persistCurrentDesign();
+        this.rebuildSingleItem(item.uid);
+      }),
+    );
+    this.panel.querySelector('[data-dup]')?.addEventListener('click', () => this.duplicateSelected());
+    this.panel.querySelector('[data-del]')?.addEventListener('click', () => this.deleteSelected());
+
+    // Finishes & Lights tab actions
+    const ensureRoomFinish = (): RoomFinish => {
+      this.activeDesign.finishes[this.selectedRoomId] ??= {};
+      return this.activeDesign.finishes[this.selectedRoomId];
+    };
+    const commitFinish = () => {
+      this.persistCurrentDesign();
+      this.rebuildFinishesOnly();
+    };
+    this.panel.querySelector<HTMLSelectElement>('[data-fin-room]')?.addEventListener('change', (e) => {
+      this.selectedRoomId = (e.target as HTMLSelectElement).value;
+      this.renderPanel();
+    });
+    this.panel.querySelector<HTMLSelectElement>('[data-fin-floor]')?.addEventListener('change', (e) => {
+      ensureRoomFinish().floor = (e.target as HTMLSelectElement).value as FloorMaterialId;
+      commitFinish();
+    });
+    this.panel.querySelector<HTMLInputElement>('[data-fin-wall]')?.addEventListener('input', (e) => {
+      ensureRoomFinish().wallColor = (e.target as HTMLInputElement).value;
+      commitFinish();
+    });
+    this.panel.querySelector('[data-fin-wall-reset]')?.addEventListener('click', () => {
+      delete ensureRoomFinish().wallColor;
+      commitFinish();
+      this.renderPanel();
+    });
+    this.panel.querySelector<HTMLSelectElement>('[data-fin-accent-side]')?.addEventListener('change', (e) => {
+      const side = (e.target as HTMLSelectElement).value as WallSide | '';
+      const fin = ensureRoomFinish();
+      if (!side) delete fin.accentWall;
+      else fin.accentWall = { side, color: fin.accentWall?.color ?? '#8e9e8b' };
+      commitFinish();
+    });
+    this.panel.querySelector<HTMLInputElement>('[data-fin-accent-col]')?.addEventListener('input', (e) => {
+      const fin = ensureRoomFinish();
+      if (fin.accentWall) {
+        fin.accentWall.color = (e.target as HTMLInputElement).value;
+        commitFinish();
+      }
+    });
+    this.panel.querySelector<HTMLInputElement>('[data-fin-fc]')?.addEventListener('change', (e) => {
+      const fin = ensureRoomFinish();
+      if ((e.target as HTMLInputElement).checked) {
+        fin.falseCeiling = { dropM: 0.14, cove: false, coveColor: '#ffdca8' };
+      } else {
+        delete fin.falseCeiling;
+      }
+      commitFinish();
+      this.renderPanel();
+    });
+    this.panel.querySelector<HTMLInputElement>('[data-fin-cove]')?.addEventListener('change', (e) => {
+      const fin = ensureRoomFinish();
+      fin.falseCeiling ??= { dropM: 0.14, cove: false, coveColor: '#ffdca8' };
+      fin.falseCeiling.cove = (e.target as HTMLInputElement).checked;
+      commitFinish();
+      this.renderPanel();
+    });
+    this.panel.querySelector<HTMLInputElement>('[data-fin-cove-col]')?.addEventListener('input', (e) => {
+      const fin = ensureRoomFinish();
+      if (fin.falseCeiling) {
+        fin.falseCeiling.coveColor = (e.target as HTMLInputElement).value;
+        commitFinish();
+      }
+    });
+    this.panel.querySelector<HTMLInputElement>('[data-lit-on]')?.addEventListener('change', (e) => {
+      const on = (e.target as HTMLInputElement).checked;
+      this.activeDesign.lighting.enabled = on;
+      this.guiState.lightsOn = on;
+      if (on && this.activeDesign.lighting.fixtures.length === 0) {
+        const sch = this.builtins.get('schedule-c');
+        if (sch) this.activeDesign.lighting.fixtures = cloneDesign(sch).lighting.fixtures;
+      }
+      commitFinish();
+    });
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-time]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const mins = Number(b.dataset.time);
+        this.previewLightingTime(mins, mins >= 1100);
+      }),
+    );
+
+    // Clearances tab: clicking a warning selects the offending item
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-select-uid]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.selectedUid = b.dataset.selectUid ?? null;
+        this.activeTab = 'item';
+        this.rebuildHelpers();
+        this.renderPanel();
+      }),
+    );
+  }
+
+  private escape(s: string): string {
+    return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
+  }
+}

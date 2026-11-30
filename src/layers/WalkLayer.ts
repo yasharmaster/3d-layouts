@@ -74,7 +74,7 @@ export class WalkLayer implements Layer {
       joystickEl: document.getElementById('touch-joystick')!,
       knobEl: document.getElementById('touch-joystick-knob')!,
       onLookDelta: (dx, dy, isTouch) => {
-        if (this.mode !== 'walk') return;
+        if (this.mode !== 'walk' || this.interactionLocked) return;
         const sens = isTouch ? 0.0045 : 0.003;
         euler.setFromQuaternion(camera.quaternion);
         euler.y -= dx * sens;
@@ -151,6 +151,11 @@ export class WalkLayer implements Layer {
       this.ctx.camera.position.set(...position);
       this.orbit.update();
     });
+    bus.on('interaction:lock', ({ locked }) => {
+      this.interactionLocked = locked;
+      this.orbit.enabled = this.mode === 'orbit' && !locked;
+      if (locked) this.touch.resetInput();
+    });
 
     // start in the foyer, looking into the living room
     const foy = data.rooms.find((r) => r.id === 'FOY')!;
@@ -212,6 +217,8 @@ export class WalkLayer implements Layer {
   private state!: { viewpoint: string; mode: 'walk' | 'orbit'; touchControls: TouchControlsVisibility };
   /** true when walking without pointer lock (drag the mouse or touch to look) */
   private dragLook = false;
+  /** true while another layer (e.g. InteriorsLayer drag) temporarily owns pointer drag */
+  private interactionLocked = false;
 
   private setOverlayVisible(visible: boolean): void {
     this.overlay.classList.toggle('hidden', !visible);

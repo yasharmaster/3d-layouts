@@ -1,0 +1,5 @@
+[
+  { "id": "bare-shell", "name": "Bare shell (empty)", "file": "bare-shell.json" },
+  { "id": "schedule-c", "name": "Schedule C starter layout", "file": "schedule-c.json" },
+  { "id": "warm-minimal", "name": "Option A — Warm Minimal", "file": "warm-minimal.json" }
+]

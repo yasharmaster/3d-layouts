@@ -111,6 +111,7 @@ export class SunLayer implements Layer {
     const f = ctx.engine.folder('Sun');
     f.add(this, 'speed', 5, 240, 5).name('Play speed (min/s)');
     f.add(this.light, 'castShadow').name('Shadows');
+    ctx.bus.on('sun:setTime', ({ minutes }) => this.set(this.dateStr, minutes));
     this.set(this.dateStr, this.minutes);
   }
 

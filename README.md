@@ -18,6 +18,12 @@ to plan interiors later.
 - Orientation from the drawing's north arrow (plan-up = 8.9° east of true north).
 - Sun position: NOAA algorithm, validated against NREL SPA to 0.003°, with real-time shadows and a 10 cm sun-hours
   heatmap that includes shading from Tower D (`17 m` north) and Tower E self-massing.
+- **Customisable interiors (Phase 6):** Separate editable interior data (`public/data/interiors/`) with a 28-item
+  catalog (beds, sofas, dining, 55″/65″/75″ wall TVs, modular parallel kitchen, parametric wardrobes, vanities,
+  custom `.glb`/`.gltf` import), interactive drag/nudge/rotate/resize editor (`E`), 5 cm grid & wall snapping,
+  walk collision & `< 600 mm` bedside / door-swing fit checks, per-room flooring, accent walls, false ceilings
+  with LED coves, and day/evening/night lighting previews (`Bare shell`, `Schedule C starter`, `Option A — Warm Minimal`,
+  plus custom designs saved in `localStorage` or exported as JSON).
 - Heights are building constants in [`src/config/building.ts`](src/config/building.ts) (floor-to-floor 3.00 m).
   Unstated values are listed in [docs/assumptions.md](docs/assumptions.md).
 
@@ -28,7 +34,9 @@ to plan interiors later.
 | Click | start walking (pointer lock, or drag-to-look fallback) |
 | `W A S D` / arrows, mouse | walk / look, `Shift` = faster |
 | `V` | walk ↔ orbit view |
+| `E` | edit interiors (place, drag, rotate `R`, resize, finishes, fit check) |
 | `M` | tape measure (click two points) |
+| Panel → Interiors | switch named designs (`Bare shell`, `Schedule C`, `Warm Minimal`), lighting & Day/Evening/Night preview, JSON / `.glb` import & export |
 | Bottom bar | date, time of day, play the day, solstice/equinox presets |
 | Panel → Sun → *Compute sun-hours* | direct-sun heatmap + per-room table for the chosen date |
 | Panel → Layers | drawing overlay on the floor, room labels, site & towers |
@@ -65,9 +73,10 @@ src/config/   building constants & derived levels
 src/core/     engine, layer interface, event bus, data types
 src/geometry/ pure shell, collision & site occluder geometry
 src/sun/      solar position, sun-hours ray caster
-src/layers/   features (shell, site, walk, sun, sun-hours, labels, overlay, measure)
+src/layers/   features (shell, site, interiors, walk, sun, sun-hours, labels, overlay, measure)
+src/interiors/ catalog types, snapping & clearance rules, procedural 3D builders, finishes, glTF & storage
 src/ui/       touch joystick, multi-touch math & mobile GPU helpers
-public/data/  apartment & site data (generated)
+public/data/  apartment, site & customisable interior catalog/presets
 tools/        PDF → data pipeline
 tests/        vitest
 docs/         calculations, assumptions, data format

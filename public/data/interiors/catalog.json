@@ -1,0 +1,301 @@
+[
+  {
+    "id": "bed-king",
+    "name": "King Bed (1.83 × 2.03 m)",
+    "category": "bedroom",
+    "model": "bed",
+    "size": [1.83, 2.03, 1.05],
+    "parametric": true,
+    "clearanceM": 0.6,
+    "color": "#d8cfc2",
+    "secondaryColor": "#6d5846"
+  },
+  {
+    "id": "bed-queen",
+    "name": "Queen Bed (1.52 × 2.03 m)",
+    "category": "bedroom",
+    "model": "bed",
+    "size": [1.52, 2.03, 1.02],
+    "parametric": true,
+    "clearanceM": 0.6,
+    "color": "#dfd8ce",
+    "secondaryColor": "#7c6550"
+  },
+  {
+    "id": "nightstand",
+    "name": "Bedside Table (0.45 × 0.42 m)",
+    "category": "bedroom",
+    "model": "nightstand",
+    "size": [0.45, 0.42, 0.52],
+    "parametric": true,
+    "color": "#8b6948",
+    "secondaryColor": "#f4ead8"
+  },
+  {
+    "id": "wardrobe",
+    "name": "Wardrobe (parametric built-in)",
+    "category": "builtin",
+    "model": "wardrobe",
+    "size": [2.0, 0.6, 2.4],
+    "parametric": true,
+    "color": "#e5ded2",
+    "secondaryColor": "#9a7b56"
+  },
+  {
+    "id": "desk",
+    "name": "Study / Work Desk + Chair",
+    "category": "bedroom",
+    "model": "desk",
+    "size": [1.15, 0.55, 0.75],
+    "parametric": true,
+    "color": "#a8845e",
+    "secondaryColor": "#454c54"
+  },
+  {
+    "id": "sofa-3",
+    "name": "3-Seater Sofa (2.15 × 0.90 m)",
+    "category": "living",
+    "model": "sofa",
+    "size": [2.15, 0.9, 0.84],
+    "parametric": true,
+    "color": "#b7aa98",
+    "secondaryColor": "#6a5644"
+  },
+  {
+    "id": "sofa-l",
+    "name": "L-Shaped Sectional Sofa (2.40 × 1.65 m)",
+    "category": "living",
+    "model": "l-sofa",
+    "size": [2.4, 1.65, 0.84],
+    "parametric": true,
+    "color": "#c5bba9",
+    "secondaryColor": "#5b4a3c"
+  },
+  {
+    "id": "armchair",
+    "name": "Accent Armchair (0.75 × 0.75 m)",
+    "category": "living",
+    "model": "armchair",
+    "size": [0.75, 0.75, 0.82],
+    "parametric": true,
+    "color": "#8c7a6b",
+    "secondaryColor": "#5b483a"
+  },
+  {
+    "id": "coffee-table",
+    "name": "Coffee Table (1.10 × 0.60 m)",
+    "category": "living",
+    "model": "coffee-table",
+    "size": [1.1, 0.6, 0.42],
+    "parametric": true,
+    "color": "#8a6747",
+    "secondaryColor": "#2c2f33"
+  },
+  {
+    "id": "side-table",
+    "name": "Side Table (0.45 × 0.45 m)",
+    "category": "living",
+    "model": "side-table",
+    "size": [0.45, 0.45, 0.55],
+    "parametric": true,
+    "color": "#8a6747",
+    "secondaryColor": "#333840"
+  },
+  {
+    "id": "pouf",
+    "name": "Ottoman Pouf (0.45 × 0.45 m)",
+    "category": "living",
+    "model": "pouf",
+    "size": [0.45, 0.45, 0.42],
+    "parametric": true,
+    "color": "#9b846d",
+    "secondaryColor": "#59483a"
+  },
+  {
+    "id": "tv-unit",
+    "name": "TV Console (parametric built-in)",
+    "category": "builtin",
+    "model": "tv-unit",
+    "size": [2.1, 0.42, 0.48],
+    "parametric": true,
+    "color": "#9b7853",
+    "secondaryColor": "#ede7dc"
+  },
+  {
+    "id": "tv-55",
+    "name": "55\" Wall-Mounted TV (1.22 × 0.69 m)",
+    "category": "living",
+    "model": "tv",
+    "size": [1.22, 0.06, 0.69],
+    "elevationM": 1.05,
+    "wallMounted": true,
+    "parametric": false,
+    "color": "#1a1d22",
+    "secondaryColor": "#2b323d"
+  },
+  {
+    "id": "tv-65",
+    "name": "65\" Wall-Mounted TV (1.44 × 0.81 m)",
+    "category": "living",
+    "model": "tv",
+    "size": [1.44, 0.06, 0.81],
+    "elevationM": 1.0,
+    "wallMounted": true,
+    "parametric": false,
+    "color": "#1a1d22",
+    "secondaryColor": "#2b323d"
+  },
+  {
+    "id": "tv-75",
+    "name": "75\" Wall-Mounted TV (1.66 × 0.93 m)",
+    "category": "living",
+    "model": "tv",
+    "size": [1.66, 0.07, 0.93],
+    "elevationM": 0.96,
+    "wallMounted": true,
+    "parametric": false,
+    "color": "#1a1d22",
+    "secondaryColor": "#2b323d"
+  },
+  {
+    "id": "dining-6",
+    "name": "6-Seater Dining Table + Chairs (1.80 × 0.95 m)",
+    "category": "dining",
+    "model": "dining-table",
+    "size": [1.8, 0.95, 0.76],
+    "parametric": true,
+    "color": "#8f6a47",
+    "secondaryColor": "#cfc5b7"
+  },
+  {
+    "id": "shoe-rack",
+    "name": "Foyer Shoe Rack / Console (parametric)",
+    "category": "builtin",
+    "model": "shoe-rack",
+    "size": [1.4, 0.35, 0.95],
+    "parametric": true,
+    "color": "#a88660",
+    "secondaryColor": "#ebe5db"
+  },
+  {
+    "id": "kitchen-base",
+    "name": "Kitchen Base Unit (0.60 × 0.85 m, parametric)",
+    "category": "kitchen",
+    "model": "kitchen-base",
+    "size": [1.8, 0.6, 0.85],
+    "parametric": true,
+    "color": "#d9d2c5",
+    "secondaryColor": "#3e4247"
+  },
+  {
+    "id": "kitchen-hob",
+    "name": "Kitchen Hob + Chimney Counter (0.60 × 0.85 m)",
+    "category": "kitchen",
+    "model": "kitchen-hob",
+    "size": [3.35, 0.6, 0.85],
+    "parametric": true,
+    "color": "#d9d2c5",
+    "secondaryColor": "#35393f"
+  },
+  {
+    "id": "kitchen-sink",
+    "name": "Kitchen Sink Counter (0.60 × 0.85 m)",
+    "category": "kitchen",
+    "model": "kitchen-sink",
+    "size": [2.65, 0.6, 0.85],
+    "parametric": true,
+    "color": "#d9d2c5",
+    "secondaryColor": "#35393f"
+  },
+  {
+    "id": "kitchen-wall",
+    "name": "Kitchen Wall Cabinets (0.35 × 0.72 m)",
+    "category": "kitchen",
+    "model": "kitchen-wall",
+    "size": [2.4, 0.35, 0.72],
+    "elevationM": 1.48,
+    "wallMounted": true,
+    "parametric": true,
+    "color": "#ece7de",
+    "secondaryColor": "#b89c78"
+  },
+  {
+    "id": "kitchen-tall",
+    "name": "Kitchen Tall Pantry / Oven Unit (0.60 × 2.15 m)",
+    "category": "kitchen",
+    "model": "kitchen-tall",
+    "size": [0.65, 0.6, 2.15],
+    "parametric": true,
+    "color": "#d9d2c5",
+    "secondaryColor": "#262a30"
+  },
+  {
+    "id": "fridge",
+    "name": "Double-Door Refrigerator (0.70 × 0.70 m)",
+    "category": "kitchen",
+    "model": "fridge",
+    "size": [0.7, 0.7, 1.82],
+    "parametric": true,
+    "color": "#b7bec4",
+    "secondaryColor": "#7f878f"
+  },
+  {
+    "id": "washer",
+    "name": "Front-Load Washing Machine (0.60 × 0.60 m)",
+    "category": "kitchen",
+    "model": "washer",
+    "size": [0.58, 0.58, 0.85],
+    "parametric": true,
+    "color": "#e8eaec",
+    "secondaryColor": "#2f353d"
+  },
+  {
+    "id": "vanity",
+    "name": "Bathroom Vanity + Mirror (parametric)",
+    "category": "bathroom",
+    "model": "vanity",
+    "size": [0.65, 0.45, 0.84],
+    "parametric": true,
+    "color": "#a88864",
+    "secondaryColor": "#f4f6f8"
+  },
+  {
+    "id": "wc",
+    "name": "Wall-Hung WC (0.38 × 0.56 m)",
+    "category": "bathroom",
+    "model": "wc",
+    "size": [0.38, 0.56, 0.44],
+    "parametric": false,
+    "color": "#f5f7f9",
+    "secondaryColor": "#d7dde2"
+  },
+  {
+    "id": "balcony-chair",
+    "name": "Balcony Lounge Chair (0.62 × 0.65 m)",
+    "category": "balcony",
+    "model": "balcony-chair",
+    "size": [0.62, 0.65, 0.8],
+    "parametric": true,
+    "color": "#a67c52",
+    "secondaryColor": "#e7dfd3"
+  },
+  {
+    "id": "balcony-table",
+    "name": "Balcony Bistro Table (0.50 × 0.50 m)",
+    "category": "balcony",
+    "model": "balcony-table",
+    "size": [0.5, 0.5, 0.56],
+    "parametric": true,
+    "color": "#8f6743",
+    "secondaryColor": "#3c4045"
+  },
+  {
+    "id": "custom-glb",
+    "name": "Custom 3D Model (.glb / .gltf)",
+    "category": "living",
+    "model": "glb",
+    "size": [1.0, 0.8, 0.8],
+    "parametric": true,
+    "color": "#c8c2b8"
+  }
+]

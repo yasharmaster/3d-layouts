@@ -11,6 +11,7 @@ import { SunLayer } from './layers/SunLayer';
 import { SunHoursLayer } from './layers/SunHoursLayer';
 import { MeasureLayer } from './layers/MeasureLayer';
 import { SiteLayer } from './layers/SiteLayer';
+import { InteriorsLayer } from './layers/InteriorsLayer';
 
 async function main(): Promise<void> {
   const res = await fetch(new URL('data/apartment/e1625.json', document.baseURI));
@@ -24,6 +25,7 @@ async function main(): Promise<void> {
   // ── Register layers here. Order matters only for GUI ordering. ──
   await engine.add(new ShellLayer());
   await engine.add(new SiteLayer());
+  await engine.add(new InteriorsLayer());
   await engine.add(new SunLayer());
   await engine.add(new SunHoursLayer());
   await engine.add(new WalkLayer());

@@ -28,4 +28,8 @@ export type AppEvents = {
   'orbit:frame': { target: [number, number, number]; position: [number, number, number] };
   /** Request to jump to the full-campus overview (all 8 towers). */
   'view:campus': Record<string, never>;
+  /** Request to change the sun's local IST time of day (minutes since midnight, e.g. for day/night interior lighting preview). */
+  'sun:setTime': { minutes: number };
+  /** Temporarily pause camera orbit/drag-look while dragging an interactive object (e.g. furniture placement). */
+  'interaction:lock': { locked: boolean };
 };
