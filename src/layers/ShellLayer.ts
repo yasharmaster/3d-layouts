@@ -93,6 +93,7 @@ export class ShellLayer implements Layer {
       mesh.receiveShadow = !transparent;
       if (transparent) mesh.renderOrder = 2;
       else world.pickable.push(mesh);
+      if (kind === 'parapet') world.hideInOrbit.push(mesh);
       this.group.add(mesh);
     }
 

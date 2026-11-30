@@ -1,0 +1,185 @@
+{
+  "kind": "plot",
+  "project": "Jaipur Residence · 26′ × 46′ West-Facing",
+  "units": "metres",
+  "plotRect": {
+    "x0": 0,
+    "x1": 7.9248,
+    "z0": 0,
+    "z1": 14.0208
+  },
+  "roadY": -0.762,
+  "drivewayRamp": {
+    "rect": {
+      "x0": 0.2286,
+      "x1": 3.3909,
+      "z0": 14.0208,
+      "z1": 15.3708
+    },
+    "upDir": "-z",
+    "yBottom": -0.762,
+    "yTop": -0.3048
+  },
+  "frontGate": {
+    "wallRects": [
+      {
+        "x0": 0,
+        "x1": 0.2286,
+        "z0": 14.0008,
+        "z1": 14.2708
+      },
+      {
+        "x0": 3.3909,
+        "x1": 3.7338,
+        "z0": 14.0008,
+        "z1": 14.2708
+      }
+    ],
+    "gateRect": {
+      "x0": 0.2286,
+      "x1": 3.3909,
+      "z0": 14.040799999999999,
+      "z1": 14.1608
+    },
+    "wallHeightAboveRoadM": 2,
+    "gateHeightAboveRoadM": 1.75
+  },
+  "road": {
+    "name": "30′-0″ West Road",
+    "widthM": 9.144,
+    "x0": -32,
+    "x1": 39.9248,
+    "z0": 14.9208,
+    "z1": 24.064799999999998,
+    "footpaths": [
+      {
+        "x0": -32,
+        "x1": 0.2286,
+        "z0": 14.0208,
+        "z1": 14.9208
+      },
+      {
+        "x0": 3.3909,
+        "x1": 39.9248,
+        "z0": 14.0208,
+        "z1": 14.9208
+      },
+      {
+        "x0": -32,
+        "x1": 39.9248,
+        "z0": 24.064799999999998,
+        "z1": 25.064799999999998
+      }
+    ]
+  },
+  "neighbours": [
+    {
+      "id": "N-NORTH",
+      "name": "North Neighbour",
+      "x0": -7.9248,
+      "x1": -0.04,
+      "z0": 0,
+      "z1": 13.4208,
+      "storeys": 2,
+      "heightAboveRoadM": 8.468,
+      "color": "#e6dccb",
+      "occludes": true
+    },
+    {
+      "id": "N-SOUTH",
+      "name": "South Neighbour",
+      "x0": 7.9648,
+      "x1": 15.8496,
+      "z0": 0,
+      "z1": 13.4208,
+      "storeys": 2,
+      "heightAboveRoadM": 8.468,
+      "color": "#dfd6c7",
+      "occludes": true
+    },
+    {
+      "id": "N-EAST",
+      "name": "East Neighbour",
+      "x0": -7.9248,
+      "x1": 15.8496,
+      "z0": -14.0208,
+      "z1": -0.04,
+      "storeys": 2,
+      "heightAboveRoadM": 8.468,
+      "color": "#e3d9c8",
+      "occludes": true
+    },
+    {
+      "id": "N-NORTH-2",
+      "name": "Street House N2",
+      "x0": -16.64208,
+      "x1": -8.2248,
+      "z0": 0,
+      "z1": 13.4208,
+      "storeys": 2,
+      "heightAboveRoadM": 8.068,
+      "color": "#ddd5c8",
+      "occludes": false
+    },
+    {
+      "id": "N-SOUTH-2",
+      "name": "Street House S2",
+      "x0": 16.1496,
+      "x1": 24.56688,
+      "z0": 0,
+      "z1": 13.4208,
+      "storeys": 2,
+      "heightAboveRoadM": 8.768,
+      "color": "#e4dac9",
+      "occludes": false
+    },
+    {
+      "id": "N-OPP-1",
+      "name": "Opposite House (West)",
+      "x0": -2,
+      "x1": 9.924800000000001,
+      "z0": 25.264799999999997,
+      "z1": 38.5648,
+      "storeys": 2,
+      "heightAboveRoadM": 8.468,
+      "color": "#e0d7c7",
+      "occludes": true
+    },
+    {
+      "id": "N-OPP-N",
+      "name": "Opposite House N",
+      "x0": -10.924800000000001,
+      "x1": -2.4,
+      "z0": 25.264799999999997,
+      "z1": 38.5648,
+      "storeys": 2,
+      "heightAboveRoadM": 7.968,
+      "color": "#dcd3c4",
+      "occludes": false
+    },
+    {
+      "id": "N-OPP-S",
+      "name": "Opposite House S",
+      "x0": 10.3248,
+      "x1": 18.849600000000002,
+      "z0": 25.264799999999997,
+      "z1": 38.5648,
+      "storeys": 2,
+      "heightAboveRoadM": 8.868,
+      "color": "#e5dccd",
+      "occludes": false
+    }
+  ],
+  "overviewCamera": {
+    "target": [
+      3.9624,
+      1.8,
+      7.0104
+    ],
+    "position": [
+      -7.037599999999999,
+      14.5,
+      30.0208
+    ]
+  }
+}

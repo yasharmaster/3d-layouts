@@ -1,0 +1,862 @@
+{
+  "unit": "26×46-GF",
+  "project": "Jaipur Residence · 26′ × 46′ West-Facing",
+  "units": "metres",
+  "coordinateSystem": "Local right-handed metres: +x = South (plan right), +z = West/Road (plan down), +y = up from indoor FFL. Plan-up (-z) = 90.0° true East.",
+  "source": {
+    "drawing": "Ground Floor Layout & Slab Casting Area CAD (26′-0″ × 46′-0″ plot, R1)",
+    "scaleMetresPerPoint": 0.0246334,
+    "scaleSource": "Calibrated from 12 RCC column perimeter (321.72 × 569.16 pt = 26′-0″ × 46′-0″, aspect ratio 0.99994)",
+    "originPdfPoints": [
+      132.32,
+      762.12
+    ],
+    "planNorthArrowDeg": 90,
+    "planNorthNote": "Confirmed exact due West-facing plot (plan-up = 90.0° East, front road = 270.0° West)",
+    "generatedBy": "tools/jaipur-26x46-west-facing/build-house.mjs"
+  },
+  "schedule": {
+    "superBuiltUpM2": 111.11,
+    "carpetM2": 76.61,
+    "balconyCarpetM2": 10.21,
+    "superBuiltUpSqft": 1196
+  },
+  "outline": [
+    [
+      0,
+      0
+    ],
+    [
+      7.9248,
+      0
+    ],
+    [
+      7.9248,
+      14.0208
+    ],
+    [
+      0,
+      14.0208
+    ]
+  ],
+  "walls": [
+    {
+      "id": "W-E-C1",
+      "x0": 0,
+      "x1": 0.2286,
+      "z0": 0,
+      "z1": 0.4572
+    },
+    {
+      "id": "W-E-N",
+      "x0": 0.2286,
+      "x1": 3.8862,
+      "z0": 0,
+      "z1": 0.1143
+    },
+    {
+      "id": "W-E-C2",
+      "x0": 3.8862,
+      "x1": 4.3434,
+      "z0": 0,
+      "z1": 0.2286
+    },
+    {
+      "id": "W-E-S",
+      "x0": 4.3434,
+      "x1": 7.6962,
+      "z0": 0,
+      "z1": 0.1143
+    },
+    {
+      "id": "W-E-C3",
+      "x0": 7.6962,
+      "x1": 7.9248,
+      "z0": 0,
+      "z1": 0.4572
+    },
+    {
+      "id": "W-N-1",
+      "x0": 0,
+      "x1": 0.1143,
+      "z0": 0.4572,
+      "z1": 4.0767
+    },
+    {
+      "id": "W-N-C4",
+      "x0": 0,
+      "x1": 0.2286,
+      "z0": 4.0767,
+      "z1": 4.5339
+    },
+    {
+      "id": "W-N-2",
+      "x0": 0,
+      "x1": 0.1143,
+      "z0": 4.5339,
+      "z1": 8.2677
+    },
+    {
+      "id": "W-N-C7",
+      "x0": 0,
+      "x1": 0.2286,
+      "z0": 8.2677,
+      "z1": 8.7249
+    },
+    {
+      "id": "W-N-PORCH",
+      "x0": 0,
+      "x1": 0.2286,
+      "z0": 8.7249,
+      "z1": 13.5636,
+      "y0": -0.3048
+    },
+    {
+      "id": "W-N-C10",
+      "x0": 0,
+      "x1": 0.2286,
+      "z0": 13.5636,
+      "z1": 14.0208,
+      "y0": -0.3048
+    },
+    {
+      "id": "W-S-1",
+      "x0": 7.8105,
+      "x1": 7.9248,
+      "z0": 0.4572,
+      "z1": 4.0767
+    },
+    {
+      "id": "W-S-C6",
+      "x0": 7.6962,
+      "x1": 7.9248,
+      "z0": 4.0767,
+      "z1": 4.5339
+    },
+    {
+      "id": "W-S-2",
+      "x0": 7.8105,
+      "x1": 7.9248,
+      "z0": 4.5339,
+      "z1": 8.2677
+    },
+    {
+      "id": "W-S-C9",
+      "x0": 7.6962,
+      "x1": 7.9248,
+      "z0": 8.2677,
+      "z1": 8.7249
+    },
+    {
+      "id": "W-S-3",
+      "x0": 7.8105,
+      "x1": 7.9248,
+      "z0": 8.7249,
+      "z1": 12.9921
+    },
+    {
+      "id": "W-S-BAL",
+      "x0": 7.6962,
+      "x1": 7.9248,
+      "z0": 12.9921,
+      "z1": 13.5636
+    },
+    {
+      "id": "W-S-C12",
+      "x0": 7.6962,
+      "x1": 7.9248,
+      "z0": 13.5636,
+      "z1": 14.0208
+    },
+    {
+      "id": "W-BAL-E-N",
+      "x0": 3.8862,
+      "x1": 4.6101,
+      "z0": 1.3335,
+      "z1": 1.4478
+    },
+    {
+      "id": "W-BAL-E-S",
+      "x0": 6.7628,
+      "x1": 7.8105,
+      "z0": 1.3335,
+      "z1": 1.4478
+    },
+    {
+      "id": "W-KIT-N",
+      "x0": 4.4958,
+      "x1": 4.6101,
+      "z0": 1.4478,
+      "z1": 4.191
+    },
+    {
+      "id": "W-M1-A",
+      "x0": 0.9906,
+      "x1": 2.8702,
+      "z0": 4.191,
+      "z1": 4.3053
+    },
+    {
+      "id": "W-M1-C5",
+      "x0": 3.8862,
+      "x1": 4.3434,
+      "z0": 4.0767,
+      "z1": 4.3053
+    },
+    {
+      "id": "W-M1-B",
+      "x0": 4.3434,
+      "x1": 4.6101,
+      "z0": 4.191,
+      "z1": 4.3053
+    },
+    {
+      "id": "W-M1-C",
+      "x0": 5.6261,
+      "x1": 7.6962,
+      "z0": 4.191,
+      "z1": 4.3053
+    },
+    {
+      "id": "W-T1-S",
+      "x0": 2.0574,
+      "x1": 2.1717,
+      "z0": 4.3053,
+      "z1": 6.8961
+    },
+    {
+      "id": "W-T1-T2",
+      "x0": 0.4191,
+      "x1": 2.0574,
+      "z0": 6.2103,
+      "z1": 6.3246
+    },
+    {
+      "id": "W-T2-S",
+      "x0": 2.0574,
+      "x1": 2.1717,
+      "z0": 7.6581,
+      "z1": 8.2677
+    },
+    {
+      "id": "W-M2-A",
+      "x0": 0.8382,
+      "x1": 2.3241,
+      "z0": 8.2677,
+      "z1": 8.382
+    },
+    {
+      "id": "W-M2-C8",
+      "x0": 3.3909,
+      "x1": 3.6195,
+      "z0": 8.2677,
+      "z1": 8.7249
+    },
+    {
+      "id": "W-M2-B",
+      "x0": 4.6355,
+      "x1": 7.6962,
+      "z0": 8.2677,
+      "z1": 8.382
+    },
+    {
+      "id": "W-PORCH-S",
+      "x0": 3.3909,
+      "x1": 3.5052,
+      "z0": 8.7249,
+      "z1": 12.3825,
+      "y0": -0.3048
+    },
+    {
+      "id": "W-W-C11",
+      "x0": 3.3909,
+      "x1": 3.8481,
+      "z0": 13.7922,
+      "z1": 14.0208,
+      "y0": -0.3048
+    },
+    {
+      "id": "W-BAL-W-N",
+      "x0": 3.5052,
+      "x1": 3.8989,
+      "z0": 12.2682,
+      "z1": 12.3825
+    },
+    {
+      "id": "W-BAL-W-W1",
+      "x0": 6.1722,
+      "x1": 6.2865,
+      "z0": 12.2682,
+      "z1": 12.9921
+    },
+    {
+      "id": "W-BAL-W-W2",
+      "x0": 6.2865,
+      "x1": 7.8105,
+      "z0": 12.8778,
+      "z1": 12.9921
+    }
+  ],
+  "openings": [
+    {
+      "id": "D-MAIN",
+      "kind": "door",
+      "label": "Main Entrance (3'-6\")",
+      "closed": false,
+      "x0": 2.3241,
+      "x1": 3.3909,
+      "z0": 8.2677,
+      "z1": 8.382
+    },
+    {
+      "id": "D-BR-NE",
+      "kind": "door",
+      "label": "NE Bedroom Door (3'-4\")",
+      "x0": 2.8702,
+      "x1": 3.8862,
+      "z0": 4.191,
+      "z1": 4.3053
+    },
+    {
+      "id": "D-BR-SW",
+      "kind": "door",
+      "label": "SW Bedroom Door (3'-4\")",
+      "x0": 3.6195,
+      "x1": 4.6355,
+      "z0": 8.2677,
+      "z1": 8.382
+    },
+    {
+      "id": "D-T1",
+      "kind": "door",
+      "label": "Toilet 1 Door (2'-6\")",
+      "x0": 0.2286,
+      "x1": 0.9906,
+      "z0": 4.191,
+      "z1": 4.3053
+    },
+    {
+      "id": "D-T2",
+      "kind": "door",
+      "label": "Toilet 2 Door (2'-6\")",
+      "x0": 2.0574,
+      "x1": 2.1717,
+      "z0": 6.8961,
+      "z1": 7.6581
+    },
+    {
+      "id": "D-BAL-W",
+      "kind": "door",
+      "label": "West Balcony Door (3'-6\")",
+      "x0": 3.8989,
+      "x1": 4.9657,
+      "z0": 12.2682,
+      "z1": 12.3825
+    },
+    {
+      "id": "D-BAL-E",
+      "kind": "door",
+      "label": "Rear Balcony Door (2'-6\")",
+      "x0": 4.6101,
+      "x1": 5.3721,
+      "z0": 1.3335,
+      "z1": 1.4478
+    },
+    {
+      "id": "P-KIT",
+      "kind": "passage",
+      "label": "Kitchen Opening (3'-4\")",
+      "x0": 4.6101,
+      "x1": 5.6261,
+      "z0": 4.191,
+      "z1": 4.3053
+    },
+    {
+      "id": "W-BR-SW",
+      "kind": "window",
+      "label": "SW Bedroom West Window (4'-0\")",
+      "x0": 4.9657,
+      "x1": 6.1722,
+      "z0": 12.2682,
+      "z1": 12.3825
+    },
+    {
+      "id": "W-KIT",
+      "kind": "window",
+      "label": "Kitchen East Window (4'-6\")",
+      "x0": 5.3721,
+      "x1": 6.7628,
+      "z0": 1.3335,
+      "z1": 1.4478
+    },
+    {
+      "id": "W-BR-NE",
+      "kind": "window",
+      "label": "NE Bedroom East Window (3'-7.5\")",
+      "x0": 3.8862,
+      "x1": 4.0005,
+      "z0": 0.2286,
+      "z1": 1.3335
+    },
+    {
+      "id": "V-T2",
+      "kind": "ventilator",
+      "label": "Toilet 2 Ventilator (2'-0\")",
+      "x0": 0.2286,
+      "x1": 0.8382,
+      "z0": 8.2677,
+      "z1": 8.382
+    },
+    {
+      "id": "V-T1",
+      "kind": "ventilator",
+      "label": "Toilet 1 Vent Duct (1'-0\")",
+      "x0": 0.1143,
+      "x1": 0.4191,
+      "z0": 6.2103,
+      "z1": 6.3246
+    }
+  ],
+  "rails": [
+    {
+      "id": "RL-BAL-W",
+      "kind": "railing",
+      "label": "West Balcony Railing",
+      "x0": 3.8481,
+      "x1": 7.6962,
+      "z0": 13.9065,
+      "z1": 14.0208,
+      "heightM": 1.05
+    },
+    {
+      "id": "PR-E",
+      "kind": "parapet",
+      "label": "Terrace East Parapet",
+      "x0": 0,
+      "x1": 7.9248,
+      "z0": 0,
+      "z1": 0.1524,
+      "y0": 3.3528,
+      "heightM": 1
+    },
+    {
+      "id": "PR-N",
+      "kind": "parapet",
+      "label": "Terrace North Parapet",
+      "x0": 0,
+      "x1": 0.1524,
+      "z0": 0.1524,
+      "z1": 13.8684,
+      "y0": 3.3528,
+      "heightM": 1
+    },
+    {
+      "id": "PR-S",
+      "kind": "parapet",
+      "label": "Terrace South Parapet",
+      "x0": 7.7724,
+      "x1": 7.9248,
+      "z0": 0.1524,
+      "z1": 13.8684,
+      "y0": 3.3528,
+      "heightM": 1
+    },
+    {
+      "id": "PR-W",
+      "kind": "parapet",
+      "label": "Terrace West Parapet",
+      "x0": 0,
+      "x1": 7.9248,
+      "z0": 13.8684,
+      "z1": 14.0208,
+      "y0": 3.3528,
+      "heightM": 1
+    },
+    {
+      "id": "PR-OTS-N",
+      "kind": "parapet",
+      "label": "Rear OTS Curb N",
+      "x0": 6.2103,
+      "x1": 7.7724,
+      "z0": 0.1524,
+      "z1": 0.2286,
+      "y0": 3.3528,
+      "heightM": 0.9
+    },
+    {
+      "id": "PR-OTS-W",
+      "kind": "parapet",
+      "label": "Rear OTS Curb W",
+      "x0": 6.2103,
+      "x1": 6.3246,
+      "z0": 0.2286,
+      "z1": 1.4097,
+      "y0": 3.3528,
+      "heightM": 0.9
+    },
+    {
+      "id": "PR-OTS-S",
+      "kind": "parapet",
+      "label": "Rear OTS Curb S",
+      "x0": 6.3246,
+      "x1": 7.7724,
+      "z0": 1.3335,
+      "z1": 1.4097,
+      "y0": 3.3528,
+      "heightM": 0.9
+    }
+  ],
+  "sunshades": [],
+  "shafts": [],
+  "rooms": [
+    {
+      "id": "BR-NE",
+      "name": "NE Bedroom",
+      "type": "room",
+      "x0": 0.1143,
+      "x1": 3.8862,
+      "z0": 0.1143,
+      "z1": 4.191,
+      "nominal": [
+        3.7719,
+        4.0767
+      ],
+      "measured": [
+        3.7719,
+        4.0767
+      ]
+    },
+    {
+      "id": "WRD-NE",
+      "name": "NE Wardrobe Niche",
+      "type": "utility",
+      "x0": 3.8862,
+      "x1": 4.4958,
+      "z0": 1.4478,
+      "z1": 4.0767,
+      "nominal": [
+        0.6096,
+        2.6289
+      ],
+      "measured": [
+        0.6096,
+        2.6289
+      ]
+    },
+    {
+      "id": "BAL-E",
+      "name": "Rear East Balcony & OTS",
+      "type": "balcony",
+      "x0": 4.0005,
+      "x1": 7.8105,
+      "z0": 0.1143,
+      "z1": 1.3335,
+      "nominal": [
+        3.81,
+        1.2192
+      ],
+      "measured": [
+        3.81,
+        1.2192
+      ]
+    },
+    {
+      "id": "KIT",
+      "name": "Kitchen",
+      "type": "room",
+      "x0": 4.6101,
+      "x1": 7.8105,
+      "z0": 1.4478,
+      "z1": 4.191,
+      "nominal": [
+        3.2004,
+        2.7432
+      ],
+      "measured": [
+        3.2004,
+        2.7432
+      ]
+    },
+    {
+      "id": "T1",
+      "name": "Toilet 1 (Attached)",
+      "type": "toilet",
+      "x0": 0.1143,
+      "x1": 2.0574,
+      "z0": 4.3053,
+      "z1": 6.2103,
+      "nominal": [
+        1.9431,
+        1.905
+      ],
+      "measured": [
+        1.9431,
+        1.905
+      ]
+    },
+    {
+      "id": "T2",
+      "name": "Toilet 2 (Common)",
+      "type": "toilet",
+      "x0": 0.1143,
+      "x1": 2.0574,
+      "z0": 6.3246,
+      "z1": 8.2677,
+      "nominal": [
+        1.9431,
+        1.9431
+      ],
+      "measured": [
+        1.9431,
+        1.9431
+      ]
+    },
+    {
+      "id": "LIV",
+      "name": "Living Area",
+      "type": "room",
+      "x0": 2.1717,
+      "x1": 7.8105,
+      "z0": 4.3053,
+      "z1": 8.2677,
+      "nominal": [
+        5.6388,
+        3.9624
+      ],
+      "measured": [
+        5.6388,
+        3.9624
+      ]
+    },
+    {
+      "id": "ENTRY",
+      "name": "Porch Entry Landing",
+      "type": "circulation",
+      "x0": 0.2286,
+      "x1": 3.3909,
+      "z0": 8.382,
+      "z1": 9.4488,
+      "nominal": [
+        3.1623,
+        1.0668
+      ],
+      "measured": [
+        3.1623,
+        1.0668
+      ]
+    },
+    {
+      "id": "PORCH",
+      "name": "Porch & Stairs",
+      "type": "porch",
+      "x0": 0.2286,
+      "x1": 3.3909,
+      "z0": 9.4488,
+      "z1": 14.0208,
+      "nominal": [
+        3.1623,
+        4.572
+      ],
+      "measured": [
+        3.1623,
+        4.572
+      ],
+      "floorOffsetM": -0.3048
+    },
+    {
+      "id": "BR-SW",
+      "name": "SW Front Bedroom",
+      "type": "room",
+      "x0": 3.5052,
+      "x1": 7.8105,
+      "z0": 8.382,
+      "z1": 12.2682,
+      "nominal": [
+        4.3053,
+        3.8862
+      ],
+      "measured": [
+        4.3053,
+        3.8862
+      ]
+    },
+    {
+      "id": "WRD-SW",
+      "name": "SW Wardrobe Niche",
+      "type": "utility",
+      "x0": 6.2865,
+      "x1": 7.8105,
+      "z0": 12.2682,
+      "z1": 12.8778,
+      "nominal": [
+        1.524,
+        0.6096
+      ],
+      "measured": [
+        1.524,
+        0.6096
+      ]
+    },
+    {
+      "id": "BAL-W",
+      "name": "West Front Balcony (5')",
+      "type": "balcony",
+      "x0": 3.5052,
+      "x1": 6.1722,
+      "z0": 12.3825,
+      "z1": 13.9065,
+      "nominal": [
+        2.667,
+        1.524
+      ],
+      "measured": [
+        2.667,
+        1.524
+      ]
+    },
+    {
+      "id": "BAL-W-S",
+      "name": "West Front Balcony (3')",
+      "type": "balcony",
+      "x0": 6.1722,
+      "x1": 7.8105,
+      "z0": 12.9921,
+      "z1": 13.9065,
+      "nominal": [
+        1.6383,
+        0.9144
+      ],
+      "measured": [
+        1.6383,
+        0.9144
+      ]
+    }
+  ],
+  "roofCutouts": [
+    {
+      "id": "OTS-REAR",
+      "label": "Rear SE OTS Cutout (4'-6\" × 3'-7.5\")",
+      "x0": 6.3246,
+      "x1": 7.6962,
+      "z0": 0.2286,
+      "z1": 1.3335
+    },
+    {
+      "id": "OTS-PORCH",
+      "label": "Porch & Stairwell Cutout (10'-4.5\" × 12'-8\")",
+      "x0": 0.2286,
+      "x1": 3.3909,
+      "z0": 9.4488,
+      "z1": 13.3096
+    }
+  ],
+  "stairs": [
+    {
+      "id": "ST-ENTRY",
+      "label": "Porch Entry Steps (2 steps up)",
+      "x0": 0.2286,
+      "x1": 1.2446,
+      "z0": 9.4488,
+      "z1": 9.9568,
+      "direction": "-z",
+      "y0": -0.3048,
+      "y1": 0,
+      "steps": 2,
+      "slabThicknessM": 0.14,
+      "handrailSide": "none"
+    },
+    {
+      "id": "ST-MAIN-S",
+      "label": "Main Stair Flight (11 treads @ 10\")",
+      "x0": 2.3749,
+      "x1": 3.3909,
+      "z0": 9.4488,
+      "z1": 12.2428,
+      "direction": "+z",
+      "y0": 0,
+      "y1": 2.24,
+      "steps": 11,
+      "slabThicknessM": 0.15,
+      "handrailSide": "W"
+    },
+    {
+      "id": "ST-LAND-SW",
+      "label": "West Upper Landing (South)",
+      "x0": 2.3749,
+      "x1": 3.3909,
+      "z0": 12.2428,
+      "z1": 13.3096,
+      "direction": "landing",
+      "y0": 2.24,
+      "y1": 2.24,
+      "steps": 0,
+      "slabThicknessM": 0.15,
+      "handrailSide": "none"
+    },
+    {
+      "id": "ST-BRIDGE-W",
+      "label": "West Landing Bridge Steps (4 steps)",
+      "x0": 1.2446,
+      "x1": 2.3749,
+      "z0": 12.2428,
+      "z1": 13.3096,
+      "direction": "-x",
+      "y0": 2.24,
+      "y1": 2.98,
+      "steps": 4,
+      "slabThicknessM": 0.15,
+      "handrailSide": "N"
+    },
+    {
+      "id": "ST-LAND-NW",
+      "label": "West Upper Landing (North)",
+      "x0": 0.2286,
+      "x1": 1.2446,
+      "z0": 12.2428,
+      "z1": 13.3096,
+      "direction": "landing",
+      "y0": 2.98,
+      "y1": 2.98,
+      "steps": 0,
+      "slabThicknessM": 0.15,
+      "handrailSide": "none"
+    },
+    {
+      "id": "ST-TOP-N",
+      "label": "Upper Terrace Return Steps (2 steps)",
+      "x0": 0.2286,
+      "x1": 1.2446,
+      "z0": 11.7348,
+      "z1": 12.2428,
+      "direction": "-z",
+      "y0": 2.98,
+      "y1": 3.3528,
+      "steps": 2,
+      "slabThicknessM": 0.15,
+      "handrailSide": "E"
+    }
+  ],
+  "rooftopStructures": [
+    {
+      "id": "MUMTY",
+      "label": "Staircase Mumty (opens to terrace)",
+      "rect": {
+        "x0": 0.1524,
+        "x1": 3.5052,
+        "z0": 11.6586,
+        "z1": 13.4112
+      },
+      "y0": 3.3528,
+      "heightM": 2.4,
+      "wallThicknessM": 0.2286,
+      "roofThicknessM": 0.14,
+      "door": {
+        "side": "N",
+        "offsetM": 0.35,
+        "widthM": 1,
+        "heightM": 2.1
+      }
+    }
+  ],
+  "roofParapetHeightM": 1
+}

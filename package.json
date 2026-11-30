@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write src tests",
-    "build:bgsan-e-1625": "node tools/bgsan-e-1625/extract-plan.mjs && node tools/bgsan-e-1625/build-apartment.mjs && node tools/bgsan-e-1625/build-site.mjs"
+    "build:bgsan-e-1625": "node tools/bgsan-e-1625/extract-plan.mjs && node tools/bgsan-e-1625/build-apartment.mjs && node tools/bgsan-e-1625/build-site.mjs",
+    "build:jaipur-26x46": "node tools/jaipur-26x46-west-facing/build-house.mjs"
   },
   "dependencies": {
     "lil-gui": "^0.21.0",

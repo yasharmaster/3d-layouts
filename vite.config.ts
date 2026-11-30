@@ -14,6 +14,7 @@ export default defineConfig({
       input: {
         main: resolve(import.meta.dirname, 'index.html'),
         'bgsan-e-1625': resolve(import.meta.dirname, 'bgsan-e-1625/index.html'),
+        'jaipur-26x46-west-facing': resolve(import.meta.dirname, 'jaipur-26x46-west-facing/index.html'),
       },
     },
   },

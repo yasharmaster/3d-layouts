@@ -11,6 +11,7 @@ context, mobile touch controls, live 2D minimap, shareable URLs, and an interact
 | Layout | URL | Summary |
 |---|---|---|
 | **Brigade Sanctuary · E-1625** | [/bgsan-e-1625/](https://yasharmaster.github.io/3d-layouts/bgsan-e-1625/) | Bengaluru · Tower E, 16F (NE corner) · 3 BHK (carpet 102.73 m²) · full 8-tower campus & balcony views · 3 interior presets |
+| **Jaipur Residence · 26′ × 46′ West-Facing** | [/jaipur-26x46-west-facing/](https://yasharmaster.github.io/3d-layouts/jaipur-26x46-west-facing/) | Jaipur · Ground Floor 2 BHK (1,196 sq ft) · 11′ F2F · OTS roof cutouts, porch stairs & terrace mumty · G+1 neighbours & 30′ West road |
 
 ## Shared Engine Capabilities
 

@@ -1,0 +1,93 @@
+{
+  "id": "jaipur-26x46-west-facing",
+  "title": "Jaipur Residence · 26′ × 46′ West-Facing",
+  "subtitle": "Ground Floor · 26′ × 46′ plot (1,196 sq ft) · 2 BHK + Porch & OTS · Terrace with Mumty",
+  "controlsTitle": "Jaipur 26×46 controls",
+  "slug": "jaipur-26x46",
+  "storageKey": "jaipur-26x46-west-facing-interiors-v1",
+  "planUpAzimuthFallbackDeg": 90,
+  "site": {
+    "latitude": 26.990111,
+    "longitude": 75.735944,
+    "utcOffsetHours": 5.5,
+    "label": "Jaipur (IST)"
+  },
+  "building": {
+    "floorToFloorM": 3.3528,
+    "groundFloorHeightM": 3.3528,
+    "plinthHeightM": 0.762,
+    "floorNumber": 0,
+    "totalFloors": 0,
+    "slabThicknessM": 0.15,
+    "doorHeadM": 2.1336,
+    "windowSillM": 0.9144,
+    "ventilatorSillM": 1.524,
+    "upstandHeightM": 0.15,
+    "railingHeightM": 1.05,
+    "parapetHeightM": 1,
+    "eyeHeightM": 1.6,
+    "playerRadiusM": 0.2
+  },
+  "startRoomId": "LIV",
+  "startHeadingDeg": 180,
+  "roomHeadings": {
+    "LIV": 90,
+    "KIT": 0,
+    "BR-NE": 90,
+    "BR-SW": 180,
+    "BAL-E": 0,
+    "BAL-W": 180,
+    "PORCH": 0,
+    "ENTRY": 0,
+    "T1": 270,
+    "T2": 270
+  },
+  "minimapShortLabels": {
+    "BR-NE": "BR-NE",
+    "BR-SW": "BR-SW",
+    "LIV": "LIV",
+    "KIT": "KIT",
+    "BAL-E": "OTS",
+    "BAL-W": "BAL-W",
+    "PORCH": "PORCH",
+    "ENTRY": "ENT",
+    "T1": "T1",
+    "T2": "T2"
+  },
+  "featuredViewpoints": [
+    {
+      "name": "★ West Front Balcony – looking at road",
+      "x": 5.4864,
+      "z": 13.4722,
+      "heading": 180
+    },
+    {
+      "name": "★ Rear East Balcony – under SE OTS",
+      "x": 6.9494,
+      "z": 0.762,
+      "heading": 0
+    },
+    {
+      "name": "★ Porch – looking at stairs & entry",
+      "x": 1.3716,
+      "z": 13.1674,
+      "heading": 0
+    }
+  ],
+  "exteriorViewLabel": "Plot",
+  "exteriorViewGuiLabel": "Plot & street overview (G+1 neighbours)",
+  "overlay": {
+    "image": "plan.png",
+    "planBoundsM": {
+      "x0": 0,
+      "x1": 7.9248,
+      "z0": 0,
+      "z1": 14.0208
+    }
+  },
+  "hasSite": true,
+  "siteOccludersNote": "3 adjacent G+1 neighbours (N/E/S), opposite West house, staircase mumty & terrace parapet",
+  "groundColor": "#a69a84",
+  "fogColor": "#e2dbd0",
+  "fogDensity": 0.00032
+}

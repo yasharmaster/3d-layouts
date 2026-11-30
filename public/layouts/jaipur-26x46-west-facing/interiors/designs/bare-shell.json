@@ -1,0 +1,14 @@
+{
+  "id": "bare-shell",
+  "name": "Bare shell (empty)",
+  "description": "Unfurnished ground-floor RCC shell with OTS roof cutouts, 2-step porch drop, porch staircase, and terrace mumty.",
+  "builtin": true,
+  "items": [],
+  "finishes": {},
+  "lighting": {
+    "enabled": false,
+    "cctK": 3000,
+    "intensity": 1.0,
+    "fixtures": []
+  }
+}

@@ -1,0 +1,309 @@
+{
+  "id": "indicative-plan",
+  "name": "Indicative Floor Plan Layout",
+  "description": "Faithful to the Ground Floor drawing: 2 bedrooms with built-in wardrobes, L-sectional living room, pooja cabinet, L-shaped kitchen with fridge, and sanitary fixtures.",
+  "builtin": true,
+  "items": [
+    {
+      "uid": "brne-bed",
+      "catalogId": "bed-king",
+      "label": "NE Bedroom King Bed",
+      "x": 1.95,
+      "z": 1.2,
+      "rotationDeg": 0,
+      "width": 1.83,
+      "depth": 2.03,
+      "height": 1.05,
+      "color": "#d8cfc2",
+      "secondaryColor": "#7c5c43"
+    },
+    {
+      "uid": "brne-tv",
+      "catalogId": "tv-55",
+      "label": "NE Bedroom 55\" TV",
+      "x": 1.95,
+      "z": 4.13,
+      "y": 1.15,
+      "rotationDeg": 180,
+      "width": 1.24,
+      "depth": 0.06,
+      "height": 0.72,
+      "color": "#1a1d22"
+    },
+    {
+      "uid": "brne-wardrobe",
+      "catalogId": "wardrobe",
+      "label": "NE Built-in Wardrobe",
+      "x": 4.19,
+      "z": 2.75,
+      "rotationDeg": 90,
+      "width": 2.45,
+      "depth": 0.56,
+      "height": 2.4,
+      "color": "#d6cab8",
+      "secondaryColor": "#9a7b5c"
+    },
+    {
+      "uid": "kit-counter-e",
+      "catalogId": "kitchen-hob",
+      "label": "Kitchen East Hob Counter",
+      "x": 6.62,
+      "z": 1.8,
+      "rotationDeg": 0,
+      "width": 2.25,
+      "depth": 0.62,
+      "height": 0.86,
+      "color": "#e5ded3",
+      "secondaryColor": "#2c2f34"
+    },
+    {
+      "uid": "kit-counter-s",
+      "catalogId": "kitchen-sink",
+      "label": "Kitchen South Sink Counter",
+      "x": 7.46,
+      "z": 3.08,
+      "rotationDeg": 90,
+      "width": 1.8,
+      "depth": 0.62,
+      "height": 0.86,
+      "color": "#e5ded3",
+      "secondaryColor": "#2c2f34"
+    },
+    {
+      "uid": "kit-fridge",
+      "catalogId": "fridge",
+      "label": "Refrigerator",
+      "x": 6.18,
+      "z": 3.78,
+      "rotationDeg": 180,
+      "width": 0.72,
+      "depth": 0.72,
+      "height": 1.82,
+      "color": "#c9cfd6"
+    },
+    {
+      "uid": "liv-pooja",
+      "catalogId": "shoe-rack",
+      "label": "Pooja Unit",
+      "x": 6.15,
+      "z": 4.53,
+      "rotationDeg": 0,
+      "width": 0.9,
+      "depth": 0.4,
+      "height": 1.05,
+      "color": "#a87c52"
+    },
+    {
+      "uid": "liv-sofa-l",
+      "catalogId": "sofa-l",
+      "label": "Living L-Sectional Sofa",
+      "x": 6.38,
+      "z": 7.22,
+      "rotationDeg": 180,
+      "width": 2.65,
+      "depth": 1.78,
+      "height": 0.84,
+      "color": "#c7beb2",
+      "secondaryColor": "#6e5a47"
+    },
+    {
+      "uid": "liv-coffee",
+      "catalogId": "coffee-table",
+      "label": "Coffee Table",
+      "x": 5.35,
+      "z": 5.75,
+      "rotationDeg": 90,
+      "width": 1.15,
+      "depth": 0.65,
+      "height": 0.42,
+      "color": "#8b6443"
+    },
+    {
+      "uid": "liv-tv-unit",
+      "catalogId": "tv-unit",
+      "label": "Living TV Console",
+      "x": 2.41,
+      "z": 5.55,
+      "rotationDeg": 90,
+      "width": 1.9,
+      "depth": 0.42,
+      "height": 0.48,
+      "color": "#8b6443"
+    },
+    {
+      "uid": "liv-tv-65",
+      "catalogId": "tv-65",
+      "label": "Living 65\" Wall TV",
+      "x": 2.22,
+      "z": 5.55,
+      "y": 1.08,
+      "rotationDeg": 90,
+      "width": 1.44,
+      "depth": 0.06,
+      "height": 0.82,
+      "color": "#1a1d22"
+    },
+    {
+      "uid": "brsw-bed",
+      "catalogId": "bed-king",
+      "label": "SW Front King Bed",
+      "x": 6.72,
+      "z": 10.32,
+      "rotationDeg": 90,
+      "width": 1.83,
+      "depth": 2.03,
+      "height": 1.05,
+      "color": "#d6cdc0",
+      "secondaryColor": "#7c5c43"
+    },
+    {
+      "uid": "brsw-tv-unit",
+      "catalogId": "tv-unit",
+      "label": "SW Bedroom TV Console",
+      "x": 3.74,
+      "z": 10.32,
+      "rotationDeg": 90,
+      "width": 1.5,
+      "depth": 0.38,
+      "height": 0.46,
+      "color": "#8c6747"
+    },
+    {
+      "uid": "brsw-tv",
+      "catalogId": "tv-55",
+      "label": "SW Bedroom 55\" TV",
+      "x": 3.56,
+      "z": 10.32,
+      "y": 1.1,
+      "rotationDeg": 90,
+      "width": 1.24,
+      "depth": 0.06,
+      "height": 0.72,
+      "color": "#1a1d22"
+    },
+    {
+      "uid": "brsw-wardrobe",
+      "catalogId": "wardrobe",
+      "label": "SW Built-in Wardrobe",
+      "x": 7.05,
+      "z": 12.56,
+      "rotationDeg": 180,
+      "width": 1.45,
+      "depth": 0.54,
+      "height": 2.4,
+      "color": "#d6cab8",
+      "secondaryColor": "#9a7b5c"
+    },
+    {
+      "uid": "t1-wc",
+      "catalogId": "wc",
+      "label": "Toilet 1 WC",
+      "x": 0.42,
+      "z": 5.75,
+      "rotationDeg": 90,
+      "width": 0.38,
+      "depth": 0.56,
+      "height": 0.76,
+      "color": "#f3f4f6"
+    },
+    {
+      "uid": "t1-vanity",
+      "catalogId": "vanity",
+      "label": "Toilet 1 Vanity",
+      "x": 1.78,
+      "z": 5.1,
+      "rotationDeg": 270,
+      "width": 0.7,
+      "depth": 0.45,
+      "height": 0.84,
+      "color": "#d6cdc0"
+    },
+    {
+      "uid": "t2-wc",
+      "catalogId": "wc",
+      "label": "Toilet 2 WC",
+      "x": 0.42,
+      "z": 7.82,
+      "rotationDeg": 90,
+      "width": 0.38,
+      "depth": 0.56,
+      "height": 0.76,
+      "color": "#f3f4f6"
+    },
+    {
+      "uid": "t2-vanity",
+      "catalogId": "vanity",
+      "label": "Toilet 2 Vanity",
+      "x": 1.35,
+      "z": 6.58,
+      "rotationDeg": 0,
+      "width": 0.7,
+      "depth": 0.45,
+      "height": 0.84,
+      "color": "#d6cdc0"
+    },
+    {
+      "uid": "balw-chair-1",
+      "catalogId": "balcony-chair",
+      "label": "West Balcony Chair",
+      "x": 5.45,
+      "z": 13.45,
+      "rotationDeg": 180,
+      "width": 0.62,
+      "depth": 0.64,
+      "height": 0.82,
+      "color": "#8b6343"
+    },
+    {
+      "uid": "balw-table",
+      "catalogId": "balcony-table",
+      "label": "West Balcony Side Table",
+      "x": 6.25,
+      "z": 13.45,
+      "rotationDeg": 0,
+      "width": 0.5,
+      "depth": 0.5,
+      "height": 0.56,
+      "color": "#6f4e37"
+    }
+  ],
+  "finishes": {
+    "LIV": {
+      "floor": "vitrified-ivory",
+      "wallColor": "#f4efe6",
+      "accentWall": { "side": "W", "color": "#d8cbb8" },
+      "falseCeiling": { "dropM": 0.14, "cove": true, "coveColor": "#ffd99e" }
+    },
+    "BR-NE": {
+      "floor": "oak-wood",
+      "wallColor": "#f3eee6",
+      "accentWall": { "side": "N", "color": "#c9bca8" }
+    },
+    "BR-SW": {
+      "floor": "oak-wood",
+      "wallColor": "#f3eee6",
+      "accentWall": { "side": "E", "color": "#c7b8a3" }
+    },
+    "KIT": {
+      "floor": "vitrified-grey",
+      "wallColor": "#f5f3ef"
+    },
+    "T1": { "floor": "antiskid-slate" },
+    "T2": { "floor": "antiskid-slate" },
+    "BAL-W": { "floor": "wood-deck" },
+    "BAL-W-S": { "floor": "wood-deck" },
+    "BAL-E": { "floor": "antiskid-slate" }
+  },
+  "lighting": {
+    "enabled": true,
+    "cctK": 3000,
+    "intensity": 1.0,
+    "fixtures": [
+      { "id": "fx-liv-1", "roomId": "LIV", "kind": "downlight", "x": 4.8, "z": 5.5, "cctK": 3000, "lumens": 800 },
+      { "id": "fx-liv-2", "roomId": "LIV", "kind": "downlight", "x": 6.4, "z": 6.8, "cctK": 3000, "lumens": 800 },
+      { "id": "fx-kit-1", "roomId": "KIT", "kind": "downlight", "x": 6.2, "z": 2.8, "cctK": 4000, "lumens": 900 },
+      { "id": "fx-brne-1", "roomId": "BR-NE", "kind": "downlight", "x": 2.0, "z": 2.2, "cctK": 3000, "lumens": 750 },
+      { "id": "fx-brsw-1", "roomId": "BR-SW", "kind": "downlight", "x": 5.6, "z": 10.3, "cctK": 3000, "lumens": 750 }
+    ]
+  }
+}
