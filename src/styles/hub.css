@@ -5,22 +5,25 @@
 }
 
 :root {
-  color-scheme: dark;
-  --bg: #0b1017;
-  --card: #131b26;
-  --border: rgba(255, 255, 255, 0.1);
-  --text: #f1f5f9;
-  --muted: #94a3b8;
-  --accent: #f59e0b;
+  color-scheme: light;
+  --bg: #eef1f4;
+  --card: rgba(255, 255, 255, 0.88);
+  --paper: #f7f4ee;
+  --border: rgba(15, 23, 42, 0.09);
+  --text: #1e293b;
+  --muted: #64748b;
+  --accent: #184e54;
+  --accent-soft: rgba(24, 78, 84, 0.09);
+  --accent-border: rgba(24, 78, 84, 0.24);
 }
 
 body {
   min-height: 100vh;
-  background: radial-gradient(circle at top right, #1b2838 0%, var(--bg) 60%);
+  background: radial-gradient(circle at top right, #ffffff 0%, var(--bg) 58%, #e4e9ee 100%);
   color: var(--text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, system-ui, sans-serif;
   line-height: 1.5;
-  padding: 40px 20px 64px;
+  padding: 44px 20px 64px;
 }
 
 .hub-wrap {
@@ -29,22 +32,23 @@ body {
 }
 
 header {
-  margin-bottom: 32px;
+  margin-bottom: 34px;
 }
 
 .eyebrow {
-  font-size: 12px;
-  letter-spacing: 0.12em;
+  font-size: 11.5px;
+  letter-spacing: 0.11em;
   text-transform: uppercase;
   color: var(--accent);
-  font-weight: 600;
+  font-weight: 700;
   margin-bottom: 8px;
 }
 
 h1 {
   font-size: clamp(28px, 5vw, 40px);
   font-weight: 700;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
+  color: #0f172a;
   margin-bottom: 10px;
 }
 
@@ -56,27 +60,70 @@ h1 {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 22px;
 }
 
 .layout-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
   text-decoration: none;
   color: inherit;
   background: var(--card);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--border);
-  border-radius: 14px;
-  padding: 22px;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.06);
+  transition:
+    transform 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .layout-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(245, 158, 11, 0.55);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+  transform: translateY(-3px);
+  border-color: var(--accent-border);
+  box-shadow: 0 16px 38px rgba(15, 23, 42, 0.11);
+}
+
+.card-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--paper);
+  border-bottom: 1px solid rgba(59, 56, 51, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  overflow: hidden;
+}
+
+.card-preview svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  transition: transform 0.25s ease;
+}
+
+.layout-card:hover .card-preview svg {
+  transform: scale(1.025);
+}
+
+.preview-placeholder {
+  font-size: 12px;
+  color: #94a3b8;
+  letter-spacing: 0.02em;
+}
+
+.card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 22px 22px;
+  flex: 1;
 }
 
 .badge {
@@ -84,22 +131,25 @@ h1 {
   align-self: flex-start;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  padding: 3px 9px;
+  letter-spacing: 0.03em;
+  padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(245, 158, 11, 0.14);
-  color: #fbbf24;
-  border: 1px solid rgba(245, 158, 11, 0.28);
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
 }
 
 .layout-card h2 {
-  font-size: 20px;
+  font-size: 19px;
   font-weight: 650;
+  letter-spacing: -0.015em;
+  color: #0f172a;
 }
 
 .meta {
   font-size: 13px;
   color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .tags {
@@ -112,15 +162,15 @@ h1 {
 
 .tag {
   font-size: 11.5px;
-  color: #cbd5e1;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #334155;
+  background: rgba(15, 23, 42, 0.045);
+  border: 1px solid rgba(15, 23, 42, 0.07);
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: 7px;
 }
 
 .cta {
-  margin-top: 6px;
+  margin-top: 8px;
   font-size: 13px;
   font-weight: 600;
   color: var(--accent);
@@ -139,8 +189,9 @@ footer {
 }
 
 footer a {
-  color: #cbd5e1;
+  color: #334155;
   text-decoration: none;
+  font-weight: 500;
 }
 
 footer a:hover {

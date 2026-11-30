@@ -9,6 +9,7 @@ import {
   type MinimapTransform,
 } from '../ui/minimapMath';
 import { isMobileViewport } from '../ui/device';
+import { PLAN_PALETTE, roomFillColor } from '../ui/planPalette';
 
 /**
  * Live 2D corner minimap showing CAD walls, rooms, OTS cutouts, stairs, live "you are here" dot + FOV cone,
@@ -100,24 +101,34 @@ export class MinimapLayer implements Layer {
     const { data, config } = this.ctx;
     const shortLabels = config.minimapShortLabels ?? {};
 
-    // 1. Rooms tinted by type
-    const roomFill: Record<string, string> = {
-      room: 'rgba(226, 232, 240, 0.22)',
-      circulation: 'rgba(203, 213, 225, 0.16)',
-      toilet: 'rgba(125, 211, 252, 0.18)',
-      utility: 'rgba(148, 163, 184, 0.16)',
-      balcony: 'rgba(251, 191, 36, 0.22)',
-      porch: 'rgba(253, 186, 116, 0.18)',
-    };
+    // 0. Paper background + outline footprint
+    g.fillStyle = PLAN_PALETTE.paperBg;
+    g.fillRect(0, 0, cssW, cssH);
+    if (data.outline.length >= 3) {
+      g.beginPath();
+      data.outline.forEach(([ox, oz], idx) => {
+        const [px, py] = planToCanvas(ox, oz, this.tf);
+        if (idx === 0) g.moveTo(px, py);
+        else g.lineTo(px, py);
+      });
+      g.closePath();
+      g.fillStyle = PLAN_PALETTE.baseFill;
+      g.fill();
+    }
+
+    // 1. Rooms tinted with shared architectural pastels
     for (const r of data.rooms) {
       const b = rectToCanvas(r, this.tf);
-      g.fillStyle = roomFill[r.type] ?? 'rgba(255,255,255,0.14)';
+      g.fillStyle = roomFillColor(r);
       g.fillRect(b.x, b.y, b.w, b.h);
+      g.strokeStyle = r.type === 'balcony' ? PLAN_PALETTE.balconyBorder : PLAN_PALETTE.roomBorder;
+      g.lineWidth = 0.6;
+      g.strokeRect(b.x, b.y, b.w, b.h);
     }
 
     // 2. Optional stairs hatch
     if (data.stairs?.length) {
-      g.strokeStyle = 'rgba(226, 232, 240, 0.45)';
+      g.strokeStyle = PLAN_PALETTE.stairStroke;
       g.lineWidth = 0.8;
       for (const fl of data.stairs) {
         const b = rectToCanvas(fl, this.tf);
@@ -140,28 +151,30 @@ export class MinimapLayer implements Layer {
       }
     }
 
-    // 3. Optional OTS roof-slab cutouts (dashed cyan)
+    // 3. Optional OTS roof-slab cutouts (dashed sky blue)
     if (data.roofCutouts?.length) {
       g.save();
+      g.fillStyle = PLAN_PALETTE.otsFill;
       g.setLineDash([3, 2]);
-      g.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+      g.strokeStyle = PLAN_PALETTE.otsStroke;
       g.lineWidth = 1;
       for (const cut of data.roofCutouts) {
         const b = rectToCanvas(cut, this.tf);
+        g.fillRect(b.x, b.y, b.w, b.h);
         g.strokeRect(b.x, b.y, b.w, b.h);
       }
       g.restore();
     }
 
     // 4. Non-walkable shafts
-    g.fillStyle = 'rgba(15, 23, 42, 0.65)';
+    g.fillStyle = PLAN_PALETTE.shaftFill;
     for (const s of data.shafts) {
       const b = rectToCanvas(s, this.tf);
       g.fillRect(b.x, b.y, b.w, b.h);
     }
 
     // 5. Balcony railings
-    g.fillStyle = 'rgba(251, 191, 36, 0.72)';
+    g.fillStyle = PLAN_PALETTE.railingFill;
     for (const rl of data.rails) {
       if ((rl.y0 ?? 0) > 1.5) continue; // skip terrace parapet on floor minimap
       const b = rectToCanvas(rl, this.tf);
@@ -169,19 +182,19 @@ export class MinimapLayer implements Layer {
     }
 
     // 6. Walls
-    g.fillStyle = '#e2e8f0';
+    g.fillStyle = PLAN_PALETTE.wallFill;
     for (const w of data.walls) {
       const b = rectToCanvas(w, this.tf);
       g.fillRect(b.x, b.y, Math.max(1.5, b.w), Math.max(1.5, b.h));
     }
 
-    // 7. Openings (windows/sliders in cyan, doors in warm wood)
+    // 7. Openings (windows/sliders in blue, doors in warm wood)
     for (const o of data.openings) {
       const b = rectToCanvas(o, this.tf);
       if (o.kind === 'window' || o.kind === 'sliding-door') {
-        g.fillStyle = '#38bdf8';
+        g.fillStyle = PLAN_PALETTE.windowFill;
       } else if (o.kind === 'door') {
-        g.fillStyle = '#d97706';
+        g.fillStyle = PLAN_PALETTE.doorFill;
       } else {
         continue;
       }
@@ -189,7 +202,7 @@ export class MinimapLayer implements Layer {
     }
 
     // 8. Short room tags
-    g.fillStyle = 'rgba(241, 245, 249, 0.72)';
+    g.fillStyle = PLAN_PALETTE.labelInk;
     g.font = '600 8px system-ui, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
@@ -204,7 +217,7 @@ export class MinimapLayer implements Layer {
     g.save();
     g.translate(16, 16);
     g.rotate(-THREE.MathUtils.degToRad(this.ctx.planUpAzimuth));
-    g.fillStyle = '#ff6b6b';
+    g.fillStyle = PLAN_PALETTE.northInk;
     g.beginPath();
     g.moveTo(0, -7);
     g.lineTo(3.5, 2);
@@ -233,10 +246,10 @@ export class MinimapLayer implements Layer {
       const halfFov = THREE.MathUtils.degToRad(34);
       const reach = 2.6 * this.tf.scale;
 
-      // Translucent viewing cone
+      // Translucent petrol-teal viewing cone
       const grad = g.createRadialGradient(px, py, 2, px, py, reach);
-      grad.addColorStop(0, 'rgba(245, 158, 11, 0.55)');
-      grad.addColorStop(1, 'rgba(245, 158, 11, 0.03)');
+      grad.addColorStop(0, `rgba(${PLAN_PALETTE.accentTealRgb}, 0.42)`);
+      grad.addColorStop(1, `rgba(${PLAN_PALETTE.accentTealRgb}, 0.03)`);
       g.fillStyle = grad;
       g.beginPath();
       g.moveTo(px, py);
@@ -245,7 +258,7 @@ export class MinimapLayer implements Layer {
       g.fill();
 
       // Player position dot
-      g.fillStyle = '#f59e0b';
+      g.fillStyle = PLAN_PALETTE.accentTeal;
       g.beginPath();
       g.arc(px, py, 4.2, 0, Math.PI * 2);
       g.fill();
@@ -255,8 +268,8 @@ export class MinimapLayer implements Layer {
     } else {
       // Orbit mode: draw subtle centre target marker
       const [cx, cy] = planToCanvas(this.ctx.planCenter[0], this.ctx.planCenter[1], this.tf);
-      g.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-      g.lineWidth = 1.4;
+      g.strokeStyle = PLAN_PALETTE.orbitMarker;
+      g.lineWidth = 1.5;
       g.beginPath();
       g.arc(cx, cy, 5, 0, Math.PI * 2);
       g.stroke();

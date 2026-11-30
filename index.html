@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0b1017" />
+    <meta name="theme-color" content="#eef1f4" />
     <title>3D Layouts · Interactive Walkthroughs &amp; Sun Studies</title>
     <meta
       name="description"
@@ -18,7 +18,7 @@
   <body>
     <main class="hub-wrap">
       <header>
-        <div class="eyebrow">3D Layouts</div>
+        <div class="eyebrow">3D Layouts · Architectural Studio</div>
         <h1>Interactive 3D Walkthroughs &amp; Sun Studies</h1>
         <p class="lead">
           CAD-accurate, walkable 3D home models powered by a single shared engine — featuring NOAA solar positioning,
@@ -27,30 +27,40 @@
       </header>
 
       <section class="grid" aria-label="Available layouts">
-        <a class="layout-card" href="./bgsan-e-1625/">
-          <span class="badge">Bengaluru · High-rise 3 BHK</span>
-          <h2>Brigade Sanctuary · E-1625</h2>
-          <p class="meta">Tower E · 16th floor (NE corner) · Carpet 102.73 m² · 12.894° N, 77.751° E</p>
-          <div class="tags">
-            <span class="tag">8-tower campus</span>
-            <span class="tag">Balcony views</span>
-            <span class="tag">3 interior presets</span>
-            <span class="tag">12-month sun</span>
+        <a class="layout-card" href="./bgsan-e-1625/" data-layout-id="bgsan-e-1625">
+          <div class="card-preview" aria-hidden="true">
+            <span class="preview-placeholder">Loading floor plan…</span>
           </div>
-          <div class="cta">Open walkthrough →</div>
+          <div class="card-body">
+            <span class="badge">Bengaluru · High-rise 3 BHK</span>
+            <h2>Brigade Sanctuary · E-1625</h2>
+            <p class="meta">Tower E · 16th floor (NE corner) · Carpet 102.73 m² · 12.894° N, 77.751° E</p>
+            <div class="tags">
+              <span class="tag">8-tower campus</span>
+              <span class="tag">Balcony views</span>
+              <span class="tag">3 interior presets</span>
+              <span class="tag">12-month sun</span>
+            </div>
+            <div class="cta">Explore 3D model →</div>
+          </div>
         </a>
 
-        <a class="layout-card" href="./jaipur-26x46-west-facing/">
-          <span class="badge">Jaipur · Independent 2 BHK</span>
-          <h2>Jaipur Residence · 26′ × 46′ West-Facing</h2>
-          <p class="meta">Ground Floor (1,196 sq ft) · 11′ F2F · OTS cutouts &amp; terrace mumty · 26.990° N, 75.736° E</p>
-          <div class="tags">
-            <span class="tag">Rear &amp; porch OTS</span>
-            <span class="tag">Porch stairs &amp; mumty</span>
-            <span class="tag">Ground Floor neighbours &amp; 30′ road</span>
-            <span class="tag">12-month sun</span>
+        <a class="layout-card" href="./jaipur-26x46-west-facing/" data-layout-id="jaipur-26x46-west-facing">
+          <div class="card-preview" aria-hidden="true">
+            <span class="preview-placeholder">Loading floor plan…</span>
           </div>
-          <div class="cta">Open walkthrough →</div>
+          <div class="card-body">
+            <span class="badge">Jaipur · Independent 2 BHK</span>
+            <h2>Jaipur Residence · 26′ × 46′ West-Facing</h2>
+            <p class="meta">Ground Floor (1,196 sq ft) · 11′ F2F · OTS cutouts &amp; terrace mumty · 26.990° N, 75.736° E</p>
+            <div class="tags">
+              <span class="tag">Rear &amp; porch OTS</span>
+              <span class="tag">Porch stairs &amp; mumty</span>
+              <span class="tag">Ground Floor neighbours &amp; 30′ road</span>
+              <span class="tag">12-month sun</span>
+            </div>
+            <div class="cta">Explore 3D model →</div>
+          </div>
         </a>
       </section>
 
@@ -59,5 +69,6 @@
         <a href="https://github.com/yasharmaster/3d-layouts" target="_blank" rel="noreferrer">GitHub · yasharmaster/3d-layouts</a>
       </footer>
     </main>
+    <script type="module" src="/src/hub.ts"></script>
   </body>
 </html>
