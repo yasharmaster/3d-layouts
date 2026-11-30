@@ -1,6 +1,7 @@
 {
+  "kind": "campus",
   "project": "Brigade Sanctuary",
-  "units": "metres (same coordinate frame as e1625.json)",
+  "units": "metres (same coordinate frame as apartment.json)",
   "calibration": {
     "keyPlanScaleMPerPt": 3.672,
     "blockPlanScaleMPerPt": 1.354,
@@ -5077,7 +5078,76 @@
         "z0": -60.98,
         "z1": -43.35
       }
-    }
+    },
+    "kidsPool": {
+      "name": "Kid's Pool",
+      "x0": -206.09,
+      "x1": -197.65,
+      "z0": -42.62,
+      "z1": -35.64
+    },
+    "outdoorSeating": {
+      "x0": -205.73,
+      "x1": -197.65,
+      "z0": -32.34,
+      "z1": -20.59
+    },
+    "partyTerrace": {
+      "x0": -194.71,
+      "x1": -165.34,
+      "z0": -97.32,
+      "z1": -64.65
+    },
+    "verandaPolygons": [
+      [
+        [
+          -196.33,
+          -65.38
+        ],
+        [
+          -204.99,
+          -63.91
+        ],
+        [
+          -210.13,
+          -57.31
+        ],
+        [
+          -211.6,
+          -48.49
+        ],
+        [
+          -209.03,
+          -38.95
+        ],
+        [
+          -203.52,
+          -33.07
+        ],
+        [
+          -196.33,
+          -32.34
+        ]
+      ],
+      [
+        [
+          -191.04,
+          -8.55
+        ],
+        [
+          -166.81,
+          -8.55
+        ],
+        [
+          -168.28,
+          -3.7
+        ],
+        [
+          -188.84,
+          -3.7
+        ]
+      ]
+    ]
   },
   "mainRoad": {
     "name": "Whitefield–Sarjapur Main Road",
@@ -5194,39 +5264,136 @@
   "courts": [
     {
       "id": "futsal",
+      "number": 20,
       "name": "Futsal Court (5-a-side)",
       "kind": "futsal",
       "x0": 28.81,
       "x1": 42.03,
       "z0": 17.01,
-      "z1": 42.12
+      "z1": 42.12,
+      "cameraFrame": {
+        "target": [
+          35.4,
+          2,
+          29.6
+        ],
+        "position": [
+          66.11,
+          28,
+          48.39
+        ]
+      }
     },
     {
-      "id": "cricket",
-      "name": "Cricket Practice Nets",
-      "kind": "cricket",
+      "id": "beach-volleyball",
+      "number": 19,
+      "name": "Beach Volleyball Court",
+      "kind": "beach-volleyball",
       "x0": 47.76,
       "x1": 58.33,
       "z0": 19.65,
-      "z1": 39.92
+      "z1": 39.92,
+      "cameraFrame": {
+        "target": [
+          53,
+          2,
+          29.8
+        ],
+        "position": [
+          80.3,
+          24,
+          46.5
+        ]
+      }
     },
     {
       "id": "tennis",
+      "number": 17,
       "name": "Tennis Court",
       "kind": "tennis",
       "x0": -60.63,
       "x1": -42.56,
       "z0": 61.06,
-      "z1": 96.75
+      "z1": 96.75,
+      "cameraFrame": {
+        "target": [
+          -51.6,
+          2,
+          78.9
+        ],
+        "position": [
+          -31.75,
+          34,
+          118.17
+        ]
+      }
     },
     {
       "id": "basketball",
+      "number": 18,
       "name": "Basketball Court",
       "kind": "basketball",
       "x0": -37.72,
       "x1": -18.33,
       "z0": 57.98,
-      "z1": 87.5
+      "z1": 87.5,
+      "cameraFrame": {
+        "target": [
+          -28,
+          2,
+          72.7
+        ],
+        "position": [
+          -4.8,
+          32,
+          107.71
+        ]
+      }
+    },
+    {
+      "id": "cricket",
+      "number": 22,
+      "name": "Cricket Practice Nets",
+      "kind": "cricket",
+      "x0": -62.2,
+      "x1": -39.8,
+      "z0": 103.6,
+      "z1": 109.4,
+      "rotationDeg": -35.2,
+      "cameraFrame": {
+        "target": [
+          -51,
+          2,
+          106.5
+        ],
+        "position": [
+          -37.44,
+          24,
+          137.68
+        ]
+      }
+    },
+    {
+      "id": "skating",
+      "number": 25,
+      "name": "Skating Rink",
+      "kind": "skating",
+      "x0": -17.38,
+      "x1": 3.55,
+      "z0": 64.59,
+      "z1": 73.77,
+      "cameraFrame": {
+        "target": [
+          -6.9,
+          2,
+          69.2
+        ],
+        "position": [
+          15.2,
+          24,
+          95.04
+        ]
+      }
     }
   ],
   "zones": [
@@ -5320,7 +5487,7 @@
     },
     {
       "id": "arrival-garden",
-      "name": "Arrival Plaza & Tropical Island",
+      "name": "Arrival Plaza & Eco-Park",
       "kind": "garden",
       "polygon": [
         [
@@ -5343,7 +5510,7 @@
     },
     {
       "id": "sw-wooded",
-      "name": "Wooded Reserve & Orchard",
+      "name": "South-West Green Buffer",
       "kind": "forest",
       "polygon": [
         [
@@ -5361,6 +5528,29 @@
         [
           -213.8,
           137.29
+        ]
+      ]
+    },
+    {
+      "id": "driveway-entry",
+      "name": "Main Arrival Boulevard",
+      "kind": "driveway",
+      "polygon": [
+        [
+          -288,
+          4
+        ],
+        [
+          -154,
+          -3.5
+        ],
+        [
+          -154,
+          14
+        ],
+        [
+          -288,
+          16.5
         ]
       ]
     },
@@ -5408,6 +5598,1556 @@
         [
           -114.67,
           -92.18
+        ]
+      ]
+    }
+  ],
+  "amenities": [
+    {
+      "id": "arrival-plaza",
+      "number": 1,
+      "name": "Arrival Plaza",
+      "category": "entry",
+      "kind": "arrival-plaza",
+      "rect": {
+        "x0": -308,
+        "x1": -286,
+        "z0": -2,
+        "z1": 18
+      },
+      "center": [
+        -297.5,
+        10.2
+      ],
+      "dimensions": {
+        "widthM": 22,
+        "depthM": 20,
+        "heightM": 2.6
+      },
+      "labelAt": [
+        -297.5,
+        10.2
+      ],
+      "cameraFrame": {
+        "target": [
+          -294,
+          2,
+          9
+        ],
+        "position": [
+          -328.44,
+          28,
+          36.38
+        ]
+      },
+      "meta": {
+        "roundaboutRadiusM": 6.2,
+        "boulevardEndX": -206
+      }
+    },
+    {
+      "id": "security-cabin",
+      "number": 2,
+      "name": "Security Cabin",
+      "category": "entry",
+      "kind": "security-cabin",
+      "rect": {
+        "x0": -292,
+        "x1": -285.5,
+        "z0": 2.5,
+        "z1": 17.5
+      },
+      "center": [
+        -288.5,
+        10.5
+      ],
+      "dimensions": {
+        "widthM": 6.5,
+        "depthM": 15,
+        "heightM": 4.5
+      },
+      "labelAt": [
+        -287.5,
+        15.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -288.5,
+          2,
+          10.5
+        ],
+        "position": [
+          -307.7,
+          20,
+          36.1
+        ]
+      },
+      "meta": {
+        "northCabin": {
+          "x0": -291.5,
+          "x1": -286.2,
+          "z0": 2.8,
+          "z1": 6.4
+        },
+        "southCabin": {
+          "x0": -290.5,
+          "x1": -286.3,
+          "z0": 14.2,
+          "z1": 17.4
+        }
+      }
+    },
+    {
+      "id": "clock-tower",
+      "number": 3,
+      "name": "Clock Tower",
+      "category": "entry",
+      "kind": "clock-tower",
+      "rect": {
+        "x0": -295.4,
+        "x1": -290.6,
+        "z0": 1.6,
+        "z1": 6.4
+      },
+      "center": [
+        -293,
+        4
+      ],
+      "dimensions": {
+        "widthM": 4.8,
+        "depthM": 4.8,
+        "heightM": 12
+      },
+      "labelAt": [
+        -293,
+        4
+      ],
+      "cameraFrame": {
+        "target": [
+          -293,
+          2,
+          4
+        ],
+        "position": [
+          -312.5,
+          18,
+          26.8
+        ]
+      }
+    },
+    {
+      "id": "car-parking",
+      "number": 4,
+      "name": "Car Parking",
+      "category": "utility",
+      "kind": "car-parking",
+      "rect": {
+        "x0": -160.64,
+        "x1": -154.91,
+        "z0": -82.57,
+        "z1": -32.78
+      },
+      "dimensions": {
+        "widthM": 5.7,
+        "depthM": 49.8,
+        "heightM": 1.5
+      },
+      "labelAt": [
+        -157.8,
+        -57.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -157.8,
+          2,
+          -57.5
+        ],
+        "position": [
+          -157.8,
+          30,
+          -15.5
+        ]
+      },
+      "meta": {
+        "occupancyRatio": 0.3
+      }
+    },
+    {
+      "id": "services",
+      "number": 5,
+      "name": "Services",
+      "category": "utility",
+      "kind": "services",
+      "rect": {
+        "x0": -160.57,
+        "x1": -142.94,
+        "z0": -115.32,
+        "z1": -107.97
+      },
+      "dimensions": {
+        "widthM": 17.6,
+        "depthM": 7.5,
+        "heightM": 2.6
+      },
+      "labelAt": [
+        -151.75,
+        -111.64
+      ],
+      "cameraFrame": {
+        "target": [
+          -151.8,
+          2,
+          -111.8
+        ],
+        "position": [
+          -164.48,
+          26,
+          -145.49
+        ]
+      }
+    },
+    {
+      "id": "tropical-island",
+      "number": 6,
+      "name": "Tropical Island",
+      "category": "nature",
+      "kind": "tropical-island",
+      "rect": {
+        "x0": -152.5,
+        "x1": -120.5,
+        "z0": -30.5,
+        "z1": 3.5
+      },
+      "polygon": [
+        [
+          -147,
+          -30.5
+        ],
+        [
+          -126,
+          -30.5
+        ],
+        [
+          -120.5,
+          -24.5
+        ],
+        [
+          -120.5,
+          -2.5
+        ],
+        [
+          -126.5,
+          3.5
+        ],
+        [
+          -146.5,
+          3.5
+        ],
+        [
+          -152.5,
+          -2.5
+        ],
+        [
+          -152.5,
+          -24.5
+        ]
+      ],
+      "center": [
+        -136.5,
+        -13.5
+      ],
+      "dimensions": {
+        "widthM": 32,
+        "depthM": 34,
+        "heightM": 7.5
+      },
+      "labelAt": [
+        -136.5,
+        -13.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -136.5,
+          2,
+          -13.5
+        ],
+        "position": [
+          -120.3,
+          32,
+          29.55
+        ]
+      }
+    },
+    {
+      "id": "senior-court",
+      "number": 7,
+      "name": "Senior Citizen Court",
+      "category": "leisure",
+      "kind": "senior-court",
+      "rect": {
+        "x0": -104.5,
+        "x1": -88.5,
+        "z0": -67,
+        "z1": -47
+      },
+      "center": [
+        -96.5,
+        -57
+      ],
+      "dimensions": {
+        "widthM": 16,
+        "depthM": 20,
+        "heightM": 3
+      },
+      "labelAt": [
+        -96.5,
+        -57
+      ],
+      "cameraFrame": {
+        "target": [
+          -96.5,
+          2,
+          -57
+        ],
+        "position": [
+          -69.62,
+          30,
+          -49.16
+        ]
+      }
+    },
+    {
+      "id": "reflexology",
+      "number": 8,
+      "name": "Reflexology Walkway",
+      "category": "leisure",
+      "kind": "reflexology",
+      "rect": {
+        "x0": -88,
+        "x1": -69,
+        "z0": -62.5,
+        "z1": -53.5
+      },
+      "center": [
+        -78.5,
+        -58
+      ],
+      "dimensions": {
+        "widthM": 19,
+        "depthM": 9,
+        "heightM": 1
+      },
+      "labelAt": [
+        -78.5,
+        -58
+      ],
+      "cameraFrame": {
+        "target": [
+          -78.5,
+          2,
+          -58
+        ],
+        "position": [
+          -51.62,
+          28,
+          -50.16
+        ]
+      }
+    },
+    {
+      "id": "leisure-pavilions",
+      "number": 9,
+      "name": "Leisure Pavilions",
+      "category": "leisure",
+      "kind": "leisure-pavilion",
+      "rect": {
+        "x0": -98,
+        "x1": -24,
+        "z0": -68.5,
+        "z1": -62.5
+      },
+      "center": [
+        -76,
+        -65.5
+      ],
+      "dimensions": {
+        "widthM": 7.5,
+        "depthM": 3.8,
+        "heightM": 3.2
+      },
+      "labelAt": [
+        -76,
+        -65.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -72,
+          2,
+          -63
+        ],
+        "position": [
+          -42.16,
+          30,
+          -51.45
+        ]
+      },
+      "meta": {
+        "instances": [
+          {
+            "cx": -92,
+            "cz": -65.5,
+            "w": 7.2,
+            "d": 3.6,
+            "rotDeg": 0
+          },
+          {
+            "cx": -75,
+            "cz": -65.5,
+            "w": 7.5,
+            "d": 3.8,
+            "rotDeg": 0
+          },
+          {
+            "cx": -52,
+            "cz": -65.5,
+            "w": 7.5,
+            "d": 3.8,
+            "rotDeg": 0
+          },
+          {
+            "cx": -32,
+            "cz": -65.5,
+            "w": 7.2,
+            "d": 3.6,
+            "rotDeg": 0
+          },
+          {
+            "cx": -18.5,
+            "cz": -31.5,
+            "w": 7,
+            "d": 3.6,
+            "rotDeg": 90
+          },
+          {
+            "cx": -18.5,
+            "cz": -18,
+            "w": 7,
+            "d": 3.6,
+            "rotDeg": 90
+          }
+        ]
+      }
+    },
+    {
+      "id": "butterfly-garden",
+      "number": 10,
+      "name": "Butterfly Park / Aromatic Garden",
+      "category": "nature",
+      "kind": "butterfly-garden",
+      "rect": {
+        "x0": -42,
+        "x1": -15.5,
+        "z0": -44,
+        "z1": -9
+      },
+      "center": [
+        -28.5,
+        -26.5
+      ],
+      "dimensions": {
+        "widthM": 26.5,
+        "depthM": 35,
+        "heightM": 2.8
+      },
+      "labelAt": [
+        -28.5,
+        -26.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -28.5,
+          2,
+          -26.5
+        ],
+        "position": [
+          -26.79,
+          34,
+          7.46
+        ]
+      }
+    },
+    {
+      "id": "tot-lot",
+      "number": 11,
+      "name": "Tot Lot Play Area",
+      "category": "play",
+      "kind": "tot-lot",
+      "rect": {
+        "x0": -53.5,
+        "x1": -36.5,
+        "z0": -63.5,
+        "z1": -48.5
+      },
+      "center": [
+        -45,
+        -56
+      ],
+      "dimensions": {
+        "widthM": 17,
+        "depthM": 15,
+        "heightM": 2
+      },
+      "labelAt": [
+        -45,
+        -56
+      ],
+      "cameraFrame": {
+        "target": [
+          -45,
+          2,
+          -56
+        ],
+        "position": [
+          -26.8,
+          28,
+          -34.72
+        ]
+      }
+    },
+    {
+      "id": "cognitive-play",
+      "number": 12,
+      "name": "Cognitive Play Area",
+      "category": "play",
+      "kind": "cognitive-play",
+      "rect": {
+        "x0": -35.5,
+        "x1": -16.5,
+        "z0": -62.5,
+        "z1": -44.5
+      },
+      "center": [
+        -26,
+        -53.5
+      ],
+      "dimensions": {
+        "widthM": 19,
+        "depthM": 18,
+        "heightM": 2.2
+      },
+      "labelAt": [
+        -26,
+        -53.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -26,
+          2,
+          -53.5
+        ],
+        "position": [
+          -28.26,
+          28,
+          -25.59
+        ]
+      }
+    },
+    {
+      "id": "flag-post",
+      "number": 13,
+      "name": "Flag Post",
+      "category": "community",
+      "kind": "flag-post",
+      "rect": {
+        "x0": -67.5,
+        "x1": -56,
+        "z0": -58.5,
+        "z1": -47.5
+      },
+      "center": [
+        -61.8,
+        -53
+      ],
+      "dimensions": {
+        "widthM": 11.5,
+        "depthM": 11,
+        "heightM": 9.5
+      },
+      "labelAt": [
+        -61.8,
+        -53
+      ],
+      "cameraFrame": {
+        "target": [
+          -61.8,
+          2,
+          -53
+        ],
+        "position": [
+          -37.35,
+          26,
+          -44.16
+        ]
+      }
+    },
+    {
+      "id": "community-gathering",
+      "number": 14,
+      "name": "Community Gathering",
+      "category": "community",
+      "kind": "community-gathering",
+      "rect": {
+        "x0": -46.5,
+        "x1": -23.5,
+        "z0": 25,
+        "z1": 48
+      },
+      "center": [
+        -35,
+        36.5
+      ],
+      "dimensions": {
+        "widthM": 23,
+        "depthM": 23,
+        "heightM": 4.5
+      },
+      "labelAt": [
+        -35,
+        36.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -35,
+          2,
+          36.5
+        ],
+        "position": [
+          -17.85,
+          28,
+          70.41
+        ]
+      }
+    },
+    {
+      "id": "amphitheatre",
+      "number": 15,
+      "name": "Amphitheatre",
+      "category": "community",
+      "kind": "amphitheatre",
+      "rect": {
+        "x0": -49.5,
+        "x1": -19,
+        "z0": -2,
+        "z1": 23.5
+      },
+      "center": [
+        -34.2,
+        10.8
+      ],
+      "dimensions": {
+        "widthM": 30.5,
+        "depthM": 25.5,
+        "heightM": 3.6
+      },
+      "labelAt": [
+        -34.2,
+        10.8
+      ],
+      "cameraFrame": {
+        "target": [
+          -34.2,
+          2,
+          10.8
+        ],
+        "position": [
+          -18.85,
+          30,
+          52.03
+        ]
+      }
+    },
+    {
+      "id": "childrens-play",
+      "number": 16,
+      "name": "Children's Play Area",
+      "category": "play",
+      "kind": "childrens-play",
+      "rect": {
+        "x0": -67.5,
+        "x1": -47.5,
+        "z0": 9.5,
+        "z1": 50.5
+      },
+      "center": [
+        -57.5,
+        30
+      ],
+      "dimensions": {
+        "widthM": 20,
+        "depthM": 41,
+        "heightM": 4.2
+      },
+      "labelAt": [
+        -57.5,
+        30
+      ],
+      "cameraFrame": {
+        "target": [
+          -57.5,
+          2,
+          30
+        ],
+        "position": [
+          -28.9,
+          30,
+          63.44
+        ]
+      }
+    },
+    {
+      "id": "gazebo",
+      "number": 21,
+      "name": "Gazebo",
+      "category": "leisure",
+      "kind": "gazebo",
+      "rect": {
+        "x0": 59.5,
+        "x1": 64.5,
+        "z0": 23.5,
+        "z1": 28.5
+      },
+      "center": [
+        62,
+        26
+      ],
+      "dimensions": {
+        "widthM": 4.6,
+        "depthM": 4.6,
+        "heightM": 3.9
+      },
+      "labelAt": [
+        62,
+        26
+      ],
+      "cameraFrame": {
+        "target": [
+          62,
+          2,
+          26
+        ],
+        "position": [
+          83.02,
+          18,
+          44.5
+        ]
+      },
+      "meta": {
+        "instances": [
+          {
+            "cx": 62,
+            "cz": 26,
+            "sizeM": 4.6
+          },
+          {
+            "cx": -57.5,
+            "cz": 100.2,
+            "sizeM": 4.6
+          },
+          {
+            "cx": -61.5,
+            "cz": 54.8,
+            "sizeM": 4.6
+          }
+        ]
+      }
+    },
+    {
+      "id": "outdoor-gym",
+      "number": 23,
+      "name": "Outdoor Gym",
+      "category": "sports",
+      "kind": "outdoor-gym",
+      "rect": {
+        "x0": -38.5,
+        "x1": -26.5,
+        "z0": 50.2,
+        "z1": 56.2
+      },
+      "center": [
+        -32.5,
+        53.2
+      ],
+      "dimensions": {
+        "widthM": 12,
+        "depthM": 6,
+        "heightM": 2.5
+      },
+      "labelAt": [
+        -32.5,
+        53.2
+      ],
+      "cameraFrame": {
+        "target": [
+          -32.5,
+          2,
+          53.2
+        ],
+        "position": [
+          -20.77,
+          18,
+          76.4
+        ]
+      }
+    },
+    {
+      "id": "bicycle-parking",
+      "number": 24,
+      "name": "Bicycle Parking Lots",
+      "category": "utility",
+      "kind": "bicycle-parking",
+      "rect": {
+        "x0": -67.5,
+        "x1": -61,
+        "z0": 2,
+        "z1": 4.8
+      },
+      "center": [
+        -64.2,
+        3.4
+      ],
+      "dimensions": {
+        "widthM": 6.5,
+        "depthM": 2.8,
+        "heightM": 2.4
+      },
+      "labelAt": [
+        -64.2,
+        3.4
+      ],
+      "cameraFrame": {
+        "target": [
+          -64.2,
+          2,
+          3.4
+        ],
+        "position": [
+          -52.14,
+          16,
+          24.15
+        ]
+      },
+      "meta": {
+        "occupancyRatio": 0.3,
+        "instances": [
+          {
+            "cx": -64.2,
+            "cz": 3.4,
+            "w": 6.5,
+            "d": 2.6,
+            "rotDeg": 0,
+            "racks": 10
+          },
+          {
+            "cx": -64.5,
+            "cz": 57.2,
+            "w": 6.5,
+            "d": 2.6,
+            "rotDeg": 0,
+            "racks": 10
+          },
+          {
+            "cx": 5.5,
+            "cz": -99.5,
+            "w": 6.5,
+            "d": 2.6,
+            "rotDeg": 0,
+            "racks": 10
+          }
+        ]
+      }
+    },
+    {
+      "id": "rwh-pond",
+      "number": 26,
+      "name": "Rainwater Harvesting Pond",
+      "category": "nature",
+      "kind": "rwh-pond",
+      "rect": {
+        "x0": -262,
+        "x1": -218,
+        "z0": -49.5,
+        "z1": 1.5
+      },
+      "polygon": [
+        [
+          -240.24,
+          -49.23
+        ],
+        [
+          -229.96,
+          -44.09
+        ],
+        [
+          -222.61,
+          -32.34
+        ],
+        [
+          -220.41,
+          -17.65
+        ],
+        [
+          -223.35,
+          -3.7
+        ],
+        [
+          -234.36,
+          2.17
+        ],
+        [
+          -249.05,
+          1.44
+        ],
+        [
+          -259.33,
+          -6.64
+        ],
+        [
+          -262.27,
+          -19.86
+        ],
+        [
+          -259.33,
+          -35.28
+        ],
+        [
+          -251.25,
+          -46.29
+        ]
+      ],
+      "center": [
+        -240,
+        -24
+      ],
+      "dimensions": {
+        "widthM": 44,
+        "depthM": 51,
+        "heightM": 6.5
+      },
+      "labelAt": [
+        -237,
+        -23
+      ],
+      "cameraFrame": {
+        "target": [
+          -240,
+          2,
+          -24
+        ],
+        "position": [
+          -271.16,
+          40,
+          29.6
+        ]
+      },
+      "meta": {
+        "islandPolygon": [
+          [
+            -249.42,
+            -20.96
+          ],
+          [
+            -243.54,
+            -20.22
+          ],
+          [
+            -237.3,
+            -26.83
+          ],
+          [
+            -237.67,
+            -32.34
+          ],
+          [
+            -243.54,
+            -32.71
+          ],
+          [
+            -249.78,
+            -26.46
+          ]
+        ],
+        "bridgeFrom": [
+          -258.5,
+          -16
+        ],
+        "bridgeTo": [
+          -245.5,
+          -24.5
+        ]
+      }
+    },
+    {
+      "id": "wooded-area",
+      "number": 27,
+      "name": "Wooded Area",
+      "category": "nature",
+      "kind": "wooded-area",
+      "rect": {
+        "x0": -233,
+        "x1": -206,
+        "z0": -92,
+        "z1": -53
+      },
+      "center": [
+        -219.5,
+        -72.5
+      ],
+      "dimensions": {
+        "widthM": 27,
+        "depthM": 39,
+        "heightM": 11.5
+      },
+      "labelAt": [
+        -219.5,
+        -72.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -224,
+          2,
+          -76
+        ],
+        "position": [
+          -254.93,
+          38,
+          -29.32
+        ]
+      }
+    },
+    {
+      "id": "camping-site",
+      "number": 28,
+      "name": "Outdoor Camping Site",
+      "category": "nature",
+      "kind": "camping-site",
+      "rect": {
+        "x0": -268,
+        "x1": -246,
+        "z0": -111,
+        "z1": -86
+      },
+      "center": [
+        -257,
+        -98.5
+      ],
+      "dimensions": {
+        "widthM": 22,
+        "depthM": 25,
+        "heightM": 2.2
+      },
+      "labelAt": [
+        -257,
+        -98.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -257,
+          2,
+          -98.5
+        ],
+        "position": [
+          -281,
+          26,
+          -66.5
+        ]
+      },
+      "meta": {
+        "pads": [
+          [
+            -261.5,
+            -104.5
+          ],
+          [
+            -252.5,
+            -102
+          ],
+          [
+            -261,
+            -94
+          ],
+          [
+            -252.5,
+            -91
+          ]
+        ]
+      }
+    },
+    {
+      "id": "hammock-garden",
+      "number": 29,
+      "name": "Hammock Garden",
+      "category": "leisure",
+      "kind": "hammock-garden",
+      "rect": {
+        "x0": -265,
+        "x1": -245,
+        "z0": -83.5,
+        "z1": -61.5
+      },
+      "center": [
+        -255,
+        -72.5
+      ],
+      "dimensions": {
+        "widthM": 20,
+        "depthM": 22,
+        "heightM": 2.5
+      },
+      "labelAt": [
+        -255,
+        -72.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -255,
+          2,
+          -72.5
+        ],
+        "position": [
+          -276.6,
+          24,
+          -43.7
+        ]
+      }
+    },
+    {
+      "id": "pet-park",
+      "number": 30,
+      "name": "Pet Park",
+      "category": "play",
+      "kind": "pet-park",
+      "rect": {
+        "x0": -244,
+        "x1": -233.5,
+        "z0": -79,
+        "z1": -62
+      },
+      "center": [
+        -238.8,
+        -70.5
+      ],
+      "dimensions": {
+        "widthM": 10.5,
+        "depthM": 17,
+        "heightM": 1.6
+      },
+      "labelAt": [
+        -238.8,
+        -70.5
+      ],
+      "cameraFrame": {
+        "target": [
+          -238.8,
+          2,
+          -70.5
+        ],
+        "position": [
+          -252.34,
+          20,
+          -43.73
+        ]
+      }
+    },
+    {
+      "id": "orchard",
+      "number": 31,
+      "name": "Orchard",
+      "category": "nature",
+      "kind": "orchard",
+      "rect": {
+        "x0": -300,
+        "x1": -263.5,
+        "z0": -34,
+        "z1": 1.5
+      },
+      "center": [
+        -281.8,
+        -16.2
+      ],
+      "dimensions": {
+        "widthM": 36.5,
+        "depthM": 35.5,
+        "heightM": 4.5
+      },
+      "labelAt": [
+        -281.8,
+        -16.2
+      ],
+      "cameraFrame": {
+        "target": [
+          -281.8,
+          2,
+          -16.2
+        ],
+        "position": [
+          -316.9,
+          32,
+          19.41
+        ]
+      }
+    }
+  ],
+  "parkingClusters": [
+    {
+      "id": "park-1",
+      "x0": -109.97,
+      "x1": -104.24,
+      "z0": 18.77,
+      "z1": 53.57,
+      "stalls": 13,
+      "orientation": "N-S"
+    },
+    {
+      "id": "park-2",
+      "x0": -160.64,
+      "x1": -154.91,
+      "z0": -82.57,
+      "z1": -32.78,
+      "stalls": 19,
+      "orientation": "N-S"
+    },
+    {
+      "id": "park-3",
+      "x0": 29.25,
+      "x1": 34.54,
+      "z0": -75.96,
+      "z1": -17.8,
+      "stalls": 22,
+      "orientation": "N-S"
+    },
+    {
+      "id": "park-4",
+      "x0": -68.12,
+      "x1": -62.83,
+      "z0": 72.52,
+      "z1": 80.01,
+      "stalls": 3,
+      "orientation": "N-S"
+    },
+    {
+      "id": "park-5",
+      "x0": -71.64,
+      "x1": -50.49,
+      "z0": -10.75,
+      "z1": -5.46,
+      "stalls": 8,
+      "orientation": "E-W"
+    },
+    {
+      "id": "park-6",
+      "x0": -109.97,
+      "x1": -104.24,
+      "z0": 107.33,
+      "z1": 120.1,
+      "stalls": 5,
+      "orientation": "N-S"
+    },
+    {
+      "id": "park-7",
+      "x0": -160.64,
+      "x1": -154.91,
+      "z0": -98.43,
+      "z1": -90.94,
+      "stalls": 3,
+      "orientation": "N-S"
+    },
+    {
+      "id": "park-8",
+      "x0": -147.42,
+      "x1": -144.78,
+      "z0": -96.22,
+      "z1": -90.5,
+      "stalls": 2,
+      "orientation": "N-S"
+    },
+    {
+      "id": "park-9",
+      "x0": -104.24,
+      "x1": -72.96,
+      "z0": 124.07,
+      "z1": 129.8,
+      "stalls": 12,
+      "orientation": "E-W"
+    },
+    {
+      "id": "park-10",
+      "x0": 19.12,
+      "x1": 24.41,
+      "z0": 15.24,
+      "z1": 40.36,
+      "stalls": 9,
+      "orientation": "N-S"
+    },
+    {
+      "id": "park-11",
+      "x0": -74.29,
+      "x1": -59.31,
+      "z0": -109,
+      "z1": -103.71,
+      "stalls": 6,
+      "orientation": "E-W"
+    },
+    {
+      "id": "park-12",
+      "x0": -3.79,
+      "x1": 8.54,
+      "z0": -110.76,
+      "z1": -105.03,
+      "stalls": 5,
+      "orientation": "E-W"
+    },
+    {
+      "id": "park-13",
+      "x0": -189.72,
+      "x1": -161.08,
+      "z0": -111.2,
+      "z1": -105.92,
+      "stalls": 11,
+      "orientation": "E-W"
+    },
+    {
+      "id": "park-14",
+      "x0": -139.05,
+      "x1": -119.66,
+      "z0": -96.22,
+      "z1": -90.5,
+      "stalls": 7,
+      "orientation": "E-W"
+    },
+    {
+      "id": "park-15",
+      "x0": 19.12,
+      "x1": 24.41,
+      "z0": 7.75,
+      "z1": 10.4,
+      "stalls": 2,
+      "orientation": "E-W"
+    },
+    {
+      "id": "park-16",
+      "x0": 13.83,
+      "x1": 19.12,
+      "z0": -104.59,
+      "z1": -87.41,
+      "stalls": 6,
+      "orientation": "N-S"
+    }
+  ],
+  "serviceYards": [
+    {
+      "id": "svc-nw-reserve",
+      "name": "Provision for Services (NW Reserve)",
+      "kind": "civic-reserve",
+      "x0": -235.1,
+      "x1": -203.52,
+      "z0": -113.11,
+      "z1": -87.41
+    },
+    {
+      "id": "svc-club-dg",
+      "name": "Clubhouse DG & Transformer Yard",
+      "kind": "dg",
+      "x0": -201.69,
+      "x1": -186.63,
+      "z0": -115.32,
+      "z1": -109.81
+    },
+    {
+      "id": "svc-trafo-1",
+      "name": "Transformer Yard 1 (Towers A, B & H)",
+      "kind": "transformer",
+      "x0": -160.57,
+      "x1": -142.94,
+      "z0": -115.32,
+      "z1": -107.97
+    },
+    {
+      "id": "svc-gas-bank",
+      "name": "Gas Bank (North Service Bay)",
+      "kind": "gas-bank",
+      "x0": -56.66,
+      "x1": -39.77,
+      "z0": -113.85,
+      "z1": -107.24
+    },
+    {
+      "id": "svc-trafo-2",
+      "name": "Transformer Yard 2 (Towers B & C)",
+      "kind": "transformer",
+      "x0": 36.23,
+      "x1": 40.63,
+      "z0": -59.14,
+      "z1": -52.17
+    },
+    {
+      "id": "svc-trafo-3",
+      "name": "Transformer Yard 3 (Towers D & E)",
+      "kind": "transformer",
+      "x0": 25.21,
+      "x1": 33.29,
+      "z0": 51.37,
+      "z1": 57.98
+    }
+  ],
+  "walkways": [
+    {
+      "id": "walk-north-spine-top",
+      "kind": "spine",
+      "widthM": 2.6,
+      "points": [
+        [
+          -108,
+          -71.5
+        ],
+        [
+          -86,
+          -69.5
+        ],
+        [
+          -64,
+          -71.5
+        ],
+        [
+          -40,
+          -69.5
+        ],
+        [
+          -14,
+          -71.5
+        ]
+      ]
+    },
+    {
+      "id": "walk-north-spine-bot",
+      "kind": "spine",
+      "widthM": 2.6,
+      "points": [
+        [
+          -108,
+          -42
+        ],
+        [
+          -82,
+          -44.2
+        ],
+        [
+          -56,
+          -41.8
+        ],
+        [
+          -32,
+          -43.8
+        ],
+        [
+          -14,
+          -40.5
+        ]
+      ]
+    },
+    {
+      "id": "walk-courtyard-link",
+      "kind": "spine",
+      "widthM": 2.4,
+      "points": [
+        [
+          -18,
+          -42
+        ],
+        [
+          -16,
+          -14
+        ],
+        [
+          -17.5,
+          16
+        ],
+        [
+          -18,
+          50
+        ]
+      ]
+    },
+    {
+      "id": "walk-pond-loop",
+      "kind": "trail",
+      "widthM": 2.2,
+      "points": [
+        [
+          -286,
+          3
+        ],
+        [
+          -264,
+          4.5
+        ],
+        [
+          -220,
+          3.5
+        ],
+        [
+          -214,
+          -25
+        ],
+        [
+          -226,
+          -52
+        ],
+        [
+          -256,
+          -55
+        ],
+        [
+          -266,
+          -28
+        ],
+        [
+          -264,
+          4.5
+        ]
+      ]
+    },
+    {
+      "id": "walk-wooded-loop",
+      "kind": "trail",
+      "widthM": 2,
+      "points": [
+        [
+          -256,
+          -55
+        ],
+        [
+          -267,
+          -76
+        ],
+        [
+          -266,
+          -104
+        ],
+        [
+          -255,
+          -112
+        ],
+        [
+          -245,
+          -96
+        ],
+        [
+          -244,
+          -66
+        ],
+        [
+          -228,
+          -56
         ]
       ]
     }

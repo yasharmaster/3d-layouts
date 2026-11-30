@@ -1,8 +1,18 @@
 import type { Layer, LayerContext } from '../core/Layer';
-import type { SiteData } from '../core/types';
+import type { CampusSiteData, SiteData } from '../core/types';
+import { unitFflM } from '../config/layoutConfig';
 import { buildCampusSite, type SiteRendererHandle } from './site/CampusSiteRenderer';
 import { buildPlotSite } from './site/PlotSiteRenderer';
 import type { SunHoursLayer } from './SunHoursLayer';
+import {
+  buildCampusZonePresets,
+  groupCampusAmenities,
+  resolveWorldCameraFrame,
+} from '../ui/campusExplorerState';
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
+}
 
 /**
  * Surrounding site context & sun occluders.
@@ -23,7 +33,7 @@ export class SiteLayer implements Layer {
     ctx.scene.add(this.handle.group);
 
     const siteToggleName = site.kind === 'plot' ? 'Neighbours & West road' : 'Site & neighbouring towers';
-    const labelToggleName = site.kind === 'plot' ? 'Neighbour & road labels' : 'Campus tower/court labels';
+    const labelToggleName = site.kind === 'plot' ? 'Neighbour & road labels' : 'Campus tower & landmark labels';
 
     ctx.ui.addToggle('layers-toggles', {
       label: siteToggleName,
@@ -43,6 +53,79 @@ export class SiteLayer implements Layer {
         if (this.handle) this.handle.labelsGroup.visible = v;
       },
     });
+
+    if (site.kind !== 'plot' && site.amenities?.length) {
+      ctx.ui.addToggle('layers-toggles', {
+        label: 'Amenity pins (#1–#31)',
+        hint: 'Compact numbered badges shown in Campus orbit view',
+        value: true,
+        onChange: (v) => {
+          this.handle?.setAmenityPinsEnabled?.(v);
+        },
+      });
+      this.mountCampusAmenitiesExplorer(ctx, site);
+    }
+  }
+
+  private mountCampusAmenitiesExplorer(ctx: LayerContext, site: CampusSiteData): void {
+    const groups = groupCampusAmenities(site);
+    const totalCount = groups.reduce((s, g) => s + g.items.length, 0);
+    if (totalCount === 0) return;
+
+    const yGnd = -unitFflM(ctx.config.building);
+    const slot = ctx.ui.getSlot('explore-extra');
+    const details = document.createElement('details');
+    details.className = 'ins-details campus-explorer';
+
+    const summary = document.createElement('summary');
+    summary.textContent = `Campus amenities (${totalCount})`;
+    details.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'ins-details-body campus-explorer-body';
+
+    // Quick Zone Camera Presets
+    const presetsRow = document.createElement('div');
+    presetsRow.className = 'campus-zone-chips';
+    for (const preset of buildCampusZonePresets()) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'campus-zone-chip';
+      chip.textContent = preset.label;
+      chip.addEventListener('click', () => {
+        ctx.bus.emit('orbit:frame', resolveWorldCameraFrame(preset.cameraFrame, yGnd));
+      });
+      presetsRow.appendChild(chip);
+    }
+    body.appendChild(presetsRow);
+
+    // Grouped clickable list of all 31 numbered Master Plan amenities
+    for (const grp of groups) {
+      const heading = document.createElement('div');
+      heading.className = 'campus-group-title';
+      heading.innerHTML = `<span class="campus-group-dot" style="background:${grp.meta.color}"></span>${esc(grp.meta.title)}`;
+      body.appendChild(heading);
+
+      const list = document.createElement('div');
+      list.className = 'campus-amenity-list';
+      for (const item of grp.items) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'campus-amenity-btn';
+        btn.innerHTML =
+          `<span class="campus-pin-badge" style="background:${item.badgeColor}">${item.number}</span>` +
+          `<span class="campus-amenity-name">${esc(item.name)}</span>` +
+          `<span class="vp-arrow" aria-hidden="true">→</span>`;
+        btn.addEventListener('click', () => {
+          ctx.bus.emit('orbit:frame', resolveWorldCameraFrame(item.cameraFrame, yGnd));
+        });
+        list.appendChild(btn);
+      }
+      body.appendChild(list);
+    }
+
+    details.appendChild(body);
+    slot.prepend(details);
   }
 
   update(): void {

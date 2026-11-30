@@ -3,6 +3,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Layer, LayerContext } from '../core/Layer';
 import { localMidnight, solarPosition, sunDirectionPlan, sunTimes } from '../sun/solarPosition';
 import { isMobileGpu, recommendedShadowMapSize } from '../ui/device';
+import { computeCampusShadowBounds } from './site/amenities/amenityMath';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -221,10 +222,11 @@ export class SunLayer implements Layer {
     if (!force && wide === this.wideShadow) return;
     this.wideShadow = wide;
     const isHighRise = this.ctx.config.building.totalFloors >= 10;
-    const target = wide && isHighRise ? new THREE.Vector3(-55, -24, -20) : this.center;
-    const half = wide ? (isHighRise ? 220 : 48) : 22;
+    const campusBounds = wide && isHighRise ? computeCampusShadowBounds(this.ctx.world.campusBoundary, -24) : null;
+    const target = campusBounds ? new THREE.Vector3(...campusBounds.target) : this.center;
+    const half = wide ? (campusBounds ? campusBounds.half : 48) : 22;
     this.light.target.position.copy(target);
-    this.light.position.copy(target).addScaledVector(this.lastSunVec, 380);
+    this.light.position.copy(target).addScaledVector(this.lastSunVec, 420);
     const cam = this.light.shadow.camera;
     cam.left = -half;
     cam.right = half;

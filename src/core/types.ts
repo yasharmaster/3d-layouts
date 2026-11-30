@@ -173,12 +173,110 @@ export interface SiteClubhouse {
   boxes: PlanRect[];
   labelAt: [number, number];
   swimmingPool: PlanRect & { name: string; deck: PlanRect };
+  /** Optional shallow Kid's Pool adjacent to the main swimming pool deck. */
+  kidsPool?: PlanRect & { name?: string };
+  /** Optional outdoor café / lounge seating terrace along the southern pool court. */
+  outdoorSeating?: PlanRect;
+  /** Optional rooftop Party Terrace footprint on the Clubhouse roof slab. */
+  partyTerrace?: PlanRect;
+  /** Optional curved western pool veranda & portico canopy footprints. */
+  verandaPolygons?: [number, number][][];
 }
+
+/** Orbit camera framing relative to campus ground level (`y` = height above `yGnd` in metres). */
+export interface CampusCameraFrame {
+  target: [number, number, number];
+  position: [number, number, number];
+}
+
+export type SiteCourtKind = 'futsal' | 'cricket' | 'tennis' | 'basketball' | 'beach-volleyball' | 'skating';
 
 export interface SiteCourt extends PlanRect {
   id: string;
+  /** Official Master Plan Legend number (e.g. 17 Tennis, 18 Basketball, 19 Beach Volleyball, 20 Futsal, 22 Cricket, 25 Skating). */
+  number?: number;
   name: string;
-  kind: 'futsal' | 'cricket' | 'tennis' | 'basketball';
+  kind: SiteCourtKind;
+  /** Optional plan rotation in degrees (clockwise in plan X–Z, e.g. -35.2° for diagonal Cricket Practice Nets). */
+  rotationDeg?: number;
+  cameraFrame?: CampusCameraFrame;
+}
+
+export type SiteAmenityCategory = 'entry' | 'sports' | 'play' | 'leisure' | 'nature' | 'community' | 'utility';
+
+export type SiteAmenityKind =
+  | 'arrival-plaza'
+  | 'security-cabin'
+  | 'clock-tower'
+  | 'car-parking'
+  | 'services'
+  | 'tropical-island'
+  | 'senior-court'
+  | 'reflexology'
+  | 'leisure-pavilion'
+  | 'butterfly-garden'
+  | 'tot-lot'
+  | 'cognitive-play'
+  | 'flag-post'
+  | 'community-gathering'
+  | 'amphitheatre'
+  | 'childrens-play'
+  | 'gazebo'
+  | 'outdoor-gym'
+  | 'bicycle-parking'
+  | 'rwh-pond'
+  | 'wooded-area'
+  | 'camping-site'
+  | 'hammock-garden'
+  | 'pet-park'
+  | 'orchard';
+
+export interface SiteAmenity {
+  id: string;
+  /** Official Master Plan Legend number (1..31). */
+  number: number;
+  name: string;
+  category: SiteAmenityCategory;
+  kind: SiteAmenityKind;
+  /** Axis-aligned footprint rectangle in local metres (optional if polygon/center is used). */
+  rect?: PlanRect;
+  /** Plan polygon footprint in local metres for irregular / organic amenities. */
+  polygon?: [number, number][];
+  /** Centre anchor [x, z] in local metres. */
+  center?: [number, number];
+  /** Optional plan rotation in degrees. */
+  rotationDeg?: number;
+  /** Explicit CAD or modeled dimensions (metres) for inspection and tests. */
+  dimensions?: {
+    widthM?: number;
+    depthM?: number;
+    heightM?: number;
+  };
+  /** Anchor [x, z] for the compact numbered pin badge. */
+  labelAt: [number, number];
+  /** Curated Orbit camera preset (y relative to ground level `yGnd`). */
+  cameraFrame?: CampusCameraFrame;
+  /** Optional structured parameters for procedural builders (sub-rects, island polygon, etc.). */
+  meta?: Record<string, unknown>;
+}
+
+export interface SiteParkingCluster extends PlanRect {
+  id: string;
+  stalls: number;
+  orientation: 'N-S' | 'E-W';
+}
+
+export interface SiteServiceYard extends PlanRect {
+  id: string;
+  name: string;
+  kind: 'transformer' | 'dg' | 'gas-bank' | 'civic-reserve';
+}
+
+export interface SiteWalkway {
+  id: string;
+  kind: 'spine' | 'trail' | 'boardwalk' | 'plaza';
+  widthM: number;
+  points: [number, number][];
 }
 
 export interface SiteZone {
@@ -218,6 +316,14 @@ export interface CampusSiteData {
   };
   courts: SiteCourt[];
   zones: SiteZone[];
+  /** Optional Master Plan amenities (numbers 1..31 alongside courts). */
+  amenities?: SiteAmenity[];
+  /** Optional CAD-extracted surface visitor car-parking clusters (#4). */
+  parkingClusters?: SiteParkingCluster[];
+  /** Optional CAD-extracted electrical / DG / civic service compounds (#5). */
+  serviceYards?: SiteServiceYard[];
+  /** Optional campus footpaths, spine promenades, and woodland trails. */
+  walkways?: SiteWalkway[];
 }
 
 export interface PlotNeighbour extends PlanRect {

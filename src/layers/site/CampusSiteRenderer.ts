@@ -1,14 +1,25 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { LayerContext } from '../../core/Layer';
-import type { CampusSiteData, SiteCourt } from '../../core/types';
+import type { CampusSiteData, SiteWalkway } from '../../core/types';
 import { roofLevelM, unitFflM, type ExteriorPaletteConfig } from '../../config/layoutConfig';
 import { buildCampusOccluders, ROOF_PARAPET_M, siteLevelOptionsFromBuilding } from '../../geometry/siteOccluders';
 import { pointInPolygon } from '../../geometry/collision';
+import { isExcludedFromGenericTrees, mulberry32, normalizeRect } from './amenities/amenityMath';
+import { createCampusMaterials, type CampusMaterialLibrary } from './amenities/sharedMaterials';
+import { buildCampusAmenities } from './amenities/index';
+import {
+  buildCampusAmenityEntries,
+  buildCampusZonePresets,
+  resolveWorldCameraFrame,
+  shouldShowAmenityPins,
+} from '../../ui/campusExplorerState';
 
 export interface SiteRendererHandle {
   group: THREE.Group;
   labelsGroup: THREE.Group;
+  amenityPinsGroup?: THREE.Group;
+  setAmenityPinsEnabled?: (enabled: boolean) => void;
   update?: () => void;
 }
 
@@ -222,89 +233,182 @@ function createClubhouseFacadeTexture(palette: ExteriorPaletteConfig): THREE.Can
   return tex;
 }
 
-function createCourtTexture(kind: SiteCourt['kind']): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 512;
-  const g = c.getContext('2d')!;
-  const bg =
-    kind === 'futsal'
-      ? '#2f8a4c'
-      : kind === 'cricket'
-        ? '#3f7d44'
-        : kind === 'tennis'
-          ? '#2e6f57'
-          : '#b85c3b';
-  g.fillStyle = bg;
-  g.fillRect(0, 0, 256, 512);
-  g.strokeStyle = 'rgba(255,255,255,0.88)';
-  g.lineWidth = 4;
+function buildWalkwayRibbons(walkways: SiteWalkway[], yGnd: number, mats: CampusMaterialLibrary): THREE.Group {
+  const grp = new THREE.Group();
+  grp.name = 'site:walkways';
+  const spineGeos: THREE.BufferGeometry[] = [];
+  const trailGeos: THREE.BufferGeometry[] = [];
 
-  if (kind === 'futsal') {
-    g.fillStyle = 'rgba(255,255,255,0.06)';
-    for (let y = 24; y < 488; y += 64) g.fillRect(20, y, 216, 32);
-    g.strokeRect(20, 24, 216, 464);
-    g.beginPath();
-    g.moveTo(20, 256);
-    g.lineTo(236, 256);
-    g.stroke();
-    g.beginPath();
-    g.arc(128, 256, 38, 0, Math.PI * 2);
-    g.stroke();
-    g.beginPath();
-    g.arc(128, 24, 58, 0.15 * Math.PI, 0.85 * Math.PI);
-    g.stroke();
-    g.beginPath();
-    g.arc(128, 488, 58, 1.15 * Math.PI, 1.85 * Math.PI);
-    g.stroke();
-  } else if (kind === 'tennis') {
-    g.fillStyle = '#3b7c63';
-    g.fillRect(28, 36, 200, 440);
-    g.strokeRect(28, 36, 200, 440);
-    g.strokeRect(52, 36, 152, 440);
-    g.beginPath();
-    g.moveTo(52, 146);
-    g.lineTo(204, 146);
-    g.moveTo(52, 366);
-    g.lineTo(204, 366);
-    g.moveTo(128, 146);
-    g.lineTo(128, 366);
-    g.moveTo(22, 256);
-    g.lineTo(234, 256);
-    g.stroke();
-  } else if (kind === 'basketball') {
-    g.strokeRect(24, 28, 208, 456);
-    g.beginPath();
-    g.moveTo(24, 256);
-    g.lineTo(232, 256);
-    g.stroke();
-    g.beginPath();
-    g.arc(128, 256, 34, 0, Math.PI * 2);
-    g.stroke();
-    g.strokeRect(84, 28, 88, 96);
-    g.strokeRect(84, 388, 88, 96);
-    g.beginPath();
-    g.arc(128, 64, 76, 0.08 * Math.PI, 0.92 * Math.PI);
-    g.stroke();
-    g.beginPath();
-    g.arc(128, 448, 76, 1.08 * Math.PI, 1.92 * Math.PI);
-    g.stroke();
-  } else {
-    g.fillStyle = '#c8ad7f';
-    g.fillRect(88, 48, 80, 416);
-    g.strokeRect(24, 24, 208, 464);
-    g.beginPath();
-    g.moveTo(76, 92);
-    g.lineTo(180, 92);
-    g.moveTo(76, 420);
-    g.lineTo(180, 420);
-    g.stroke();
+  for (const w of walkways) {
+    const target = w.kind === 'spine' || w.kind === 'plaza' ? spineGeos : trailGeos;
+    const y = yGnd + (w.kind === 'spine' ? 0.13 : 0.06);
+    for (let i = 0; i < w.points.length - 1; i++) {
+      const [x0, z0] = w.points[i];
+      const [x1, z1] = w.points[i + 1];
+      const dx = x1 - x0;
+      const dz = z1 - z0;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.05) continue;
+      const seg = new THREE.PlaneGeometry(len + w.widthM * 0.45, w.widthM).toNonIndexed();
+      seg.rotateX(-Math.PI / 2);
+      seg.rotateY(-Math.atan2(dz, dx));
+      seg.translate((x0 + x1) / 2, y, (z0 + z1) / 2);
+      target.push(seg);
+    }
   }
 
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
-  return tex;
+  if (spineGeos.length > 0) {
+    const m = new THREE.Mesh(mergeGeometries(spineGeos), mats.walkwaySpine);
+    m.receiveShadow = true;
+    grp.add(m);
+  }
+  if (trailGeos.length > 0) {
+    const m = new THREE.Mesh(mergeGeometries(trailGeos), mats.walkwayTrail);
+    m.receiveShadow = true;
+    grp.add(m);
+  }
+  return grp;
+}
+
+/** Clubhouse architectural upgrades: curved west pool veranda, Kid's Pool, poolside loungers & Rooftop Party Terrace. */
+export function buildClubhouseExtras(
+  club: CampusSiteData['clubhouse'],
+  yGnd: number,
+  mats: CampusMaterialLibrary,
+): THREE.Group {
+  const grp = new THREE.Group();
+  grp.name = 'site:clubhouse-extras';
+
+  const bronzeGeos: THREE.BufferGeometry[] = [];
+  const deckGeos: THREE.BufferGeometry[] = [];
+  const timberGeos: THREE.BufferGeometry[] = [];
+  const canvasGeos: THREE.BufferGeometry[] = [];
+  const greenGeos: THREE.BufferGeometry[] = [];
+
+  const pushBox = (arr: THREE.BufferGeometry[], w: number, h: number, d: number, x: number, y: number, z: number) => {
+    const g = new THREE.BoxGeometry(w, h, d).toNonIndexed();
+    g.translate(x, y, z);
+    arr.push(g);
+  };
+
+  // 1. Curved western pool veranda & south portico canopy slabs + slender support columns
+  for (const poly of club.verandaPolygons ?? []) {
+    const slab = new THREE.ExtrudeGeometry(shapeFromPlan(poly), { depth: 0.35, bevelEnabled: false });
+    slab.rotateX(-Math.PI / 2);
+    slab.translate(0, yGnd + 4.2, 0);
+    const slabMesh = new THREE.Mesh(slab, mats.sandstone);
+    slabMesh.castShadow = true;
+    slabMesh.receiveShadow = true;
+    grp.add(slabMesh);
+
+    for (let i = 0; i < poly.length; i += 2) {
+      const [px, pz] = poly[i];
+      pushBox(bronzeGeos, 0.28, 4.2, 0.28, px, yGnd + 2.1, pz);
+    }
+  }
+
+  // 2. Poolside deck kerb, loungers & umbrellas along the 25 × 9 m main swimming pool
+  const sp = normalizeRect(club.swimmingPool);
+  const deck = normalizeRect(club.swimmingPool.deck);
+  for (let i = 0; i < 6; i++) {
+    const lx = sp.x0 + 2.5 + i * 3.8;
+    const lz = sp.z0 - 1.4;
+    if (lx < deck.x1 - 1.5) {
+      pushBox(timberGeos, 0.85, 0.32, 1.9, lx, yGnd + 0.34, lz);
+      if (i % 2 === 0) {
+        pushBox(bronzeGeos, 0.08, 2.35, 0.08, lx + 1.1, yGnd + 1.34, lz);
+        const cone = new THREE.ConeGeometry(1.45, 0.55, 6).toNonIndexed();
+        cone.translate(lx + 1.1, yGnd + 2.55, lz);
+        canvasGeos.push(cone);
+      }
+    }
+  }
+
+  // 3. Kid's Pool adjacent south-west of main swimming pool
+  if (club.kidsPool) {
+    const kp = normalizeRect(club.kidsPool);
+    const kw = kp.x1 - kp.x0;
+    const kd = kp.z1 - kp.z0;
+    const kcx = (kp.x0 + kp.x1) / 2;
+    const kcz = (kp.z0 + kp.z1) / 2;
+    pushBox(deckGeos, kw + 2.2, 0.2, kd + 2.2, kcx, yGnd + 0.1, kcz);
+    const waterMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(kw, kd).rotateX(-Math.PI / 2),
+      mats.waterKidsPool,
+    );
+    waterMesh.position.set(kcx, yGnd + 0.23, kcz);
+    waterMesh.receiveShadow = true;
+    waterMesh.name = 'site:clubhouse:kids-pool';
+    grp.add(waterMesh);
+  }
+
+  // 4. Outdoor café seating terrace
+  if (club.outdoorSeating) {
+    const os = normalizeRect(club.outdoorSeating);
+    const ow = os.x1 - os.x0;
+    const od = os.z1 - os.z0;
+    const ocx = (os.x0 + os.x1) / 2;
+    const ocz = (os.z0 + os.z1) / 2;
+    pushBox(deckGeos, ow, 0.18, od, ocx, yGnd + 0.09, ocz);
+    for (let i = 0; i < 3; i++) {
+      const tz = os.z0 + 2.0 + i * ((od - 4.0) / 2);
+      pushBox(timberGeos, 1.3, 0.75, 1.3, ocx, yGnd + 0.55, tz);
+      pushBox(bronzeGeos, 0.07, 2.3, 0.07, ocx, yGnd + 1.33, tz);
+      const umb = new THREE.ConeGeometry(1.3, 0.45, 6).toNonIndexed();
+      umb.translate(ocx, yGnd + 2.52, tz);
+      canvasGeos.push(umb);
+    }
+  }
+
+  // 5. Rooftop Party Terrace (pergola lounge, timber deck & planters on Clubhouse roof slab)
+  if (club.partyTerrace) {
+    const pt = normalizeRect(club.partyTerrace);
+    const yRoof = yGnd + club.heightM;
+    const pw = pt.x1 - pt.x0;
+    const pd = pt.z1 - pt.z0;
+    const pcx = (pt.x0 + pt.x1) / 2;
+    const pcz = (pt.z0 + pt.z1) / 2;
+    pushBox(timberGeos, pw, 0.14, pd, pcx, yRoof + 0.07, pcz);
+
+    // Slatted open-air party pergola covering northern half of terrace
+    const pergW = Math.min(18, pw - 4);
+    const pergD = Math.min(12, pd * 0.48);
+    const pergZ = pt.z0 + pergD / 2 + 2.0;
+    const postH = 3.2;
+    for (const sx of [-1, 0, 1]) {
+      for (const sz of [-1, 1]) {
+        pushBox(bronzeGeos, 0.24, postH, 0.24, pcx + sx * (pergW / 2), yRoof + postH / 2, pergZ + sz * (pergD / 2));
+      }
+    }
+    pushBox(bronzeGeos, pergW + 0.6, 0.24, 0.28, pcx, yRoof + postH, pergZ - pergD / 2);
+    pushBox(bronzeGeos, pergW + 0.6, 0.24, 0.28, pcx, yRoof + postH, pergZ + pergD / 2);
+    for (let s = -4; s <= 4; s++) {
+      pushBox(timberGeos, 0.18, 0.16, pergD + 0.5, pcx + (s * pergW) / 9, yRoof + postH + 0.16, pergZ);
+    }
+
+    // Perimeter parapet planters + rooftop lounge seating
+    for (const side of [-1, 1]) {
+      pushBox(deckGeos, 1.1, 0.65, pd - 2.0, pcx + side * (pw / 2 - 0.6), yRoof + 0.42, pcz);
+      pushBox(greenGeos, 0.85, 0.55, pd - 2.4, pcx + side * (pw / 2 - 0.6), yRoof + 0.9, pcz);
+    }
+    // Counter bar & lounge benches
+    pushBox(timberGeos, 5.0, 1.05, 1.0, pcx, yRoof + 0.62, pt.z1 - 4.0);
+  }
+
+  const addMerged = (geos: THREE.BufferGeometry[], mat: THREE.Material, cast = true) => {
+    if (geos.length === 0) return;
+    const m = new THREE.Mesh(mergeGeometries(geos), mat);
+    m.castShadow = cast;
+    m.receiveShadow = true;
+    grp.add(m);
+  };
+  addMerged(deckGeos, mats.concreteDeck, false);
+  addMerged(bronzeGeos, mats.bronzeSteel, true);
+  addMerged(timberGeos, mats.timberTeak, true);
+  addMerged(canvasGeos, mats.canvasCream, true);
+  addMerged(greenGeos, mats.epdmSage, false);
+
+  return grp;
 }
 
 function shapeFromPlan(poly: [number, number][]): THREE.Shape {
@@ -495,16 +599,6 @@ function flatPlanMesh(poly: [number, number][], y: number, mat: THREE.Material):
   return m;
 }
 
-function mulberry32(seed: number): () => number {
-  return () => {
-    seed |= 0;
-    seed = (seed + 0x6d2b79f5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function makeLabel(text: string, x: number, y: number, z: number, bg: string, scale = 1): THREE.Sprite {
   const c = document.createElement('canvas');
   c.width = 512;
@@ -531,25 +625,65 @@ function makeLabel(text: string, x: number, y: number, z: number, bg: string, sc
   return s;
 }
 
+/** Compact color-coded circular numbered badge (`#1`..`#31`) for clutter-free Campus Overview pins. */
+function makeAmenityPin(num: number, x: number, y: number, z: number, bg: string): THREE.Sprite {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  // Soft drop halo
+  g.fillStyle = 'rgba(15, 23, 42, 0.28)';
+  g.beginPath();
+  g.arc(64, 68, 50, 0, Math.PI * 2);
+  g.fill();
+  // Colored circular badge with crisp white border
+  g.fillStyle = bg;
+  g.beginPath();
+  g.arc(64, 62, 48, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 7;
+  g.stroke();
+  g.fillStyle = '#ffffff';
+  g.font = '700 44px system-ui, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(String(num), 64, 64);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  s.scale.set(7.2, 7.2, 1);
+  s.position.set(x, y, z);
+  s.renderOrder = 7;
+  s.name = `site:pin:${num}`;
+  return s;
+}
+
 /** Multi-tower residential campus renderer (e.g. Brigade Sanctuary Towers A–H, Clubhouse, courts, lake, main road). */
 export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRendererHandle {
   const b = ctx.config.building;
   const group = new THREE.Group();
   const labelsGroup = new THREE.Group();
+  const amenityPinsGroup = new THREE.Group();
   group.name = 'site';
   labelsGroup.name = 'site:labels';
-  group.add(labelsGroup);
+  amenityPinsGroup.name = 'site:amenity-pins';
+  amenityPinsGroup.visible = false;
+  group.add(labelsGroup, amenityPinsGroup);
 
   const fogColor = ctx.config.fogColor ? new THREE.Color(ctx.config.fogColor) : new THREE.Color(0xcbd9e6);
   ctx.scene.fog = new THREE.FogExp2(fogColor, ctx.config.fogDensity ?? 0.00018);
 
   ctx.world.siteOccluders.push(...buildCampusOccluders(site, ctx.data, siteLevelOptionsFromBuilding(b)));
+  ctx.world.campusBoundary = site.siteBoundary;
 
   const yGnd = -unitFflM(b);
   const yRoof = roofLevelM(b) - unitFflM(b);
   const yParapetTop = yRoof + ROOF_PARAPET_M;
 
   const extPalette = ctx.config.exteriorPalette ?? DEFAULT_EXTERIOR_PALETTE;
+  const campusMats = createCampusMaterials(extPalette);
   const facadeTex = createTowerFacadeTexture(extPalette);
   const accentTex = createTerracottaCladdingTexture(extPalette);
   const clubTex = createClubhouseFacadeTexture(extPalette);
@@ -674,24 +808,21 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
   group.add(clubMesh);
   labelsGroup.add(makeLabel(club.name, club.labelAt[0], yGnd + club.heightM + 5, club.labelAt[1], '#334155'));
 
-  addRectPlane(club.swimmingPool.deck, yGnd + 0.16, new THREE.MeshStandardMaterial({ color: 0xd6cab4, roughness: 0.85 }));
-  addRectPlane(
-    club.swimmingPool,
-    yGnd + 0.24,
-    new THREE.MeshStandardMaterial({ color: 0x14a8e0, roughness: 0.12, metalness: 0.1 }),
-  );
+  addRectPlane(club.swimmingPool.deck, yGnd + 0.16, campusMats.concreteDeck);
+  addRectPlane(club.swimmingPool, yGnd + 0.24, campusMats.waterPool);
+  group.add(buildClubhouseExtras(club, yGnd, campusMats));
   labelsGroup.add(
     makeLabel(
       club.swimmingPool.name,
-      (club.swimmingPool.x0 + club.swimmingPool.x1) / 2,
-      yGnd + 5,
+      (club.swimmingPool.x0 + club.swimmingPool.x1) / 2 - 4,
+      yGnd + 8,
       (club.swimmingPool.z0 + club.swimmingPool.z1) / 2,
       '#0284c7',
-      0.75,
+      0.72,
     ),
   );
 
-  // Site parcel lawn, driveways, landscape zones & boundary kerb
+  // Site parcel lawn, driveways, landscape zones, walkways & boundary kerb
   group.add(
     flatPlanMesh(site.siteBoundary, yGnd - 0.18, new THREE.MeshStandardMaterial({ color: 0x628b48, roughness: 0.96 })),
   );
@@ -713,21 +844,29 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
     );
   }
 
+  if (site.walkways?.length) {
+    group.add(buildWalkwayRibbons(site.walkways, yGnd, campusMats));
+  }
+
   {
     const bndPts = [...site.siteBoundary, site.siteBoundary[0]].map(([x, z]) => new THREE.Vector3(x, yGnd + 0.35, z));
     group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bndPts), new THREE.LineBasicMaterial({ color: 0xd4cfc4 })));
   }
 
-  // Sports Courts
-  for (const court of site.courts) {
-    const m = addRectPlane(
-      court,
-      yGnd + 0.18,
-      new THREE.MeshStandardMaterial({ map: createCourtTexture(court.kind), roughness: 0.8 }),
-    );
-    m.name = `site:court:${court.id}`;
-    labelsGroup.add(
-      makeLabel(court.name, (court.x0 + court.x1) / 2, yGnd + 5, (court.z0 + court.z1) / 2, '#14532d', 0.75),
+  // All 31 Master Plan Amenities & 3D Sports Courts (material-batched + instanced)
+  const { group: amenitiesGroup } = buildCampusAmenities(site, yGnd, campusMats);
+  group.add(amenitiesGroup);
+
+  // Compact numbered circular pins (#1–#31), shown in Campus/far-orbit view
+  for (const entry of buildCampusAmenityEntries(site)) {
+    amenityPinsGroup.add(
+      makeAmenityPin(
+        entry.number,
+        entry.labelAt[0],
+        yGnd + entry.pinHeightAboveGroundM,
+        entry.labelAt[1],
+        entry.badgeColor,
+      ),
     );
   }
 
@@ -752,23 +891,8 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
   const wbCenter = site.waterBody.water.reduce((a, bPt) => [a[0] + bPt[0] / 4, a[1] + bPt[1] / 4], [0, 0]);
   labelsGroup.add(makeLabel(site.waterBody.name, wbCenter[0], yGnd + 7, wbCenter[1], '#0369a1', 0.85));
 
-  // Instanced 3D Trees
+  // Instanced 3D Trees (excluding all buildings, pools, courts, walkways, parking, service yards & active amenities)
   const rand = mulberry32(1625);
-  const allTowerBoxes = [
-    ...site.towers.flatMap((t) => t.boxes),
-    ...site.clubhouse.boxes,
-    site.clubhouse.swimmingPool.deck,
-    ...site.courts,
-  ];
-  const hitsBuildingOrCourt = (x: number, z: number, pad = 3.5) =>
-    allTowerBoxes.some(
-      (bx) =>
-        x >= Math.min(bx.x0, bx.x1) - pad &&
-        x <= Math.max(bx.x0, bx.x1) + pad &&
-        z >= Math.min(bx.z0, bx.z1) - pad &&
-        z <= Math.max(bx.z0, bx.z1) + pad,
-    );
-
   const positions: [number, number, number][] = [];
   const forestZone = site.zones.find((z) => z.id === 'sw-wooded');
   const gardenZone = site.zones.find((z) => z.id === 'arrival-garden');
@@ -776,11 +900,11 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
   for (let i = 0; i < 420; i++) {
     const x = -310 + rand() * 380;
     const z = -125 + rand() * 310;
-    if (hitsBuildingOrCourt(x, z, 4)) continue;
+    if (isExcludedFromGenericTrees(x, z, site, 2.5)) continue;
     const inSite = pointInPolygon(x, z, site.siteBoundary);
     const inForest = forestZone ? pointInPolygon(x, z, forestZone.polygon) : false;
     const inGarden = gardenZone ? pointInPolygon(x, z, gardenZone.polygon) : false;
-    if (inForest || inGarden || (inSite && rand() < 0.22)) {
+    if (inForest || inGarden || (inSite && rand() < 0.2)) {
       positions.push([x, z, 0.8 + rand() * 0.65]);
     }
   }
@@ -825,21 +949,27 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
   if (crowns.instanceColor) crowns.instanceColor.needsUpdate = true;
   group.add(trunks, crowns);
 
+  let pinsEnabled = true;
+
   ctx.bus.on('view:mode', ({ mode: m }) => {
     mode = m;
   });
 
+  const fullCampusFrame = buildCampusZonePresets()[0].cameraFrame;
   const frameCampus = () => {
-    ctx.bus.emit('orbit:frame', {
-      target: [-55, yGnd + 28, -25],
-      position: [135, yGnd + 145, 115],
-    });
+    ctx.bus.emit('orbit:frame', resolveWorldCameraFrame(fullCampusFrame, yGnd));
   };
   ctx.bus.on('view:campus', frameCampus);
 
   return {
     group,
     labelsGroup,
+    amenityPinsGroup,
+    setAmenityPinsEnabled: (enabled: boolean) => {
+      pinsEnabled = enabled;
+      const dist = ctx.camera.position.distanceTo(aptCenter);
+      amenityPinsGroup.visible = shouldShowAmenityPins({ pinsEnabled, mode, distFromAptM: dist });
+    },
     update: () => {
       if (!stackAbove || !unitBeacon) return;
       const cam = ctx.camera;
@@ -853,6 +983,7 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
       const cutaway = mode === 'orbit' && dist < 48;
       stackAbove.visible = !cutaway;
       unitBeacon.visible = farOrbit;
+      amenityPinsGroup.visible = shouldShowAmenityPins({ pinsEnabled, mode, distFromAptM: dist });
     },
   };
 }
