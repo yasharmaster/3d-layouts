@@ -64,27 +64,52 @@ export function buildCampusOccluders(
     if (t.isHostTower && t.hostFloor) {
       // Other units + central corridor of host tower from ground to roof
       for (const b of t.hostFloor.boxes) {
-        out.push({ min: [b.x0, yGround, b.z0], max: [b.x1, yTop, b.z1] });
+        out.push({
+          min: [b.x0, yGround, b.z0],
+          max: [b.x1, yTop, b.z1],
+          label: `${t.name} (self-massing)`,
+          sourceKind: 'host-tower',
+        });
       }
       // Upper floors directly above the subject flat's indoor rooms & walls
       if (yTop > f2f) {
         for (const r of apt.rooms) {
           if (r.type === 'balcony') continue;
-          out.push({ min: [r.x0, f2f, r.z0], max: [r.x1, yTop, r.z1] });
+          out.push({
+            min: [r.x0, f2f, r.z0],
+            max: [r.x1, yTop, r.z1],
+            label: `${t.name} (upper floors)`,
+            sourceKind: 'host-tower',
+          });
         }
         for (const w of apt.walls) {
-          out.push({ min: [w.x0, f2f, w.z0], max: [w.x1, yTop, w.z1] });
+          out.push({
+            min: [w.x0, f2f, w.z0],
+            max: [w.x1, yTop, w.z1],
+            label: `${t.name} (upper floors)`,
+            sourceKind: 'host-tower',
+          });
         }
       }
     } else {
       for (const b of t.boxes) {
-        out.push({ min: [b.x0, yGround, b.z0], max: [b.x1, yTop, b.z1] });
+        out.push({
+          min: [b.x0, yGround, b.z0],
+          max: [b.x1, yTop, b.z1],
+          label: t.name,
+          sourceKind: 'site-tower',
+        });
       }
     }
   }
 
   for (const b of site.clubhouse.boxes) {
-    out.push({ min: [b.x0, yGround, b.z0], max: [b.x1, yGround + site.clubhouse.heightM, b.z1] });
+    out.push({
+      min: [b.x0, yGround, b.z0],
+      max: [b.x1, yGround + site.clubhouse.heightM, b.z1],
+      label: site.clubhouse.name,
+      sourceKind: 'clubhouse',
+    });
   }
 
   return out;
@@ -95,11 +120,21 @@ export function buildPlotOccluders(site: PlotSiteData): OccluderBox[] {
   const y0 = site.roadY;
   for (const n of site.neighbours) {
     if (n.occludes === false) continue;
-    out.push({ min: [n.x0, y0, n.z0], max: [n.x1, y0 + n.heightAboveRoadM, n.z1] });
+    out.push({
+      min: [n.x0, y0, n.z0],
+      max: [n.x1, y0 + n.heightAboveRoadM, n.z1],
+      label: n.name,
+      sourceKind: 'neighbour',
+    });
   }
   if (site.frontGate) {
     for (const w of site.frontGate.wallRects) {
-      out.push({ min: [w.x0, y0, w.z0], max: [w.x1, y0 + site.frontGate.wallHeightAboveRoadM, w.z1] });
+      out.push({
+        min: [w.x0, y0, w.z0],
+        max: [w.x1, y0 + site.frontGate.wallHeightAboveRoadM, w.z1],
+        label: 'Front boundary wall',
+        sourceKind: 'gate',
+      });
     }
   }
   return out;

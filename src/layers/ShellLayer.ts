@@ -131,7 +131,17 @@ export class ShellLayer implements Layer {
           yMax: bx.max[1],
         });
       }
-      if (bx.occlude) world.occluders.push({ min: bx.min, max: bx.max });
+      if (bx.occlude) {
+        const label =
+          bx.kind === 'sunshade'
+            ? 'Sunshade'
+            : bx.kind === 'parapet'
+              ? 'Parapet wall'
+              : bx.kind === 'upstand'
+                ? 'Balcony upstand'
+                : 'Unit walls';
+        world.occluders.push({ min: bx.min, max: bx.max, label, sourceKind: 'shell' });
+      }
       if (bx.kind === 'blocker') continue;
       const g = new THREE.BoxGeometry(bx.max[0] - bx.min[0], bx.max[1] - bx.min[1], bx.max[2] - bx.min[2]);
       g.translate((bx.min[0] + bx.max[0]) / 2, (bx.min[1] + bx.max[1]) / 2, (bx.min[2] + bx.max[2]) / 2);
@@ -500,7 +510,9 @@ export class ShellLayer implements Layer {
       m.castShadow = true;
       m.receiveShadow = true;
       grp.add(m);
-      if (bx.occlude) world.occluders.push({ min: bx.min, max: bx.max });
+      if (bx.occlude) {
+        world.occluders.push({ min: bx.min, max: bx.max, label: rs.label || 'Rooftop structure', sourceKind: 'shell' });
+      }
       if (bx.collide) {
         world.colliders.push({
           id: bx.id,

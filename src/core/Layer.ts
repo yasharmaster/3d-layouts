@@ -12,10 +12,17 @@ export interface Collider extends PlanRect {
   id: string;
 }
 
+/** Classification of a sun-blocking occluder box for named shade attribution. */
+export type OccluderSourceKind = 'shell' | 'host-tower' | 'site-tower' | 'clubhouse' | 'neighbour' | 'gate';
+
 /** Axis-aligned box used by the sun-hours ray caster (unit-local metres, y above FFL). */
 export interface OccluderBox {
   min: [number, number, number];
   max: [number, number, number];
+  /** Human-readable blocker name (e.g. "Tower D", "North Neighbour"). */
+  label?: string;
+  /** Semantic source kind for grouping site vs unit-structure shadows. */
+  sourceKind?: OccluderSourceKind;
 }
 
 /** Horizontal slab at elevation y with optional OTS/stairwell holes that let light through. */
