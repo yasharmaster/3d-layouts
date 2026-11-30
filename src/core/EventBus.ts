@@ -26,4 +26,6 @@ export type AppEvents = {
   'walk:teleport': { x: number; z: number; headingDeg?: number };
   /** Request to frame an arbitrary target in orbit mode. */
   'orbit:frame': { target: [number, number, number]; position: [number, number, number] };
+  /** Request to jump to the full-campus overview (all 8 towers). */
+  'view:campus': Record<string, never>;
 };

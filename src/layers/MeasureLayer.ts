@@ -13,11 +13,30 @@ export class MeasureLayer implements Layer {
   private group = new THREE.Group();
   private ray = new THREE.Raycaster();
   private readout!: HTMLElement;
+  private readoutText!: HTMLElement;
+  private downPtr: { id: number; x: number; y: number } | null = null;
 
   init(ctx: LayerContext): void {
     this.ctx = ctx;
     ctx.scene.add(this.group);
     this.readout = document.getElementById('measure-readout')!;
+    this.readout.innerHTML =
+      `<span class="measure-text"></span>` +
+      `<span class="measure-actions">` +
+      `<button type="button" data-measure-clear>Clear</button>` +
+      `<button type="button" data-measure-done>Done</button>` +
+      `</span>`;
+    this.readoutText = this.readout.querySelector('.measure-text')!;
+    this.readout.querySelector('[data-measure-clear]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.clear();
+    });
+    this.readout.querySelector('[data-measure-done]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.active = false;
+      this.reset();
+    });
+
     const f = ctx.engine.folder('Tools');
     f.add(this, 'active')
       .name('Tape measure (M)')
@@ -31,14 +50,39 @@ export class MeasureLayer implements Layer {
         this.reset();
       }
     });
-    ctx.renderer.domElement.addEventListener('pointerdown', (e) => this.onClick(e));
+
+    const dom = ctx.renderer.domElement;
+    dom.addEventListener('pointerdown', (e) => {
+      if (!this.active) return;
+      if (e.pointerType !== 'touch' && e.button !== 0) return;
+      // In pointer lock, pointerup fires identically at centre; record immediately
+      if (document.pointerLockElement === dom) {
+        this.pickAt(e);
+        return;
+      }
+      if (this.downPtr === null) {
+        this.downPtr = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      }
+    });
+    dom.addEventListener('pointerup', (e) => {
+      if (!this.downPtr || e.pointerId !== this.downPtr.id) return;
+      const moved = Math.hypot(e.clientX - this.downPtr.x, e.clientY - this.downPtr.y);
+      this.downPtr = null;
+      // Ignore drags (camera look / orbit rotate) so measuring never fires accidentally on touch
+      if (!this.active || moved > 8) return;
+      this.pickAt(e);
+    });
+    dom.addEventListener('pointercancel', (e) => {
+      if (this.downPtr && e.pointerId === this.downPtr.id) this.downPtr = null;
+    });
   }
 
   private reset(): void {
     this.pts = [];
+    this.downPtr = null;
     this.readout.classList.toggle('hidden', !this.active);
     document.body.classList.toggle('measuring', this.active);
-    if (this.active) this.readout.textContent = 'Tape measure: click the first point';
+    if (this.active) this.readoutText.textContent = 'Tape measure: tap/click the first point';
   }
 
   private clear(): void {
@@ -46,13 +90,13 @@ export class MeasureLayer implements Layer {
     this.reset();
   }
 
-  private onClick(e: PointerEvent): void {
-    if (!this.active || e.button !== 0) return;
+  private pickAt(e: PointerEvent): void {
     const el = this.ctx.renderer.domElement;
     const locked = document.pointerLockElement === el;
+    const rect = el.getBoundingClientRect();
     const ndc = locked
       ? new THREE.Vector2(0, 0)
-      : new THREE.Vector2((e.offsetX / el.clientWidth) * 2 - 1, -(e.offsetY / el.clientHeight) * 2 + 1);
+      : new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     this.ray.setFromCamera(ndc, this.ctx.camera);
     const hit = this.ray.intersectObjects(this.ctx.world.pickable.filter((o) => o.visible), false)[0];
     if (!hit) return;
@@ -75,10 +119,10 @@ export class MeasureLayer implements Layer {
         dy = Math.abs(b.y - a.y),
         dz = Math.abs(b.z - a.z);
       this.group.add(this.label(`${(d * 1000).toFixed(0)} mm`, a.clone().add(b).multiplyScalar(0.5)));
-      this.readout.textContent = `Distance ${(d * 1000).toFixed(0)} mm  (Δx ${(dx * 1000).toFixed(0)}, Δz ${(dz * 1000).toFixed(0)}, height Δ ${(dy * 1000).toFixed(0)} mm) — click again for a new measurement`;
+      this.readoutText.textContent = `Distance ${(d * 1000).toFixed(0)} mm (Δx ${(dx * 1000).toFixed(0)}, Δz ${(dz * 1000).toFixed(0)}, Δy ${(dy * 1000).toFixed(0)} mm)`;
       this.pts = [];
     } else {
-      this.readout.textContent = 'Tape measure: click the second point';
+      this.readoutText.textContent = 'Tape measure: tap/click the second point';
     }
   }
 

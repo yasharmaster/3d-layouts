@@ -143,8 +143,8 @@ export class SunHoursLayer implements Layer {
       .join('');
     const none = rows.filter((x) => x.max === 0).map((x) => x.r.name);
     this.panel.innerHTML =
-      `<div class="panel-title">Direct sun on ${dateStr} <button id="sunhours-close" title="Hide">✕</button></div>` +
-      `<table><thead><tr><th>Space</th><th>Max at a point</th><th>Floor area that gets sun</th><th>Sun window (IST)</th></tr></thead><tbody>${tr}</tbody></table>` +
+      `<div class="panel-title">Direct sun on ${dateStr} <button id="sunhours-close" type="button" title="Hide">✕</button></div>` +
+      `<div class="table-wrap"><table><thead><tr><th>Space</th><th>Max</th><th>Lit area</th><th>Sun window (IST)</th></tr></thead><tbody>${tr}</tbody></table></div>` +
       (none.length ? `<div class="muted">No direct sun on the floor: ${none.join(', ')}</div>` : '') +
       `<div class="muted">Floor-level sampling, ${this.grid.cell} m grid, ${res.stepMinutes}-min steps, ${this.samples.length} points, ${ms.toFixed(0)} ms. ` +
       `Occluders: this flat's walls, slab above, sunshades, railings` +

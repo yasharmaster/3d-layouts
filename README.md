@@ -23,15 +23,25 @@ to plan interiors later.
 
 ## Controls
 
-| | |
+| Desktop | |
 |---|---|
-| Click | start walking (pointer lock) |
+| Click | start walking (pointer lock, or drag-to-look fallback) |
 | `W A S D` / arrows, mouse | walk / look, `Shift` = faster |
 | `V` | walk ↔ orbit view |
 | `M` | tape measure (click two points) |
 | Bottom bar | date, time of day, play the day, solstice/equinox presets |
 | Panel → Sun → *Compute sun-hours* | direct-sun heatmap + per-room table for the chosen date |
-| Panel → Layers | drawing overlay on the floor, room labels |
+| Panel → Layers | drawing overlay on the floor, room labels, site & towers |
+
+| Mobile & Touch | |
+|---|---|
+| Tap start screen | start walking (on-screen joystick auto-enables on touch devices) |
+| Left virtual joystick | smooth 360° walking (push to outer amber ring to move faster) |
+| Drag right side / canvas | look around simultaneously while walking (multi-touch) |
+| Top quick-bar | one-tap `⇄ Orbit` / `⇄ Walk`, room/balcony jump dropdown, `Plan`, `Campus` |
+| Orbit mode | one-finger rotate · two-finger pinch to zoom & pan |
+| Bottom bar | drag time slider · tap date pill (`Nov 30 ▴`) to expand presets & sun details |
+| Panel → View & navigation → *On-screen controls* | `auto` / `show` / `hide` (lets desktop users test the joystick too) |
 
 ## Develop
 
@@ -53,10 +63,11 @@ The source PDFs are private and not in this repo. With them in `source/`, `npm r
 ```
 src/config/   building constants & derived levels
 src/core/     engine, layer interface, event bus, data types
-src/geometry/ pure shell & collision geometry
+src/geometry/ pure shell, collision & site occluder geometry
 src/sun/      solar position, sun-hours ray caster
-src/layers/   features (shell, walk, sun, sun-hours, labels, overlay, measure)
-public/data/  apartment data (generated)
+src/layers/   features (shell, site, walk, sun, sun-hours, labels, overlay, measure)
+src/ui/       touch joystick, multi-touch math & mobile GPU helpers
+public/data/  apartment & site data (generated)
 tools/        PDF → data pipeline
 tests/        vitest
 docs/         calculations, assumptions, data format

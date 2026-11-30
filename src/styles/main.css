@@ -1,18 +1,28 @@
 * {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 html,
 body {
   margin: 0;
   height: 100%;
+  width: 100%;
   overflow: hidden;
+  overscroll-behavior: none;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   background: #111;
   color: #222;
+  -webkit-user-select: none;
+  user-select: none;
 }
 #app {
   position: fixed;
   inset: 0;
+  touch-action: none;
+}
+#app canvas {
+  display: block;
+  touch-action: none;
 }
 .hidden {
   display: none !important;
@@ -31,15 +41,19 @@ body {
   inset: 0;
   display: grid;
   place-items: center;
+  padding: calc(16px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right))
+    calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
   background: rgba(10, 14, 20, 0.45);
   cursor: pointer;
-  z-index: 5;
+  z-index: 30;
 }
 #start-overlay .card {
-  background: rgba(255, 255, 255, 0.95);
+  background: rgba(255, 255, 255, 0.96);
   border-radius: 12px;
   padding: 22px 28px;
-  max-width: 560px;
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
 }
 #start-overlay h1 {
@@ -52,9 +66,27 @@ body {
 }
 #start-overlay ul {
   padding-left: 18px;
-  line-height: 1.7;
+  line-height: 1.65;
   margin: 8px 0 0;
 }
+.touch-only {
+  display: none;
+}
+body.touch-device .desktop-only {
+  display: none;
+}
+body.touch-device .touch-only {
+  display: block;
+}
+@media (pointer: coarse) {
+  .desktop-only {
+    display: none;
+  }
+  .touch-only {
+    display: block;
+  }
+}
+
 kbd {
   display: inline-block;
   border: 1px solid #bbb;
@@ -84,8 +116,8 @@ body.measuring #crosshair {
 
 #hud {
   position: fixed;
-  left: 14px;
-  top: 14px;
+  left: calc(14px + env(safe-area-inset-left));
+  top: calc(14px + env(safe-area-inset-top));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -95,6 +127,7 @@ body.measuring #crosshair {
   border-radius: 28px;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
   pointer-events: none;
+  z-index: 4;
 }
 #compass {
   width: 40px;
@@ -103,6 +136,7 @@ body.measuring #crosshair {
   border: 2px solid rgba(255, 255, 255, 0.85);
   background: rgba(0, 0, 0, 0.35);
   position: relative;
+  flex-shrink: 0;
 }
 #compass-needle {
   position: absolute;
@@ -113,36 +147,215 @@ body.measuring #crosshair {
   line-height: 16px;
   color: #ff6b6b;
 }
+#hud-heading {
+  font-size: 14px;
+  white-space: nowrap;
+}
 .info {
   position: fixed;
-  left: 14px;
-  top: 70px;
+  left: calc(14px + env(safe-area-inset-left));
+  top: calc(70px + env(safe-area-inset-top));
   color: #f1f5f9;
   background: rgba(15, 20, 28, 0.65);
   padding: 4px 10px;
   border-radius: 6px;
   font-size: 12px;
   pointer-events: none;
+  z-index: 3;
 }
+
+/* ---- Mobile quick-action bar ---- */
+#mobile-bar {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background: rgba(15, 20, 28, 0.78);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 5;
+  max-width: calc(100vw - 20px);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#mobile-bar::-webkit-scrollbar {
+  display: none;
+}
+body.touch-device #mobile-bar {
+  display: flex;
+}
+@media (pointer: coarse), (max-width: 767px), (max-height: 500px) {
+  #mobile-bar {
+    display: flex;
+  }
+}
+#mobile-bar button,
+#mobile-bar select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(47, 55, 66, 0.92);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.2;
+  min-height: 32px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+#mobile-bar button:active {
+  background: #465364;
+}
+#mobile-bar button.is-orbit {
+  background: #2563eb;
+  border-color: #60a5fa;
+}
+#mobile-bar select {
+  flex: 1 1 120px;
+  min-width: 84px;
+  max-width: 175px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 22px;
+  background-image: linear-gradient(45deg, transparent 50%, #cbd5e1 50%),
+    linear-gradient(135deg, #cbd5e1 50%, transparent 50%);
+  background-position:
+    calc(100% - 12px) 50%,
+    calc(100% - 7px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+#mobile-bar select option {
+  background: #1e242d;
+  color: #f1f5f9;
+}
+
+/* ---- Virtual analog joystick ---- */
+#touch-joystick {
+  position: fixed;
+  left: calc(18px + env(safe-area-inset-left));
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  width: 116px;
+  height: 116px;
+  border-radius: 50%;
+  background: rgba(15, 20, 28, 0.44);
+  border: 2px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  touch-action: none;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    border-color 0.12s ease,
+    box-shadow 0.12s ease,
+    bottom 0.18s ease;
+}
+#touch-joystick.active {
+  border-color: rgba(255, 255, 255, 0.72);
+  background: rgba(15, 20, 28, 0.58);
+}
+#touch-joystick.sprint {
+  border-color: #f59e0b;
+  box-shadow: 0 0 18px rgba(245, 158, 11, 0.45);
+}
+#touch-joystick .joy-dir {
+  position: absolute;
+  font-size: 9px;
+  color: rgba(255, 255, 255, 0.4);
+  pointer-events: none;
+}
+#touch-joystick .joy-up {
+  top: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#touch-joystick .joy-down {
+  bottom: 7px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+#touch-joystick .joy-left {
+  left: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+#touch-joystick .joy-right {
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+#touch-joystick-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.95), rgba(203, 213, 225, 0.85));
+  border: 2px solid rgba(15, 20, 28, 0.35);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+  will-change: transform;
+}
+#touch-joystick.sprint #touch-joystick-knob {
+  background: radial-gradient(circle at 35% 35%, #fef3c7, #f59e0b);
+}
+
+/* ---- Tape measure banner ---- */
 #measure-readout {
   position: fixed;
   left: 50%;
-  top: 14px;
+  top: calc(14px + env(safe-area-inset-top));
   transform: translateX(-50%);
-  background: rgba(255, 34, 102, 0.92);
+  max-width: calc(100vw - 24px);
+  background: rgba(255, 34, 102, 0.94);
   color: #fff;
-  padding: 6px 12px;
-  border-radius: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
   font-size: 13px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  z-index: 9;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+#measure-readout .measure-actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+}
+#measure-readout button {
+  background: rgba(0, 0, 0, 0.24);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 5px;
+  padding: 2px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+#measure-readout button:hover {
+  background: rgba(0, 0, 0, 0.4);
 }
 
+/* ---- Sun bar ---- */
 #sunbar {
   position: fixed;
   left: 50%;
-  bottom: 12px;
+  bottom: calc(12px + env(safe-area-inset-bottom));
   transform: translateX(-50%);
   width: min(980px, calc(100% - 24px));
-  background: rgba(20, 24, 30, 0.82);
+  background: rgba(20, 24, 30, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   color: #eee;
   border-radius: 10px;
   padding: 8px 12px;
@@ -151,19 +364,21 @@ body.measuring #crosshair {
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  z-index: 4;
+  z-index: 7;
 }
 #sunbar input[type='range'] {
   flex: 1;
-  min-width: 160px;
+  min-width: 120px;
+  accent-color: #f59e0b;
 }
 #sunbar button {
   background: #2f3742;
   color: #eee;
   border: 1px solid #45505e;
   border-radius: 6px;
-  padding: 3px 8px;
+  padding: 4px 9px;
   cursor: pointer;
+  min-height: 28px;
 }
 #sunbar button:hover {
   background: #3b4553;
@@ -173,30 +388,46 @@ body.measuring #crosshair {
   color: #eee;
   border: 1px solid #45505e;
   border-radius: 6px;
-  padding: 2px 6px;
+  padding: 3px 6px;
   color-scheme: dark;
+  min-height: 28px;
 }
 #sun-time-label {
-  min-width: 70px;
+  min-width: 68px;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#sun-more {
+  display: none;
+  font-size: 12px;
+  white-space: nowrap;
 }
 #sun-readout {
   width: 100%;
   color: #c9d2dc;
   font-size: 12px;
+  line-height: 1.4;
+}
+#sunbar .presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
+/* ---- Sun hours panel ---- */
 #sunhours-panel {
   position: fixed;
-  left: 14px;
-  bottom: 96px;
-  max-width: 560px;
-  background: rgba(255, 255, 255, 0.95);
+  left: calc(14px + env(safe-area-inset-left));
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  max-width: min(560px, calc(100vw - 28px));
+  max-height: 55dvh;
+  overflow-y: auto;
+  background: rgba(255, 255, 255, 0.96);
   border-radius: 10px;
   padding: 10px 12px;
   font-size: 12px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
-  z-index: 4;
+  z-index: 8;
 }
 #sunhours-panel .panel-title {
   font-weight: 700;
@@ -204,11 +435,21 @@ body.measuring #crosshair {
   margin-bottom: 6px;
   display: flex;
   justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
 #sunhours-panel button {
   border: none;
-  background: none;
+  background: rgba(0, 0, 0, 0.06);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  font-size: 14px;
   cursor: pointer;
+}
+#sunhours-panel .table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 #sunhours-panel table {
   border-collapse: collapse;
@@ -217,10 +458,242 @@ body.measuring #crosshair {
 #sunhours-panel th,
 #sunhours-panel td {
   text-align: left;
-  padding: 2px 6px;
+  padding: 3px 6px;
   border-bottom: 1px solid #eee;
+  white-space: nowrap;
 }
 #sunhours-panel .muted {
-  color: #666;
+  color: #555;
   margin-top: 6px;
+  line-height: 1.4;
+}
+
+/* ---- lil-gui safe area & mobile drawer constraints ---- */
+.lil-gui.lil-root {
+  top: env(safe-area-inset-top) !important;
+  right: calc(10px + env(safe-area-inset-right)) !important;
+  z-index: 15 !important;
+}
+
+/* ---- Portrait mobile (< 768px) ---- */
+@media (max-width: 767px) {
+  #start-overlay .card {
+    padding: 16px 18px;
+  }
+  #start-overlay h1 {
+    font-size: 19px;
+  }
+  #start-overlay ul {
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+
+  #hud {
+    left: calc(10px + env(safe-area-inset-left));
+    top: calc(10px + env(safe-area-inset-top));
+    gap: 7px;
+    padding: 4px 10px 4px 5px;
+  }
+  #compass {
+    width: 30px;
+    height: 30px;
+  }
+  #compass-needle {
+    font-size: 10px;
+    line-height: 12px;
+  }
+  #hud-heading {
+    font-size: 12px;
+  }
+  #info-floor {
+    display: none;
+  }
+
+  .lil-gui.lil-root.lil-closed {
+    --width: 152px !important;
+    width: 152px !important;
+  }
+  .lil-gui.lil-root:not(.lil-closed) {
+    z-index: 25 !important;
+    --width: min(290px, calc(100vw - 20px)) !important;
+    width: min(290px, calc(100vw - 20px)) !important;
+    max-height: calc(100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+  }
+
+  #mobile-bar {
+    top: calc(52px + env(safe-area-inset-top));
+    left: calc(10px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
+    transform: none;
+    max-width: none;
+  }
+  #mobile-bar select {
+    flex: 1 1 0;
+    min-width: 80px;
+    max-width: none;
+  }
+
+  #measure-readout {
+    top: calc(98px + env(safe-area-inset-top));
+    font-size: 12px;
+  }
+
+  #sunbar {
+    width: calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    bottom: calc(10px + env(safe-area-inset-bottom));
+    padding: 6px 8px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  #sun-more {
+    display: inline-flex;
+    align-items: center;
+  }
+  #sunbar:not(.expanded) .sun-secondary {
+    display: none;
+  }
+  #sunbar input[type='range'] {
+    min-width: 80px;
+  }
+  #sun-time-label {
+    min-width: 58px;
+    font-size: 12px;
+  }
+
+  #touch-joystick {
+    left: calc(14px + env(safe-area-inset-left));
+    bottom: calc(64px + env(safe-area-inset-bottom));
+    width: 112px;
+    height: 112px;
+  }
+  body.sunbar-expanded #touch-joystick {
+    bottom: calc(168px + env(safe-area-inset-bottom));
+  }
+
+  #sunhours-panel {
+    left: calc(10px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
+    bottom: calc(60px + env(safe-area-inset-bottom));
+    max-width: none;
+    max-height: 44dvh;
+    z-index: 10;
+  }
+}
+
+/* ---- Short landscape mobile (e.g. 844×390) ---- */
+@media (max-height: 500px) {
+  #start-overlay .card {
+    padding: 12px 16px;
+  }
+  #start-overlay h1 {
+    font-size: 17px;
+  }
+  #start-overlay .sub {
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+  #start-overlay ul {
+    font-size: 12.5px;
+    line-height: 1.45;
+    margin-top: 4px;
+  }
+
+  #hud {
+    left: calc(10px + env(safe-area-inset-left));
+    top: calc(8px + env(safe-area-inset-top));
+    gap: 6px;
+    padding: 3px 9px 3px 4px;
+  }
+  #compass {
+    width: 28px;
+    height: 28px;
+  }
+  #compass-needle {
+    font-size: 9px;
+    line-height: 11px;
+  }
+  #hud-heading {
+    font-size: 11.5px;
+  }
+  #info-floor {
+    display: none;
+  }
+
+  .lil-gui.lil-root.lil-closed {
+    --width: 152px !important;
+    width: 152px !important;
+  }
+  .lil-gui.lil-root:not(.lil-closed) {
+    z-index: 25 !important;
+    --width: min(290px, calc(100vw - 20px)) !important;
+    width: min(290px, calc(100vw - 20px)) !important;
+    max-height: calc(100dvh - 12px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important;
+    overflow-y: auto !important;
+  }
+
+  #mobile-bar {
+    top: calc(8px + env(safe-area-inset-top));
+    left: calc(152px + env(safe-area-inset-left));
+    right: auto;
+    transform: none;
+    width: fit-content;
+    max-width: calc(100vw - 324px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    padding: 3px 5px;
+  }
+  #mobile-bar select {
+    flex: 0 1 168px;
+    min-width: 90px;
+    max-width: 168px;
+  }
+  #mobile-bar button,
+  #mobile-bar select {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
+  #measure-readout {
+    top: calc(48px + env(safe-area-inset-top));
+    font-size: 11.5px;
+  }
+
+  #sunbar {
+    left: calc(126px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    transform: none;
+    width: auto;
+    padding: 5px 8px;
+    gap: 6px;
+    font-size: 11.5px;
+  }
+  #sun-more {
+    display: inline-flex;
+    align-items: center;
+  }
+  #sunbar:not(.expanded) .sun-secondary {
+    display: none;
+  }
+
+  #touch-joystick,
+  body.sunbar-expanded #touch-joystick {
+    left: calc(12px + env(safe-area-inset-left));
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    width: 100px;
+    height: 100px;
+  }
+  #touch-joystick-knob {
+    width: 40px;
+    height: 40px;
+  }
+
+  #sunhours-panel {
+    left: calc(126px + env(safe-area-inset-left));
+    right: calc(10px + env(safe-area-inset-right));
+    bottom: calc(54px + env(safe-area-inset-bottom));
+    max-width: none;
+    max-height: 55dvh;
+    z-index: 10;
+  }
 }

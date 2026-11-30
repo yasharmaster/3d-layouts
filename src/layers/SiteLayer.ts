@@ -385,20 +385,17 @@ export class SiteLayer implements Layer {
         this.labelsGroup.visible = v;
       });
 
-    // Add "Campus overview (all 8 towers)" button to View & navigation folder
+    // Add "Campus overview (all 8 towers)" button to View & navigation folder & event listener
+    const frameCampus = () => {
+      ctx.bus.emit('orbit:frame', {
+        target: [-55, yGnd + 28, -25],
+        position: [135, yGnd + 145, 115],
+      });
+    };
+    ctx.bus.on('view:campus', frameCampus);
     ctx.engine
       .folder('View & navigation')
-      .add(
-        {
-          campus: () => {
-            ctx.bus.emit('orbit:frame', {
-              target: [-55, yGnd + 28, -25],
-              position: [135, yGnd + 145, 115],
-            });
-          },
-        },
-        'campus',
-      )
+      .add({ campus: frameCampus }, 'campus')
       .name('Campus overview (all 8 towers)');
   }
 

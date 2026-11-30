@@ -2,10 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#111111" />
     <title>Brigade Sanctuary E-1625 · 3D walkthrough</title>
-    <meta name="description" content="Dimensionally accurate, walkable 3D model of Brigade Sanctuary flat E-1625 with sun study." />
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>" />
+    <meta
+      name="description"
+      content="Dimensionally accurate, walkable 3D model of Brigade Sanctuary flat E-1625 with sun study."
+    />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏠</text></svg>"
+    />
   </head>
   <body>
     <div id="app"></div>
@@ -15,13 +26,24 @@
       <div class="card">
         <h1>Brigade Sanctuary · E-1625</h1>
         <p class="sub">Tower E · 16th floor · 3 BHK · carpet 102.73 m²</p>
-        <p><b>Click to walk.</b></p>
-        <ul>
-          <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows: walk · mouse: look · <kbd>Shift</kbd>: faster</li>
-          <li><kbd>V</kbd>: switch walk ↔ orbit view · <kbd>M</kbd>: tape measure · <kbd>Esc</kbd>: release mouse</li>
-          <li>Use the panel (top-right) to jump to rooms or balconies, show the drawing overlay, compute sun-hours.</li>
-          <li>Use the bar at the bottom to set the date and time of day.</li>
-        </ul>
+        <div class="desktop-only">
+          <p><b>Click to walk.</b></p>
+          <ul>
+            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows: walk · mouse: look · <kbd>Shift</kbd>: faster</li>
+            <li><kbd>V</kbd>: switch walk ↔ orbit view · <kbd>M</kbd>: tape measure · <kbd>Esc</kbd>: release mouse</li>
+            <li>Use the panel (top-right) to jump to rooms or balconies, show the drawing overlay, compute sun-hours.</li>
+            <li>Use the bar at the bottom to set the date and time of day.</li>
+          </ul>
+        </div>
+        <div class="touch-only">
+          <p><b>Tap anywhere to start walking.</b></p>
+          <ul>
+            <li><b>Left joystick:</b> walk (push to edge to move faster) · <b>Drag screen:</b> look around</li>
+            <li><b>Top bar:</b> switch Walk ⇄ Orbit, jump to North/East balconies, Plan, or Campus view</li>
+            <li><b>Orbit mode:</b> one-finger rotate · two-finger pinch to zoom &amp; pan</li>
+            <li><b>Bottom bar:</b> slide time of day or tap the date pill for presets · <b>Controls</b> (top-right) for sun-hours &amp; measure</li>
+          </ul>
+        </div>
       </div>
     </div>
 
@@ -31,22 +53,39 @@
       <div id="hud-heading"></div>
     </div>
     <div id="info-floor" class="info"></div>
+
+    <div id="mobile-bar" role="toolbar" aria-label="Quick navigation">
+      <button id="mobile-mode" type="button" title="Switch Walk / Orbit">⇄ Orbit</button>
+      <select id="mobile-goto" aria-label="Go to room or balcony"></select>
+      <button id="mobile-plan" type="button" title="Top-down plan view">Plan</button>
+      <button id="mobile-campus" type="button" title="Campus overview (all 8 towers)">Campus</button>
+    </div>
+
+    <div id="touch-joystick" class="hidden" aria-label="Walk joystick">
+      <span class="joy-dir joy-up" aria-hidden="true">▲</span>
+      <span class="joy-dir joy-down" aria-hidden="true">▼</span>
+      <span class="joy-dir joy-left" aria-hidden="true">◀</span>
+      <span class="joy-dir joy-right" aria-hidden="true">▶</span>
+      <div id="touch-joystick-knob"></div>
+    </div>
+
     <div id="measure-readout" class="hidden"></div>
     <div id="sunhours-panel" class="hidden"></div>
 
     <div id="sunbar">
-      <input id="sun-date" type="date" aria-label="Date" />
-      <button id="sun-play" title="Play / pause the day">▶</button>
+      <input id="sun-date" class="sun-secondary" type="date" aria-label="Date" />
+      <button id="sun-play" type="button" title="Play / pause the day">▶</button>
       <input id="sun-time" type="range" min="0" max="1439" step="1" aria-label="Time of day" />
       <span id="sun-time-label"></span>
-      <span class="presets">
-        <button data-sun-preset="mar" title="March equinox">Mar 20</button>
-        <button data-sun-preset="jun" title="June solstice">Jun 21</button>
-        <button data-sun-preset="sep" title="September equinox">Sep 23</button>
-        <button data-sun-preset="dec" title="December solstice">Dec 21</button>
-        <button data-sun-preset="now" title="Current date and time">Now</button>
+      <button id="sun-more" type="button" title="Date, solstice presets &amp; sun info" aria-expanded="false">Date ▴</button>
+      <span class="presets sun-secondary">
+        <button data-sun-preset="mar" type="button" title="March equinox">Mar 20</button>
+        <button data-sun-preset="jun" type="button" title="June solstice">Jun 21</button>
+        <button data-sun-preset="sep" type="button" title="September equinox">Sep 23</button>
+        <button data-sun-preset="dec" type="button" title="December solstice">Dec 21</button>
+        <button data-sun-preset="now" type="button" title="Current date and time">Now</button>
       </span>
-      <div id="sun-readout"></div>
+      <div id="sun-readout" class="sun-secondary"></div>
     </div>
     <script type="module" src="/src/main.ts"></script>
   </body>

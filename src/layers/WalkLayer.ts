@@ -5,6 +5,7 @@ import type { Layer, LayerContext } from '../core/Layer';
 import { resolveCircle, pointInPolygon } from '../geometry/collision';
 import { EYE_HEIGHT_M, PLAYER_RADIUS_M } from '../config/building';
 import { rectCenter } from '../core/types';
+import { TouchControls, type TouchControlsVisibility } from '../ui/TouchControls';
 
 const WALK_SPEED = 1.4; // m/s, normal walking pace
 const RUN_SPEED = 3.0;
@@ -24,9 +25,12 @@ export class WalkLayer implements Layer {
   private ctx!: LayerContext;
   private plc!: PointerLockControls;
   private orbit!: OrbitControls;
+  private touch!: TouchControls;
   private keys = new Set<string>();
   private hud!: HTMLElement;
   private overlay!: HTMLElement;
+  private mobileModeBtn: HTMLButtonElement | null = null;
+  private mobileGotoSel: HTMLSelectElement | null = null;
   viewpoints: Viewpoint[] = [];
 
   init(ctx: LayerContext): void {
@@ -38,8 +42,13 @@ export class WalkLayer implements Layer {
     this.orbit = new OrbitControls(camera, dom);
     this.orbit.enabled = false;
     this.orbit.enableDamping = true;
+    this.orbit.dampingFactor = 0.08;
     this.orbit.maxPolarAngle = Math.PI * 0.495;
     this.orbit.maxDistance = 900;
+    this.orbit.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
 
     // viewpoints
     const facing: Record<string, number> = { BALN: 0, BALE: 90, BR1: 90, BR2: 0, MBR: 90, LIV: 90, KIT: 0, DIN: 180, FOY: 90 };
@@ -57,27 +66,48 @@ export class WalkLayer implements Layer {
     // overlay with instructions
     this.overlay = document.getElementById('start-overlay')!;
     this.hud = document.getElementById('hud-heading')!;
+
+    // Dual-thumb touch joystick + multi-touch / drag-look camera handler
+    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+    this.touch = new TouchControls({
+      canvas: dom,
+      joystickEl: document.getElementById('touch-joystick')!,
+      knobEl: document.getElementById('touch-joystick-knob')!,
+      onLookDelta: (dx, dy, isTouch) => {
+        if (this.mode !== 'walk') return;
+        const sens = isTouch ? 0.0045 : 0.003;
+        euler.setFromQuaternion(camera.quaternion);
+        euler.y -= dx * sens;
+        euler.x = THREE.MathUtils.clamp(euler.x - dy * sens, -Math.PI / 2 + 0.01, Math.PI / 2 - 0.01);
+        camera.quaternion.setFromEuler(euler);
+      },
+    });
+
+    let lastOverlayPointerType = 'mouse';
+    this.overlay.addEventListener('pointerdown', (e) => {
+      lastOverlayPointerType = e.pointerType;
+    });
     this.overlay.addEventListener('click', () => {
-      if (this.mode === 'walk') this.lockOrDrag();
-      else this.overlay.classList.add('hidden');
+      if (this.mode === 'walk') {
+        if (lastOverlayPointerType === 'touch' || this.touch.isTouchDevice()) {
+          this.enableDragLook();
+        } else {
+          this.lockOrDrag();
+        }
+      } else {
+        this.setOverlayVisible(false);
+      }
     });
     document.addEventListener('pointerlockerror', () => this.enableDragLook());
-    // drag-to-look fallback (used when the browser refuses pointer lock, e.g. embedded webviews)
-    const euler = new THREE.Euler(0, 0, 0, 'YXZ');
-    dom.addEventListener('pointermove', (e) => {
-      if (!this.dragLook || this.mode !== 'walk' || (e.buttons & 1) === 0) return;
-      euler.setFromQuaternion(camera.quaternion);
-      euler.y -= e.movementX * 0.003;
-      euler.x = THREE.MathUtils.clamp(euler.x - e.movementY * 0.003, -Math.PI / 2 + 0.01, Math.PI / 2 - 0.01);
-      camera.quaternion.setFromEuler(euler);
-    });
-    this.plc.addEventListener('lock', () => this.overlay.classList.add('hidden'));
+
+    this.plc.addEventListener('lock', () => this.setOverlayVisible(false));
     this.plc.addEventListener('unlock', () => {
-      if (this.mode === 'walk') this.overlay.classList.remove('hidden');
+      if (this.mode === 'walk' && !this.dragLook) this.setOverlayVisible(true);
     });
 
     window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       this.keys.add(e.code);
       if (e.code === 'KeyV') this.setMode(this.mode === 'walk' ? 'orbit' : 'walk');
     });
@@ -86,19 +116,33 @@ export class WalkLayer implements Layer {
 
     // GUI
     const f = ctx.engine.folder('View & navigation');
-    const state = { viewpoint: this.viewpoints[2].name, mode: 'walk' as 'walk' | 'orbit' };
+    const state = {
+      viewpoint: this.viewpoints[2].name,
+      mode: 'walk' as 'walk' | 'orbit',
+      touchControls: 'auto' as TouchControlsVisibility,
+    };
     f.add(state, 'mode', ['walk', 'orbit'])
       .name('Camera (V)')
       .onChange((m: 'walk' | 'orbit') => this.setMode(m))
       .listen();
     f.add(state, 'viewpoint', this.viewpoints.map((v) => v.name))
       .name('Go to')
+      .listen()
       .onChange((name: string) => {
-        const v = this.viewpoints.find((p) => p.name === name)!;
-        this.teleport(v.x, v.z, v.heading);
+        const v = this.viewpoints.find((p) => p.name === name);
+        if (v) this.jumpToViewpoint(v);
       });
     f.add({ top: () => this.topView() }, 'top').name('Plan view (from above)');
+    f.add(state, 'touchControls', ['auto', 'show', 'hide'])
+      .name('On-screen controls')
+      .onChange((m: TouchControlsVisibility) => {
+        this.touch.setVisibilityMode(m);
+        if (m === 'show' && this.mode === 'walk') this.enableDragLook();
+      });
     this.state = state;
+
+    // Mobile quick-action bar
+    this.initMobileBar();
 
     bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? 90));
     bus.on('orbit:frame', ({ target, position }) => {
@@ -110,15 +154,76 @@ export class WalkLayer implements Layer {
 
     // start in the foyer, looking into the living room
     const foy = data.rooms.find((r) => r.id === 'FOY')!;
+    const foyVp = this.viewpoints.find((v) => v.name.startsWith(foy.name));
+    if (foyVp) {
+      this.state.viewpoint = foyVp.name;
+      if (this.mobileGotoSel) this.mobileGotoSel.value = foyVp.name;
+    }
     this.teleport((foy.x0 + foy.x1) / 2, (foy.z0 + foy.z1) / 2, 90);
   }
 
-  private state!: { viewpoint: string; mode: 'walk' | 'orbit' };
-  /** true when walking without pointer lock (drag the mouse to look) */
+  private initMobileBar(): void {
+    this.mobileModeBtn = document.getElementById('mobile-mode') as HTMLButtonElement | null;
+    this.mobileGotoSel = document.getElementById('mobile-goto') as HTMLSelectElement | null;
+    const planBtn = document.getElementById('mobile-plan') as HTMLButtonElement | null;
+    const campusBtn = document.getElementById('mobile-campus') as HTMLButtonElement | null;
+
+    if (this.mobileGotoSel) {
+      this.mobileGotoSel.innerHTML = '';
+      for (const v of this.viewpoints) {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        opt.textContent = v.name;
+        this.mobileGotoSel.appendChild(opt);
+      }
+      this.mobileGotoSel.addEventListener('change', () => {
+        const v = this.viewpoints.find((p) => p.name === this.mobileGotoSel!.value);
+        if (v) this.jumpToViewpoint(v);
+      });
+    }
+
+    this.mobileModeBtn?.addEventListener('click', () => {
+      this.setMode(this.mode === 'walk' ? 'orbit' : 'walk');
+    });
+    planBtn?.addEventListener('click', () => this.topView());
+    campusBtn?.addEventListener('click', () => this.ctx.bus.emit('view:campus', {}));
+    this.syncMobileBar();
+  }
+
+  private syncMobileBar(): void {
+    if (this.mobileModeBtn) {
+      this.mobileModeBtn.textContent = this.mode === 'walk' ? '⇄ Orbit' : '⇄ Walk';
+      this.mobileModeBtn.classList.toggle('is-orbit', this.mode === 'orbit');
+    }
+    if (this.mobileGotoSel && this.state) {
+      this.mobileGotoSel.value = this.state.viewpoint;
+    }
+  }
+
+  private jumpToViewpoint(v: Viewpoint): void {
+    this.state.viewpoint = v.name;
+    if (this.mobileGotoSel) this.mobileGotoSel.value = v.name;
+    this.teleport(v.x, v.z, v.heading);
+    if (this.touch.isTouchDevice() || this.touch.getVisibilityMode() === 'show') {
+      this.enableDragLook();
+    }
+  }
+
+  private state!: { viewpoint: string; mode: 'walk' | 'orbit'; touchControls: TouchControlsVisibility };
+  /** true when walking without pointer lock (drag the mouse or touch to look) */
   private dragLook = false;
+
+  private setOverlayVisible(visible: boolean): void {
+    this.overlay.classList.toggle('hidden', !visible);
+    this.touch.setOverlayVisible(visible);
+  }
 
   private lockOrDrag(): void {
     const dom = this.ctx.renderer.domElement;
+    if (typeof dom.requestPointerLock !== 'function') {
+      this.enableDragLook();
+      return;
+    }
     try {
       const p = dom.requestPointerLock() as unknown as Promise<void> | undefined;
       p?.catch?.(() => this.enableDragLook());
@@ -129,17 +234,19 @@ export class WalkLayer implements Layer {
 
   private enableDragLook(): void {
     this.dragLook = true;
-    this.overlay.classList.add('hidden');
+    this.touch.setAllowMouseLook(true);
+    this.setOverlayVisible(false);
   }
 
   setMode(mode: 'walk' | 'orbit'): void {
     if (mode === this.mode) return;
     this.mode = mode;
     this.state.mode = mode;
+    this.touch.setWalkMode(mode);
     const { camera, world, bus } = this.ctx;
     if (mode === 'orbit') {
       this.plc.unlock();
-      this.overlay.classList.add('hidden');
+      this.setOverlayVisible(false);
       this.orbit.enabled = true;
       world.hideInOrbit.forEach((o) => (o.visible = false));
       this.orbit.target.set(4.9, 0, 7.3);
@@ -150,8 +257,13 @@ export class WalkLayer implements Layer {
       world.hideInOrbit.forEach((o) => (o.visible = true));
       const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.viewpoints[2];
       this.teleport(v.x, v.z, v.heading);
-      if (!this.dragLook) this.overlay.classList.remove('hidden');
+      if (this.touch.isTouchDevice() || this.touch.getVisibilityMode() === 'show') {
+        this.enableDragLook();
+      } else if (!this.dragLook) {
+        this.setOverlayVisible(true);
+      }
     }
+    this.syncMobileBar();
     bus.emit('view:mode', { mode });
   }
 
@@ -183,15 +295,27 @@ export class WalkLayer implements Layer {
     const { camera, world, data } = this.ctx;
     if (this.mode === 'orbit') {
       this.orbit.update();
-    } else if (this.plc.isLocked || this.dragLook) {
-      const speed = (this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') ? RUN_SPEED : WALK_SPEED) * dt;
-      const fwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
-      const right = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
-      if (fwd || right) {
-        const k = fwd && right ? Math.SQRT1_2 : 1;
+    } else if (this.plc.isLocked || this.dragLook || this.touch.isMoveActive()) {
+      const kFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
+      const kRight = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
+      const kScale = kFwd && kRight ? Math.SQRT1_2 : 1;
+      const kSprint = this.keys.has('ShiftLeft') || this.keys.has('ShiftRight');
+
+      const joy = this.touch.getMoveInput();
+      let fwd = kFwd * kScale + joy.forward;
+      let right = kRight * kScale + joy.right;
+      const len = Math.hypot(fwd, right);
+      if (len > 1) {
+        fwd /= len;
+        right /= len;
+      }
+
+      if (len > 0) {
+        const sprint = kSprint || joy.sprint;
+        const speed = (sprint ? RUN_SPEED : WALK_SPEED) * dt;
         const prev = camera.position.clone();
-        this.plc.moveForward(fwd * speed * k);
-        this.plc.moveRight(right * speed * k);
+        this.plc.moveForward(fwd * speed);
+        this.plc.moveRight(right * speed);
         let [x, z] = resolveCircle(camera.position.x, camera.position.z, PLAYER_RADIUS_M, world.colliders);
         if (!pointInPolygon(x, z, data.outline)) [x, z] = [prev.x, prev.z];
         camera.position.set(x, EYE_HEIGHT_M, z);

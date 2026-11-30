@@ -3,6 +3,7 @@ import GUI from 'lil-gui';
 import type { ApartmentData } from './types';
 import type { Layer, LayerContext, World } from './Layer';
 import { EventBus, type AppEvents } from './EventBus';
+import { isMobileGpu, recommendedPixelRatio } from '../ui/device';
 
 export class Engine {
   readonly scene = new THREE.Scene();
@@ -28,8 +29,9 @@ export class Engine {
     private data: ApartmentData,
     private planUpAzimuth: number,
   ) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const mobile = isMobileGpu();
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(recommendedPixelRatio(window.devicePixelRatio, mobile));
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -39,9 +41,15 @@ export class Engine {
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 6000);
-    this.gui = new GUI({ title: 'E-1625 controls', width: 300 });
+    this.gui = new GUI({ title: 'E-1625 controls', width: window.innerWidth < 768 ? Math.min(280, window.innerWidth - 20) : 300 });
+    if (window.innerWidth < 768 || window.innerHeight < 500) {
+      this.gui.close();
+    }
 
-    window.addEventListener('resize', () => this.resize());
+    const onResize = () => this.resize();
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
   }
 
   async add(layer: Layer): Promise<this> {
@@ -84,6 +92,7 @@ export class Engine {
   private resize(): void {
     const w = this.container.clientWidth,
       h = this.container.clientHeight;
+    if (w <= 0 || h <= 0) return;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);

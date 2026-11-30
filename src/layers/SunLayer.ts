@@ -3,6 +3,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { Layer, LayerContext } from '../core/Layer';
 import { SITE } from '../config/building';
 import { localMidnight, solarPosition, sunDirectionPlan, sunTimes } from '../sun/solarPosition';
+import { isMobileGpu, recommendedShadowMapSize } from '../ui/device';
 
 const CENTER = new THREE.Vector3(4.93, 0, 7.27); // centre of the flat on plan
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -30,10 +31,12 @@ export class SunLayer implements Layer {
   date = new Date();
 
   private el = {
+    bar: null as unknown as HTMLElement,
     date: null as unknown as HTMLInputElement,
     time: null as unknown as HTMLInputElement,
     timeLabel: null as unknown as HTMLElement,
     play: null as unknown as HTMLButtonElement,
+    more: null as HTMLButtonElement | null,
     readout: null as unknown as HTMLElement,
   };
 
@@ -56,7 +59,8 @@ export class SunLayer implements Layer {
     scene.add(this.hemi);
 
     this.light.castShadow = true;
-    this.light.shadow.mapSize.set(4096, 4096);
+    const shadowSize = recommendedShadowMapSize(isMobileGpu());
+    this.light.shadow.mapSize.set(shadowSize, shadowSize);
     const cam = this.light.shadow.camera;
     cam.left = -18;
     cam.right = 18;
@@ -70,10 +74,12 @@ export class SunLayer implements Layer {
     scene.add(this.light, this.light.target);
 
     // ---- bottom bar controls (index.html)
+    this.el.bar = document.getElementById('sunbar')!;
     this.el.date = document.getElementById('sun-date') as HTMLInputElement;
     this.el.time = document.getElementById('sun-time') as HTMLInputElement;
     this.el.timeLabel = document.getElementById('sun-time-label')!;
     this.el.play = document.getElementById('sun-play') as HTMLButtonElement;
+    this.el.more = document.getElementById('sun-more') as HTMLButtonElement | null;
     this.el.readout = document.getElementById('sun-readout')!;
     this.el.date.value = this.dateStr;
     this.el.time.value = String(this.minutes);
@@ -84,6 +90,12 @@ export class SunLayer implements Layer {
     this.el.play.addEventListener('click', () => {
       this.playing = !this.playing;
       this.el.play.textContent = this.playing ? '❚❚' : '▶';
+    });
+    this.el.more?.addEventListener('click', () => {
+      const expanded = this.el.bar.classList.toggle('expanded');
+      document.body.classList.toggle('sunbar-expanded', expanded);
+      this.el.more?.setAttribute('aria-expanded', String(expanded));
+      this.updateMoreLabel();
     });
     document.querySelectorAll<HTMLButtonElement>('[data-sun-preset]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -112,7 +124,16 @@ export class SunLayer implements Layer {
     this.el.date.value = dateStr;
     this.el.time.value = String(Math.round(this.minutes));
     this.el.timeLabel.textContent = `${pad(Math.floor(this.minutes / 60))}:${pad(Math.floor(this.minutes % 60))} IST`;
+    this.updateMoreLabel();
     this.apply();
+  }
+
+  private updateMoreLabel(): void {
+    if (!this.el.more) return;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const [, m, d] = this.dateStr.split('-').map(Number);
+    const expanded = this.el.bar.classList.contains('expanded');
+    this.el.more.textContent = `${months[(m - 1) % 12] ?? ''} ${d} ${expanded ? '▾' : '▴'}`;
   }
 
   private lastSunVec = new THREE.Vector3(0, 1, 0);
