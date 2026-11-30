@@ -29,8 +29,9 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
           <p><b>Click to walk.</b></p>
           <ul>
             <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows: walk · mouse: look · <kbd>Shift</kbd>: faster</li>
-            <li><kbd>V</kbd>: walk ↔ orbit · <kbd>E</kbd>: edit interiors · <kbd>M</kbd>: tape measure · <kbd>N</kbd>: minimap · <kbd>P</kbd>: screenshot · <kbd>Esc</kbd>: release mouse</li>
-            <li>Use the panel (top-right) to jump to rooms, show the drawing overlay, or compute sun-hours.</li>
+            <li><kbd>Esc</kbd>: free cursor for controls · <b>click scene</b>: resume mouse-look · <b>drag</b>: glance</li>
+            <li><kbd>V</kbd>: walk ↔ orbit · <kbd>E</kbd>: edit interiors · <kbd>M</kbd>: tape measure · <kbd>N</kbd>: minimap · <kbd>P</kbd>: screenshot · <kbd>?</kbd>: help</li>
+            <li>Use the panel (top-right) to jump to rooms, change interior layouts, show the drawing overlay, or compute sun-hours.</li>
             <li>Use the bar at the bottom to set the date and time of day.</li>
           </ul>
         </div>
@@ -79,6 +80,7 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
     </div>
     <div id="sunhours-panel" class="hidden"></div>
     <div id="interior-panel" class="hidden" role="region" aria-label="Interior customiser"></div>
+    <div id="walk-hint" class="hidden" aria-live="polite"></div>
     <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
     <div id="sunbar">

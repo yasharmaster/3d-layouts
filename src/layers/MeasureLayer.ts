@@ -82,6 +82,7 @@ export class MeasureLayer implements Layer {
     this.downPtr = null;
     this.readout.classList.toggle('hidden', !this.active);
     document.body.classList.toggle('measuring', this.active);
+    this.ctx.bus.emit('interaction:suppressPointerLock', { source: 'measure', suppressed: this.active });
     if (this.active) this.readoutText.textContent = 'Tape measure: tap/click the first point';
   }
 

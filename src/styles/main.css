@@ -120,6 +120,11 @@ kbd {
   background: rgba(255, 255, 255, 0.85);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.4);
   pointer-events: none;
+  display: none;
+}
+body.pointer-locked #crosshair,
+body.measuring #crosshair {
+  display: block;
 }
 body.measuring #crosshair {
   background: #ff2266;
@@ -777,6 +782,39 @@ body.touch-device #mobile-bar {
 }
 #shared-banner button:hover {
   background: rgba(255, 255, 255, 0.3);
+}
+
+#walk-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  background: rgba(15, 23, 42, 0.78);
+  color: #e2e8f0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 5px 13px;
+  font-size: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.28);
+  z-index: 6;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#walk-hint.is-cooldown {
+  background: rgba(146, 64, 14, 0.9);
+  border-color: rgba(251, 191, 36, 0.55);
+  color: #fef3c7;
+}
+body.touch-device #walk-hint {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 767px), (max-height: 500px) {
+  #walk-hint {
+    display: none;
+  }
 }
 
 #toast {

@@ -130,6 +130,10 @@ export class MultiTouchTracker {
     return { dx, dy };
   }
 
+  isLookDragged(): boolean {
+    return this.lookDragged;
+  }
+
   releaseLook(pointerId: number): { wasTap: boolean } | null {
     if (this.lookPointerId !== pointerId) return null;
     const wasTap = !this.lookDragged;

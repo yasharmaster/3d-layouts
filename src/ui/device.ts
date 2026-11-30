@@ -2,9 +2,10 @@
 
 export function isCoarsePointer(): boolean {
   if (typeof window === 'undefined') return false;
-  const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-  const touchPts = typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
-  return coarse || touchPts;
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia('(pointer: coarse)').matches;
+  }
+  return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) > 0;
 }
 
 export function isMobileViewport(): boolean {

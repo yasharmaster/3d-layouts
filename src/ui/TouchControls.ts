@@ -113,6 +113,8 @@ export class TouchControls {
         this.tracker.releaseLook(e.pointerId);
         return;
       }
+      // On desktop mouse, wait until movement exceeds the 6 px drag threshold so a plain click-to-lock produces zero camera jitter
+      if (!this.lookIsTouch && !this.tracker.isLookDragged()) return;
       this.onLookDelta(delta.dx, delta.dy, this.lookIsTouch);
     });
 

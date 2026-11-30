@@ -5,6 +5,12 @@ import type { Layer, LayerContext } from '../core/Layer';
 import { resolveCircle, pointInPolygon } from '../geometry/collision';
 import { rectCenter } from '../core/types';
 import { TouchControls, type TouchControlsVisibility } from '../ui/TouchControls';
+import {
+  computeWalkHint,
+  isWithinEscLockCooldown,
+  shouldRequestPointerLockOnCanvasClick,
+  type CanvasPointerDown,
+} from '../ui/walkLookState';
 
 const WALK_SPEED = 1.4; // m/s, normal walking pace
 const RUN_SPEED = 3.0;
@@ -28,6 +34,7 @@ export class WalkLayer implements Layer {
   private keys = new Set<string>();
   private hud!: HTMLElement;
   private overlay!: HTMLElement;
+  private walkHintEl: HTMLElement | null = null;
   private mobileModeBtn: HTMLButtonElement | null = null;
   private mobileGotoSel: HTMLSelectElement | null = null;
   viewpoints: Viewpoint[] = [];
@@ -80,6 +87,7 @@ export class WalkLayer implements Layer {
     // overlay with instructions
     this.overlay = document.getElementById('start-overlay')!;
     this.hud = document.getElementById('hud-heading')!;
+    this.walkHintEl = document.getElementById('walk-hint');
 
     // Dual-thumb touch joystick + multi-touch / drag-look camera handler
     const euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -95,7 +103,14 @@ export class WalkLayer implements Layer {
         euler.x = THREE.MathUtils.clamp(euler.x - dy * sens, -Math.PI / 2 + 0.01, Math.PI / 2 - 0.01);
         camera.quaternion.setFromEuler(euler);
       },
+      onTouchDetected: () => {
+        this.lastInteractionWasTouch = true;
+        this.syncWalkHint();
+      },
     });
+    // Allow drag-to-glance whenever Walk mode is active and pointer is unlocked
+    this.touch.setAllowMouseLook(true);
+    this.lastInteractionWasTouch = this.touch.isTouchDevice();
 
     let lastOverlayPointerType = 'mouse';
     this.overlay.addEventListener('pointerdown', (e) => {
@@ -103,21 +118,65 @@ export class WalkLayer implements Layer {
     });
     this.overlay.addEventListener('click', (e) => {
       if ((e.target as HTMLElement)?.closest('a')) return;
+      this.dismissIntro();
       if (this.mode === 'walk') {
-        if (lastOverlayPointerType === 'touch' || this.touch.isTouchDevice()) {
-          this.enableDragLook();
-        } else {
-          this.lockOrDrag();
+        this.lastInteractionWasTouch = lastOverlayPointerType === 'touch';
+        if (!this.lastInteractionWasTouch && this.pointerLockSuppressors.size === 0) {
+          this.requestPointerLockSafe();
         }
+      }
+      this.syncWalkHint();
+    });
+
+    // Click on the 3D canvas while unlocked in desktop Walk mode re-acquires Pointer Lock;
+    // dragging (> 6 px) glides via TouchControls without locking the pointer.
+    dom.addEventListener('pointerdown', (e) => {
+      this.blurFocusedControl();
+      this.lastInteractionWasTouch = e.pointerType === 'touch';
+      if (e.pointerType !== 'touch' && e.button === 0 && this.mode === 'walk' && document.pointerLockElement !== dom) {
+        this.canvasDown = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, pointerType: e.pointerType };
       } else {
-        this.setOverlayVisible(false);
+        this.canvasDown = null;
+      }
+      this.syncWalkHint();
+    });
+    dom.addEventListener('pointercancel', () => {
+      this.canvasDown = null;
+    });
+    dom.addEventListener('click', (e) => {
+      const down = this.canvasDown;
+      this.canvasDown = null;
+      if (
+        shouldRequestPointerLockOnCanvasClick({
+          mode: this.mode,
+          hasDismissedIntro: this.hasDismissedIntro,
+          isPointerLocked: this.plc.isLocked,
+          interactionLocked: this.interactionLocked,
+          pointerLockSupported: this.pointerLockSupported(),
+          down,
+          upX: e.clientX,
+          upY: e.clientY,
+          suppressors: this.pointerLockSuppressors,
+        })
+      ) {
+        this.requestPointerLockSafe();
       }
     });
-    document.addEventListener('pointerlockerror', () => this.enableDragLook());
 
-    this.plc.addEventListener('lock', () => this.setOverlayVisible(false));
+    document.addEventListener('pointerlockerror', () => this.handlePointerLockRejected());
+
+    this.plc.addEventListener('lock', () => {
+      this.dismissIntro();
+      this.blurFocusedControl();
+      this.clearCooldownNotice();
+      document.body.classList.add('pointer-locked');
+      this.syncWalkHint();
+    });
     this.plc.addEventListener('unlock', () => {
-      if (this.mode === 'walk' && !this.dragLook) this.setOverlayVisible(true);
+      this.lastUnlockAtMs = performance.now();
+      document.body.classList.remove('pointer-locked');
+      // Keep #start-overlay dismissed so controls (lil-gui, sun bar, minimap) stay immediately clickable
+      this.syncWalkHint();
     });
 
     window.addEventListener('keydown', (e) => {
@@ -125,9 +184,19 @@ export class WalkLayer implements Layer {
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       this.keys.add(e.code);
       if (e.code === 'KeyV') this.setMode(this.mode === 'walk' ? 'orbit' : 'walk');
+      if (e.key === '?') {
+        if (this.overlayVisible) {
+          this.dismissIntro();
+        } else {
+          this.showHelpOverlay();
+        }
+      }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
-    window.addEventListener('blur', () => this.keys.clear());
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.canvasDown = null;
+    });
 
     // Starting viewpoint
     const startRoom = data.rooms.find((r) => r.id === config.startRoomId) ?? data.rooms[0];
@@ -156,8 +225,10 @@ export class WalkLayer implements Layer {
       .name('On-screen controls')
       .onChange((m: TouchControlsVisibility) => {
         this.touch.setVisibilityMode(m);
-        if (m === 'show' && this.mode === 'walk') this.enableDragLook();
+        if (m === 'show' && this.mode === 'walk') this.dismissIntro();
+        this.syncWalkHint();
       });
+    f.add({ help: () => this.showHelpOverlay() }, 'help').name('Controls help (?)');
     this.state = state;
 
     // Mobile quick-action bar
@@ -174,6 +245,14 @@ export class WalkLayer implements Layer {
       this.interactionLocked = locked;
       this.orbit.enabled = this.mode === 'orbit' && !locked;
       if (locked) this.touch.resetInput();
+    });
+    bus.on('interaction:suppressPointerLock', ({ source, suppressed }) => {
+      if (suppressed) {
+        this.pointerLockSuppressors.add(source);
+      } else {
+        this.pointerLockSuppressors.delete(source);
+      }
+      this.syncWalkHint();
     });
 
     if (this.mobileGotoSel) this.mobileGotoSel.value = startVp.name;
@@ -227,41 +306,109 @@ export class WalkLayer implements Layer {
   private jumpToViewpoint(v: Viewpoint): void {
     this.state.viewpoint = v.name;
     if (this.mobileGotoSel) this.mobileGotoSel.value = v.name;
+    this.dismissIntro();
     this.teleport(v.x, v.z, v.heading);
-    if (this.touch.isTouchDevice() || this.touch.getVisibilityMode() === 'show') {
-      this.enableDragLook();
-    }
+    this.syncWalkHint();
   }
 
   private state!: { viewpoint: string; mode: 'walk' | 'orbit'; touchControls: TouchControlsVisibility };
-  /** true when walking without pointer lock (drag the mouse or touch to look) */
-  private dragLook = false;
+  /** True after the initial welcome card has been dismissed once. */
+  private hasDismissedIntro = false;
+  private overlayVisible = true;
+  private lastUnlockAtMs: number | null = null;
+  private inCooldownNotice = false;
+  private cooldownTimer: number | null = null;
+  private lastInteractionWasTouch = false;
+  private canvasDown: CanvasPointerDown | null = null;
+  private pointerLockSuppressors = new Set<string>();
   /** true while another layer (e.g. InteriorsLayer drag) temporarily owns pointer drag */
   private interactionLocked = false;
 
+  private pointerLockSupported(): boolean {
+    return typeof this.ctx.renderer.domElement.requestPointerLock === 'function';
+  }
+
   private setOverlayVisible(visible: boolean): void {
+    this.overlayVisible = visible;
     this.overlay.classList.toggle('hidden', !visible);
     this.touch.setOverlayVisible(visible);
+    this.syncWalkHint();
   }
 
-  private lockOrDrag(): void {
-    const dom = this.ctx.renderer.domElement;
-    if (typeof dom.requestPointerLock !== 'function') {
-      this.enableDragLook();
+  private dismissIntro(): void {
+    this.hasDismissedIntro = true;
+    this.setOverlayVisible(false);
+  }
+
+  private showHelpOverlay(): void {
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    this.setOverlayVisible(true);
+  }
+
+  private blurFocusedControl(): void {
+    const active = document.activeElement as HTMLElement | null;
+    if (!active || active === document.body) return;
+    if (active.tagName === 'INPUT' || active.tagName === 'SELECT' || active.tagName === 'TEXTAREA' || active.tagName === 'BUTTON') {
+      active.blur();
+    }
+  }
+
+  private clearCooldownNotice(): void {
+    this.inCooldownNotice = false;
+    if (this.cooldownTimer !== null) {
+      window.clearTimeout(this.cooldownTimer);
+      this.cooldownTimer = null;
+    }
+  }
+
+  private handlePointerLockRejected(): void {
+    if (isWithinEscLockCooldown(this.lastUnlockAtMs, performance.now())) {
+      this.inCooldownNotice = true;
+      if (this.cooldownTimer !== null) window.clearTimeout(this.cooldownTimer);
+      this.cooldownTimer = window.setTimeout(() => {
+        this.inCooldownNotice = false;
+        this.cooldownTimer = null;
+        this.syncWalkHint();
+      }, 1600);
+    }
+    this.syncWalkHint();
+  }
+
+  private syncWalkHint(): void {
+    if (!this.walkHintEl) return;
+    const kind = computeWalkHint({
+      mode: this.mode,
+      hasDismissedIntro: this.hasDismissedIntro && !this.overlayVisible,
+      isPointerLocked: this.plc.isLocked,
+      pointerLockSupported: this.pointerLockSupported(),
+      isTouchInteraction: this.lastInteractionWasTouch,
+      suppressors: this.pointerLockSuppressors,
+      inCooldownNotice: this.inCooldownNotice,
+    });
+    if (kind === 'hidden') {
+      this.walkHintEl.classList.add('hidden');
+      this.walkHintEl.classList.remove('is-cooldown');
       return;
     }
-    try {
-      const p = dom.requestPointerLock() as unknown as Promise<void> | undefined;
-      p?.catch?.(() => this.enableDragLook());
-    } catch {
-      this.enableDragLook();
-    }
+    this.walkHintEl.textContent =
+      kind === 'cooldown'
+        ? 'Browser pause after Esc — click scene again in a moment to lock mouse'
+        : 'Cursor free · Click scene to resume mouse-look · Drag to glance';
+    this.walkHintEl.classList.toggle('is-cooldown', kind === 'cooldown');
+    this.walkHintEl.classList.remove('hidden');
   }
 
-  private enableDragLook(): void {
-    this.dragLook = true;
-    this.touch.setAllowMouseLook(true);
-    this.setOverlayVisible(false);
+  private requestPointerLockSafe(): void {
+    const dom = this.ctx.renderer.domElement;
+    if (typeof dom.requestPointerLock !== 'function') return;
+    try {
+      const p = dom.requestPointerLock() as unknown as Promise<void> | undefined;
+      p?.catch?.(() => this.handlePointerLockRejected());
+    } catch {
+      this.handlePointerLockRejected();
+    }
   }
 
   setMode(mode: 'walk' | 'orbit'): void {
@@ -271,8 +418,9 @@ export class WalkLayer implements Layer {
     this.touch.setWalkMode(mode);
     const { camera, world, bus, planCenter } = this.ctx;
     if (mode === 'orbit') {
+      this.dismissIntro();
       this.plc.unlock();
-      this.setOverlayVisible(false);
+      document.body.classList.remove('pointer-locked');
       this.orbit.enabled = true;
       world.hideInOrbit.forEach((o) => (o.visible = false));
       this.orbit.target.set(planCenter[0], 0, planCenter[1]);
@@ -283,13 +431,12 @@ export class WalkLayer implements Layer {
       world.hideInOrbit.forEach((o) => (o.visible = true));
       const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.viewpoints[0];
       this.teleport(v.x, v.z, v.heading);
-      if (this.touch.isTouchDevice() || this.touch.getVisibilityMode() === 'show') {
-        this.enableDragLook();
-      } else if (!this.dragLook) {
-        this.setOverlayVisible(true);
+      if (!this.hasDismissedIntro && (this.touch.isTouchDevice() || this.touch.getVisibilityMode() === 'show')) {
+        this.dismissIntro();
       }
     }
     this.syncMobileBar();
+    this.syncWalkHint();
     bus.emit('view:mode', { mode });
   }
 
@@ -372,7 +519,7 @@ export class WalkLayer implements Layer {
       cam.position.set(x, this.eyeYAt(x, z), z);
       const euler = new THREE.Euler(p, -h, 0, 'YXZ');
       cam.quaternion.setFromEuler(euler);
-      this.enableDragLook();
+      this.dismissIntro();
     }
   }
 
@@ -380,7 +527,7 @@ export class WalkLayer implements Layer {
     const { camera, world, data, config } = this.ctx;
     if (this.mode === 'orbit') {
       this.orbit.update();
-    } else if (this.plc.isLocked || this.dragLook || this.touch.isMoveActive()) {
+    } else if (!this.overlayVisible && (this.plc.isLocked || this.hasDismissedIntro || this.touch.isMoveActive())) {
       const kFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
       const kRight = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
       const kScale = kFwd && kRight ? Math.SQRT1_2 : 1;

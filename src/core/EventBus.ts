@@ -32,4 +32,6 @@ export type AppEvents = {
   'sun:setTime': { minutes: number };
   /** Temporarily pause camera orbit/drag-look while dragging an interactive object (e.g. furniture placement). */
   'interaction:lock': { locked: boolean };
+  /** Suppress click-to-re-lock Pointer Lock while a cursor-driven tool (e.g. interior editing or tape measure) is active. */
+  'interaction:suppressPointerLock': { source: string; suppressed: boolean };
 };

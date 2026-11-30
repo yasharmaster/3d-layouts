@@ -351,6 +351,10 @@ export class InteriorsLayer implements Layer {
     this.guiState.editing = on;
     this.panel.classList.toggle('hidden', !on);
     document.body.classList.toggle('editing-interiors', on);
+    this.ctx.bus.emit('interaction:suppressPointerLock', { source: 'interiors-edit', suppressed: on });
+    if (on && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
     if (!on) {
       this.selectedUid = null;
       this.endDrag();
