@@ -61,6 +61,12 @@ describe('Walk mode Pointer Lock re-acquisition (walkLookState)', () => {
 
     suppressors.delete('measure');
     expect(shouldRequestPointerLockOnCanvasClick(baseClick({ suppressors }))).toBe(true);
+
+    // Help popover suppresses pointer lock until dismissed
+    suppressors.add('help-popover');
+    expect(shouldRequestPointerLockOnCanvasClick(baseClick({ suppressors }))).toBe(false);
+    suppressors.delete('help-popover');
+    expect(shouldRequestPointerLockOnCanvasClick(baseClick({ suppressors }))).toBe(true);
   });
 
   it('detects browser post-Esc cooldown window without permanently disabling Pointer Lock', () => {

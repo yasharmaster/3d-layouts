@@ -6,7 +6,7 @@ function esc(s: string): string {
 
 /**
  * Inject the shared 3D viewer DOM shell into `document.body` so each layout's HTML file
- * stays a tiny ~15-line Vite MPA stub sharing one JS/CSS bundle.
+ * stays a tiny ~20-line Vite MPA stub sharing one JS/CSS bundle.
  */
 export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
   const exteriorBtn = config.exteriorViewLabel ?? 'Site';
@@ -20,45 +20,71 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
     <div id="app"></div>
     <div id="loading">Loading ${safeTitle}…</div>
 
-    <div id="start-overlay">
-      <div class="card">
-        <a class="hub-back" href="${safeHub}">← All 3D layouts</a>
-        <h1>${safeTitle}</h1>
-        <p class="sub">${safeSub}</p>
-        <div class="desktop-only">
-          <p><b>Click to walk.</b></p>
-          <ul>
-            <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows: walk · mouse: look · <kbd>Shift</kbd>: faster</li>
-            <li><kbd>Esc</kbd>: free cursor for controls · <b>click scene</b>: resume mouse-look · <b>drag</b>: glance</li>
-            <li><kbd>V</kbd>: walk ↔ orbit · <kbd>E</kbd>: edit interiors · <kbd>M</kbd>: tape measure · <kbd>N</kbd>: minimap · <kbd>P</kbd>: screenshot · <kbd>?</kbd>: help</li>
-            <li>Use the panel (top-right) to jump to rooms, change interior layouts, show the drawing overlay, or compute sun-hours.</li>
-            <li>Use the bar at the bottom to set the date and time of day.</li>
-          </ul>
+    <div id="crosshair"></div>
+    <div id="info-floor" class="info"></div>
+
+    <nav id="view-controls" class="vc" role="toolbar" aria-label="View controls">
+      <div id="vc-caption" class="vc-caption">3D cutaway</div>
+      <div class="vc-rail">
+        <button id="vc-sun" class="vc-btn vc-sun-btn" type="button" title="Sun date &amp; time" aria-expanded="false">
+          <svg class="vc-ico" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.9"/>
+            <path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+          <span id="vc-sun-time" class="vc-sub">09:00</span>
+        </button>
+        <button id="vc-compass" class="vc-btn" type="button" title="Click to snap North / Plan-Up" aria-label="Compass">
+          <span id="compass"><span id="compass-needle">N</span></span>
+        </button>
+        <button id="vc-zoom-in" class="vc-btn" type="button" title="Zoom in" aria-label="Zoom in">
+          <svg class="vc-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button id="vc-zoom-out" class="vc-btn" type="button" title="Zoom out" aria-label="Zoom out">
+          <svg class="vc-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+        <button id="vc-reset" class="vc-btn" type="button" title="Reset view" aria-label="Reset view">
+          <svg class="vc-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6L4 8.7M4 4v4.7h4.7" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="vc-help" class="vc-btn" type="button" title="Controls &amp; shortcuts (?)" aria-label="Controls help" aria-expanded="false">?</button>
+      </div>
+      <div class="vc-mode-dock">
+        <button id="vc-step-btn" class="vc-pill is-primary" type="button" aria-pressed="false">Step inside</button>
+        <div class="vc-quick-row">
+          <button id="vc-top-btn" class="vc-chip" type="button" title="Top-down plan view">Top</button>
+          <button id="vc-site-btn" class="vc-chip" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
         </div>
-        <div class="touch-only">
-          <p><b>Tap anywhere to start walking.</b></p>
-          <ul>
-            <li><b>Left joystick:</b> walk (push to edge to move faster) · <b>Drag screen:</b> look around</li>
-            <li><b>Top bar:</b> switch Walk ⇄ Orbit, jump to rooms, Plan, or ${esc(exteriorBtn)} view</li>
-            <li><b>Orbit mode:</b> one-finger rotate · two-finger pinch to zoom &amp; pan</li>
-            <li><b>Bottom bar:</b> slide time of day or tap the date pill for presets · <b>Controls</b> (top-right) for sun-hours &amp; measure</li>
-          </ul>
+      </div>
+    </nav>
+
+    <div id="help-popover" class="hidden" role="dialog" aria-label="Navigation controls">
+      <div class="help-head">
+        <div>
+          <a class="hub-back" href="${safeHub}">← All 3D layouts</a>
+          <h2>${safeTitle}</h2>
+          <p class="sub">${safeSub}</p>
         </div>
+        <button id="help-close" type="button" title="Close help (Esc)">✕</button>
+      </div>
+      <div class="desktop-only">
+        <ul>
+          <li><b>3D cutaway:</b> drag to orbit · scroll to zoom · right-drag to pan · <b>Step inside</b> to walk</li>
+          <li><b>Walk mode:</b> click scene for mouse-look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows · <kbd>Shift</kbd> faster · <kbd>Esc</kbd> free cursor</li>
+          <li><kbd>V</kbd> walk ↔ 3D · <kbd>E</kbd> edit interiors · <kbd>M</kbd> tape measure · <kbd>N</kbd> minimap · <kbd>P</kbd> screenshot · <kbd>H</kbd> hide UI · <kbd>?</kbd> help</li>
+        </ul>
+      </div>
+      <div class="touch-only">
+        <ul>
+          <li><b>3D cutaway:</b> one-finger rotate · two-finger pinch to zoom &amp; pan</li>
+          <li><b>Step inside:</b> left joystick to walk (outer ring faster) · drag screen to look</li>
+          <li><b>Sun button:</b> open date &amp; time scrubber · <b>Compass:</b> snap North / Plan-Up</li>
+        </ul>
       </div>
     </div>
 
-    <div id="crosshair"></div>
-    <div id="hud">
-      <div id="compass"><div id="compass-needle">N</div></div>
-      <div id="hud-heading"></div>
-    </div>
-    <div id="info-floor" class="info"></div>
+    <button id="hud-restore" class="hidden" type="button" title="Show interface (H)">Show UI (H)</button>
 
-    <div id="mobile-bar" role="toolbar" aria-label="Quick navigation">
-      <button id="mobile-mode" type="button" title="Switch Walk / Orbit">⇄ Orbit</button>
+    <div id="mobile-bar" role="toolbar" aria-label="Quick room navigation">
       <select id="mobile-goto" aria-label="Go to room"></select>
-      <button id="mobile-plan" type="button" title="Top-down plan view">Plan</button>
-      <button id="mobile-campus" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
     </div>
 
     <div id="touch-joystick" class="hidden" aria-label="Walk joystick">
@@ -83,7 +109,7 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
     <div id="walk-hint" class="hidden" aria-live="polite"></div>
     <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 
-    <div id="sunbar">
+    <div id="sunbar" class="hidden" role="region" aria-label="Sun date and time controls">
       <input id="sun-date" class="sun-secondary" type="date" aria-label="Date" />
       <button id="sun-play" type="button" title="Play / pause the day">▶</button>
       <input id="sun-time" type="range" min="0" max="1439" step="1" aria-label="Time of day" />
@@ -96,6 +122,7 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
         <button data-sun-preset="dec" type="button" title="December solstice">Dec 21</button>
         <button data-sun-preset="now" type="button" title="Current date and time">Now</button>
       </span>
+      <button id="sun-close" type="button" title="Hide sun bar" aria-label="Hide sun bar">✕</button>
       <div id="sun-readout" class="sun-secondary"></div>
     </div>
   `;

@@ -24,7 +24,7 @@ export class MinimapLayer implements Layer {
   private g!: CanvasRenderingContext2D;
   private staticCanvas!: HTMLCanvasElement;
   private tf!: MinimapTransform;
-  private mode: 'walk' | 'orbit' = 'walk';
+  private mode: 'walk' | 'orbit' = 'orbit';
   private dirVec = new THREE.Vector3();
 
   init(ctx: LayerContext): void {

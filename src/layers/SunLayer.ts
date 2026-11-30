@@ -97,6 +97,9 @@ export class SunLayer implements Layer {
       this.el.more?.setAttribute('aria-expanded', String(expanded));
       this.updateMoreLabel();
     });
+    document.getElementById('sun-close')?.addEventListener('click', () => {
+      this.setDockOpen(false);
+    });
     document.querySelectorAll<HTMLButtonElement>('[data-sun-preset]').forEach((b) =>
       b.addEventListener('click', () => {
         const p = b.dataset.sunPreset!;
@@ -113,6 +116,34 @@ export class SunLayer implements Layer {
     f.add(this.light, 'castShadow').name('Shadows');
     ctx.bus.on('sun:setTime', ({ minutes }) => this.set(this.dateStr, minutes));
     this.set(this.dateStr, this.minutes);
+  }
+
+  private dockOpen = false;
+  private dockListeners = new Set<(open: boolean) => void>();
+
+  isDockOpen(): boolean {
+    return this.dockOpen;
+  }
+
+  setDockOpen(open: boolean): boolean {
+    this.dockOpen = open;
+    this.el.bar?.classList.toggle('hidden', !open);
+    document.body.classList.toggle('sunbar-open', open);
+    if (!open) {
+      this.el.bar?.classList.remove('expanded');
+      document.body.classList.remove('sunbar-expanded');
+    }
+    this.dockListeners.forEach((fn) => fn(open));
+    return this.dockOpen;
+  }
+
+  toggleDock(): boolean {
+    return this.setDockOpen(!this.dockOpen);
+  }
+
+  onDockChange(fn: (open: boolean) => void): () => void {
+    this.dockListeners.add(fn);
+    return () => this.dockListeners.delete(fn);
   }
 
   /** Set local date and minutes since local midnight. */

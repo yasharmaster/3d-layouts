@@ -11,12 +11,20 @@ import {
   shouldRequestPointerLockOnCanvasClick,
   type CanvasPointerDown,
 } from '../ui/walkLookState';
+import {
+  clampOrbitDistance,
+  computeCompassSnap,
+  computeDefaultOrbitFrame,
+  computeTopViewFrame,
+} from '../ui/viewControlsMath';
+import { ViewControlsRail } from '../ui/ViewControlsRail';
+import type { SunLayer } from './SunLayer';
 
 const WALK_SPEED = 1.4; // m/s, normal walking pace
 const RUN_SPEED = 3.0;
 
 /** Viewpoints: room centres plus optional featured viewpoints from LayoutConfig. */
-interface Viewpoint {
+export interface Viewpoint {
   name: string;
   x: number;
   z: number;
@@ -28,19 +36,20 @@ interface Viewpoint {
 
 export class WalkLayer implements Layer {
   readonly id = 'walk';
-  mode: 'walk' | 'orbit' = 'walk';
+  mode: 'walk' | 'orbit' = 'orbit';
   private ctx!: LayerContext;
   private plc!: PointerLockControls;
   private orbit!: OrbitControls;
   private touch!: TouchControls;
+  private rail!: ViewControlsRail;
   private keys = new Set<string>();
-  private hud!: HTMLElement;
-  private overlay!: HTMLElement;
   private walkHintEl: HTMLElement | null = null;
-  private mobileModeBtn: HTMLButtonElement | null = null;
   private mobileGotoSel: HTMLSelectElement | null = null;
   /** Current walkable foot elevation above unit FFL (m): porch, indoor, stair, or terrace. */
   private footY = 0;
+  private startVp!: Viewpoint;
+  private isTopView = false;
+  private orbitHintDismissed = false;
   viewpoints: Viewpoint[] = [];
 
   private floorYAt(x: number, z: number): number {
@@ -58,7 +67,7 @@ export class WalkLayer implements Layer {
 
     this.plc = new PointerLockControls(camera, dom);
     this.orbit = new OrbitControls(camera, dom);
-    this.orbit.enabled = false;
+    this.orbit.enabled = true;
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.08;
     this.orbit.maxPolarAngle = Math.PI * 0.495;
@@ -83,9 +92,6 @@ export class WalkLayer implements Layer {
       this.viewpoints.unshift(...config.featuredViewpoints);
     }
 
-    // overlay with instructions
-    this.overlay = document.getElementById('start-overlay')!;
-    this.hud = document.getElementById('hud-heading')!;
     this.walkHintEl = document.getElementById('walk-hint');
 
     // Dual-thumb touch joystick + multi-touch / drag-look camera handler
@@ -107,24 +113,21 @@ export class WalkLayer implements Layer {
         this.syncWalkHint();
       },
     });
-    // Allow drag-to-glance whenever Walk mode is active and pointer is unlocked
     this.touch.setAllowMouseLook(true);
+    this.touch.setOverlayVisible(false);
+    this.touch.setWalkMode('orbit');
     this.lastInteractionWasTouch = this.touch.isTouchDevice();
 
-    let lastOverlayPointerType = 'mouse';
-    this.overlay.addEventListener('pointerdown', (e) => {
-      lastOverlayPointerType = e.pointerType;
-    });
-    this.overlay.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement)?.closest('a')) return;
-      this.dismissIntro();
-      if (this.mode === 'walk') {
-        this.lastInteractionWasTouch = lastOverlayPointerType === 'touch';
-        if (!this.lastInteractionWasTouch && this.pointerLockSuppressors.size === 0) {
-          this.requestPointerLockSafe();
-        }
+    // Dismiss initial orbit onboarding hint once the user interacts with the 3D scene
+    this.orbit.addEventListener('start', () => {
+      if (!this.orbitHintDismissed) {
+        this.orbitHintDismissed = true;
+        this.syncWalkHint();
       }
-      this.syncWalkHint();
+      if (this.isTopView) {
+        this.isTopView = false;
+        this.rail.syncMode(this.mode, false);
+      }
     });
 
     // Click on the 3D canvas while unlocked in desktop Walk mode re-acquires Pointer Lock;
@@ -165,7 +168,7 @@ export class WalkLayer implements Layer {
     document.addEventListener('pointerlockerror', () => this.handlePointerLockRejected());
 
     this.plc.addEventListener('lock', () => {
-      this.dismissIntro();
+      this.setHelpOpen(false);
       this.blurFocusedControl();
       this.clearCooldownNotice();
       document.body.classList.add('pointer-locked');
@@ -174,7 +177,6 @@ export class WalkLayer implements Layer {
     this.plc.addEventListener('unlock', () => {
       this.lastUnlockAtMs = performance.now();
       document.body.classList.remove('pointer-locked');
-      // Keep #start-overlay dismissed so controls (lil-gui, sun bar, minimap) stay immediately clickable
       this.syncWalkHint();
     });
 
@@ -183,13 +185,7 @@ export class WalkLayer implements Layer {
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       this.keys.add(e.code);
       if (e.code === 'KeyV') this.setMode(this.mode === 'walk' ? 'orbit' : 'walk');
-      if (e.key === '?') {
-        if (this.overlayVisible) {
-          this.dismissIntro();
-        } else {
-          this.showHelpOverlay();
-        }
-      }
+      if (e.key === '?') this.toggleHelp();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));
     window.addEventListener('blur', () => {
@@ -197,18 +193,45 @@ export class WalkLayer implements Layer {
       this.canvasDown = null;
     });
 
-    // Starting viewpoint
+    // Starting viewpoint (used when stepping inside)
     const startRoom = data.rooms.find((r) => r.id === config.startRoomId) ?? data.rooms[0];
-    const startVp = this.viewpoints.find((v) => v.name.startsWith(startRoom.name)) ?? this.viewpoints[0];
+    this.startVp = this.viewpoints.find((v) => v.name.startsWith(startRoom.name)) ?? this.viewpoints[0];
 
-    // GUI
+    // View Controls Rail
+    const sun = ctx.engine.get<SunLayer>('sun');
+    this.rail = new ViewControlsRail(
+      {
+        onToggleSunDock: () => sun?.toggleDock() ?? false,
+        onSnapNorth: () => this.snapNorth(),
+        onZoomIn: () => this.zoomBy(0.78),
+        onZoomOut: () => this.zoomBy(1 / 0.78),
+        onResetView: () => this.resetView(),
+        onToggleHelp: () => this.toggleHelp(),
+        onStepToggle: () => {
+          if (this.mode === 'orbit') this.stepInside();
+          else this.setMode('orbit');
+        },
+        onTopView: () => this.topView(),
+        onSiteOverview: () => ctx.bus.emit('view:campus', {}),
+      },
+      { hasSite: config.hasSite !== false },
+    );
+
+    if (sun) {
+      this.rail.setSunMinutes(sun.minutes);
+      this.rail.setSunDockOpen(sun.isDockOpen());
+      sun.onDockChange((open) => this.rail.setSunDockOpen(open));
+      bus.on('sun:changed', () => this.rail.setSunMinutes(sun.minutes));
+    }
+
+    // GUI (temporary until Phase 4 replaces lil-gui with InspectorUI)
     const f = ctx.engine.folder('View & navigation');
     const state = {
-      viewpoint: startVp.name,
-      mode: 'walk' as 'walk' | 'orbit',
+      viewpoint: this.startVp.name,
+      mode: 'orbit' as 'walk' | 'orbit',
       touchControls: 'auto' as TouchControlsVisibility,
     };
-    f.add(state, 'mode', ['walk', 'orbit'])
+    f.add(state, 'mode', ['orbit', 'walk'])
       .name('Camera (V)')
       .onChange((m: 'walk' | 'orbit') => this.setMode(m))
       .listen();
@@ -224,21 +247,22 @@ export class WalkLayer implements Layer {
       .name('On-screen controls')
       .onChange((m: TouchControlsVisibility) => {
         this.touch.setVisibilityMode(m);
-        if (m === 'show' && this.mode === 'walk') this.dismissIntro();
         this.syncWalkHint();
       });
-    f.add({ help: () => this.showHelpOverlay() }, 'help').name('Controls help (?)');
+    f.add({ help: () => this.toggleHelp() }, 'help').name('Controls help (?)');
     this.state = state;
 
-    // Mobile quick-action bar
+    // Mobile room dropdown
     this.initMobileBar();
 
     bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? config.startHeadingDeg));
     bus.on('orbit:frame', ({ target, position }) => {
+      this.isTopView = false;
       this.setMode('orbit');
       this.orbit.target.set(...target);
       this.ctx.camera.position.set(...position);
       this.orbit.update();
+      this.rail.syncMode('orbit', false);
     });
     bus.on('interaction:lock', ({ locked }) => {
       this.interactionLocked = locked;
@@ -254,16 +278,27 @@ export class WalkLayer implements Layer {
       this.syncWalkHint();
     });
 
-    if (this.mobileGotoSel) this.mobileGotoSel.value = startVp.name;
-    this.teleport((startRoom.x0 + startRoom.x1) / 2, (startRoom.z0 + startRoom.z1) / 2, config.startHeadingDeg);
+    if (this.mobileGotoSel) this.mobileGotoSel.value = this.startVp.name;
+
+    // Start directly in 3D Orbit cutaway view (ceilings hidden via world.hideInOrbit)
+    this.applyDefaultOrbitCutaway();
+    bus.emit('view:mode', { mode: 'orbit' });
+    this.rail.syncMode('orbit', false);
+    this.syncWalkHint();
+  }
+
+  private applyDefaultOrbitCutaway(): void {
+    const frame = computeDefaultOrbitFrame(this.ctx.data.outline);
+    this.ctx.world.hideInOrbit.forEach((o) => (o.visible = false));
+    this.orbit.enabled = true;
+    this.orbit.target.set(...frame.target);
+    this.ctx.camera.position.set(...frame.position);
+    this.orbit.update();
+    this.isTopView = false;
   }
 
   private initMobileBar(): void {
-    this.mobileModeBtn = document.getElementById('mobile-mode') as HTMLButtonElement | null;
     this.mobileGotoSel = document.getElementById('mobile-goto') as HTMLSelectElement | null;
-    const planBtn = document.getElementById('mobile-plan') as HTMLButtonElement | null;
-    const campusBtn = document.getElementById('mobile-campus') as HTMLButtonElement | null;
-
     if (this.mobileGotoSel) {
       this.mobileGotoSel.innerHTML = '';
       for (const v of this.viewpoints) {
@@ -277,43 +312,88 @@ export class WalkLayer implements Layer {
         if (v) this.jumpToViewpoint(v);
       });
     }
-
-    this.mobileModeBtn?.addEventListener('click', () => {
-      this.setMode(this.mode === 'walk' ? 'orbit' : 'walk');
-    });
-    planBtn?.addEventListener('click', () => this.topView());
-    if (campusBtn) {
-      if (this.ctx.config.hasSite === false) {
-        campusBtn.classList.add('hidden');
-      } else {
-        campusBtn.addEventListener('click', () => this.ctx.bus.emit('view:campus', {}));
-      }
-    }
-    this.syncMobileBar();
   }
 
-  private syncMobileBar(): void {
-    if (this.mobileModeBtn) {
-      this.mobileModeBtn.textContent = this.mode === 'walk' ? '⇄ Orbit' : '⇄ Walk';
-      this.mobileModeBtn.classList.toggle('is-orbit', this.mode === 'orbit');
-    }
-    if (this.mobileGotoSel && this.state) {
-      this.mobileGotoSel.value = this.state.viewpoint;
-    }
-  }
-
-  private jumpToViewpoint(v: Viewpoint): void {
+  jumpToViewpoint(v: Viewpoint): void {
     this.state.viewpoint = v.name;
     if (this.mobileGotoSel) this.mobileGotoSel.value = v.name;
-    this.dismissIntro();
+    this.orbitHintDismissed = true;
     this.teleport(v.x, v.z, v.heading, v.y);
     this.syncWalkHint();
   }
 
+  /** Step directly into Walk mode from 3D Orbit cutaway at the active/starting viewpoint. */
+  stepInside(): void {
+    this.orbitHintDismissed = true;
+    this.setMode('walk');
+  }
+
+  /** Zoom the Orbit camera smoothly by a multiplicative distance factor (<1 zooms in, >1 zooms out). */
+  zoomBy(factor: number): void {
+    if (this.mode !== 'orbit') return;
+    const cam = this.ctx.camera;
+    const offset = cam.position.clone().sub(this.orbit.target);
+    const nextDist = clampOrbitDistance(offset.length(), factor);
+    if (offset.lengthSq() < 1e-6) offset.set(0, 1, 0.01);
+    offset.setLength(nextDist);
+    cam.position.copy(this.orbit.target).add(offset);
+    this.orbit.update();
+  }
+
+  /** Snap heading cleanly to True North (or toggle back to Plan-Up when already aligned North). */
+  snapNorth(): 'True North' | 'Plan-Up' {
+    const { targetPlanHeadingDeg, label } = computeCompassSnap(this.headingAzimuth(), this.ctx.planUpAzimuth);
+    const rad = THREE.MathUtils.degToRad(targetPlanHeadingDeg);
+    const cam = this.ctx.camera;
+    if (this.mode === 'walk') {
+      const euler = new THREE.Euler(0, 0, 0, 'YXZ');
+      euler.setFromQuaternion(cam.quaternion);
+      euler.y = -rad;
+      cam.quaternion.setFromEuler(euler);
+    } else {
+      const offset = cam.position.clone().sub(this.orbit.target);
+      const horiz = Math.max(0.05, Math.hypot(offset.x, offset.z));
+      // Looking towards heading `rad` (sin(rad), -cos(rad)) means camera sits opposite from target
+      cam.position.set(
+        this.orbit.target.x - Math.sin(rad) * horiz,
+        this.orbit.target.y + offset.y,
+        this.orbit.target.z + Math.cos(rad) * horiz,
+      );
+      this.orbit.update();
+    }
+    return label;
+  }
+
+  /** Reset camera to default 3D cutaway (Orbit) or starting room (Walk). */
+  resetView(): void {
+    if (this.mode === 'orbit') {
+      this.applyDefaultOrbitCutaway();
+      this.rail.syncMode('orbit', false);
+    } else {
+      this.jumpToViewpoint(this.startVp);
+    }
+  }
+
+  toggleHelp(): boolean {
+    return this.setHelpOpen(!this.helpOpen);
+  }
+
+  setHelpOpen(open: boolean): boolean {
+    this.helpOpen = open;
+    if (open && document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+    if (open) this.pointerLockSuppressors.add('help-popover');
+    else this.pointerLockSuppressors.delete('help-popover');
+    this.rail?.setHelpOpen(open);
+    this.syncWalkHint();
+    return this.helpOpen;
+  }
+
   private state!: { viewpoint: string; mode: 'walk' | 'orbit'; touchControls: TouchControlsVisibility };
-  /** True after the initial welcome card has been dismissed once. */
-  private hasDismissedIntro = false;
-  private overlayVisible = true;
+  /** True immediately on load since startup is non-blocking. */
+  private hasDismissedIntro = true;
+  private helpOpen = false;
   private lastUnlockAtMs: number | null = null;
   private inCooldownNotice = false;
   private cooldownTimer: number | null = null;
@@ -325,25 +405,6 @@ export class WalkLayer implements Layer {
 
   private pointerLockSupported(): boolean {
     return typeof this.ctx.renderer.domElement.requestPointerLock === 'function';
-  }
-
-  private setOverlayVisible(visible: boolean): void {
-    this.overlayVisible = visible;
-    this.overlay.classList.toggle('hidden', !visible);
-    this.touch.setOverlayVisible(visible);
-    this.syncWalkHint();
-  }
-
-  private dismissIntro(): void {
-    this.hasDismissedIntro = true;
-    this.setOverlayVisible(false);
-  }
-
-  private showHelpOverlay(): void {
-    if (document.pointerLockElement) {
-      document.exitPointerLock?.();
-    }
-    this.setOverlayVisible(true);
   }
 
   private blurFocusedControl(): void {
@@ -377,9 +438,22 @@ export class WalkLayer implements Layer {
 
   private syncWalkHint(): void {
     if (!this.walkHintEl) return;
+    if (this.mode === 'orbit') {
+      if (this.orbitHintDismissed || this.helpOpen) {
+        this.walkHintEl.classList.add('hidden');
+        this.walkHintEl.classList.remove('is-cooldown');
+        return;
+      }
+      this.walkHintEl.textContent = this.lastInteractionWasTouch
+        ? 'Drag to orbit · pinch to zoom · tap Step inside to walk'
+        : 'Drag to orbit · scroll to zoom · click Step inside to walk · ? for help';
+      this.walkHintEl.classList.remove('is-cooldown', 'hidden');
+      return;
+    }
+
     const kind = computeWalkHint({
       mode: this.mode,
-      hasDismissedIntro: this.hasDismissedIntro && !this.overlayVisible,
+      hasDismissedIntro: this.hasDismissedIntro && !this.helpOpen,
       isPointerLocked: this.plc.isLocked,
       pointerLockSupported: this.pointerLockSupported(),
       isTouchInteraction: this.lastInteractionWasTouch,
@@ -394,7 +468,7 @@ export class WalkLayer implements Layer {
     this.walkHintEl.textContent =
       kind === 'cooldown'
         ? 'Browser pause after Esc — click scene again in a moment to lock mouse'
-        : 'Cursor free · Click scene to resume mouse-look · Drag to glance';
+        : 'Click scene for mouse-look · Drag to glance · WASD to walk';
     this.walkHintEl.classList.toggle('is-cooldown', kind === 'cooldown');
     this.walkHintEl.classList.remove('hidden');
   }
@@ -415,36 +489,33 @@ export class WalkLayer implements Layer {
     this.mode = mode;
     this.state.mode = mode;
     this.touch.setWalkMode(mode);
-    const { camera, world, bus, planCenter } = this.ctx;
+    const { bus } = this.ctx;
     if (mode === 'orbit') {
-      this.dismissIntro();
       this.plc.unlock();
       document.body.classList.remove('pointer-locked');
-      this.orbit.enabled = true;
-      world.hideInOrbit.forEach((o) => (o.visible = false));
-      this.orbit.target.set(planCenter[0], 0, planCenter[1]);
-      camera.position.set(planCenter[0] + 8, 14, planCenter[1] + 12);
-      this.orbit.update();
+      this.applyDefaultOrbitCutaway();
     } else {
+      this.isTopView = false;
       this.orbit.enabled = false;
-      world.hideInOrbit.forEach((o) => (o.visible = true));
-      const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.viewpoints[0];
+      this.ctx.world.hideInOrbit.forEach((o) => (o.visible = true));
+      const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.startVp;
       this.teleport(v.x, v.z, v.heading, v.y);
-      if (!this.hasDismissedIntro && (this.touch.isTouchDevice() || this.touch.getVisibilityMode() === 'show')) {
-        this.dismissIntro();
-      }
     }
-    this.syncMobileBar();
+    this.rail.syncMode(mode, this.isTopView);
     this.syncWalkHint();
     bus.emit('view:mode', { mode });
   }
 
   topView(): void {
-    const [cx, cz] = this.ctx.planCenter;
-    this.setMode('orbit');
-    this.orbit.target.set(cx, 0, cz);
-    this.ctx.camera.position.set(cx, 22, cz + 0.01);
+    const frame = computeTopViewFrame(this.ctx.data.outline);
+    this.orbitHintDismissed = true;
+    if (this.mode !== 'orbit') this.setMode('orbit');
+    this.orbit.target.set(...frame.target);
+    this.ctx.camera.position.set(...frame.position);
     this.orbit.update();
+    this.isTopView = true;
+    this.rail.syncMode('orbit', true);
+    this.syncWalkHint();
   }
 
   teleport(x: number, z: number, headingDeg: number, footYOverride?: number): void {
@@ -493,7 +564,7 @@ export class WalkLayer implements Layer {
     };
   }
 
-  /** Restore a shared walk or orbit pose and dismiss the start overlay immediately. */
+  /** Restore a shared walk or orbit pose cleanly. */
   applySharedPose(pose: {
     mode: 'walk' | 'orbit';
     x?: number;
@@ -503,12 +574,15 @@ export class WalkLayer implements Layer {
     cam?: [number, number, number];
     target?: [number, number, number];
   }): void {
+    this.orbitHintDismissed = true;
+    this.setHelpOpen(false);
     if (pose.mode === 'orbit') {
-      this.setMode('orbit');
+      if (this.mode !== 'orbit') this.setMode('orbit');
       if (pose.target) this.orbit.target.set(...pose.target);
       if (pose.cam) this.ctx.camera.position.set(...pose.cam);
       this.orbit.update();
-      this.setOverlayVisible(false);
+      this.isTopView = false;
+      this.rail.syncMode('orbit', false);
     } else {
       const cam = this.ctx.camera;
       if (this.mode !== 'walk') this.setMode('walk');
@@ -520,15 +594,15 @@ export class WalkLayer implements Layer {
       cam.position.set(x, this.eyeYForFoot(this.footY), z);
       const euler = new THREE.Euler(p, -h, 0, 'YXZ');
       cam.quaternion.setFromEuler(euler);
-      this.dismissIntro();
     }
+    this.syncWalkHint();
   }
 
   update(dt: number): void {
     const { camera, world, data, config } = this.ctx;
     if (this.mode === 'orbit') {
       this.orbit.update();
-    } else if (!this.overlayVisible && (this.plc.isLocked || this.hasDismissedIntro || this.touch.isMoveActive())) {
+    } else if (!this.helpOpen && (this.plc.isLocked || this.hasDismissedIntro || this.touch.isMoveActive())) {
       const kFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
       const kRight = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);
       const kScale = kFwd && kRight ? Math.SQRT1_2 : 1;
@@ -571,9 +645,6 @@ export class WalkLayer implements Layer {
       }
     }
     const az = this.headingAzimuth();
-    const dirs = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
-    this.hud.textContent = `Facing ${az.toFixed(0)}° ${dirs[Math.round(az / 22.5) % 16]}`;
-    const needle = document.getElementById('compass-needle');
-    if (needle) needle.style.transform = `rotate(${-az}deg)`;
+    this.rail.updateCompass(az);
   }
 }
