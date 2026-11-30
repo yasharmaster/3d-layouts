@@ -417,9 +417,9 @@ body.touch-device #mobile-bar {
 /* ---- Sun hours panel ---- */
 #sunhours-panel {
   position: fixed;
-  left: calc(14px + env(safe-area-inset-left));
+  left: calc(188px + env(safe-area-inset-left));
   bottom: calc(96px + env(safe-area-inset-bottom));
-  max-width: min(560px, calc(100vw - 28px));
+  max-width: min(680px, calc(100vw - 510px));
   max-height: 55dvh;
   overflow-y: auto;
   background: rgba(255, 255, 255, 0.96);
@@ -691,6 +691,103 @@ body.touch-device #mobile-bar {
   color: #fde68a;
 }
 
+/* ---- Live 2D Minimap, Toast & Shared Banner (Phase 7) ---- */
+#minimap {
+  position: fixed;
+  left: calc(14px + env(safe-area-inset-left));
+  top: calc(104px + env(safe-area-inset-top));
+  background: rgba(15, 20, 28, 0.8);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  padding: 5px 6px 6px;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#minimap .minimap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #cbd5e1;
+  padding: 0 2px;
+}
+#minimap-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.08);
+  color: #e2e8f0;
+  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+}
+#minimap-canvas {
+  width: 148px;
+  height: 216px;
+  display: block;
+  cursor: crosshair;
+  border-radius: 6px;
+}
+
+#shared-banner {
+  position: fixed;
+  left: 50%;
+  top: calc(14px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
+  background: rgba(37, 99, 235, 0.94);
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  z-index: 14;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+}
+#shared-banner button {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 12px;
+  cursor: pointer;
+}
+#shared-banner button:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(92px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  background: rgba(15, 23, 42, 0.94);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12.5px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  z-index: 35;
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* ---- lil-gui safe area & mobile drawer constraints ---- */
 .lil-gui.lil-root {
   top: env(safe-area-inset-top) !important;
@@ -757,9 +854,24 @@ body.touch-device #mobile-bar {
     max-width: none;
   }
 
-  #measure-readout {
+  #measure-readout,
+  #shared-banner {
     top: calc(98px + env(safe-area-inset-top));
     font-size: 12px;
+  }
+
+  #minimap {
+    left: auto;
+    right: calc(10px + env(safe-area-inset-right));
+    top: calc(98px + env(safe-area-inset-top));
+  }
+  #minimap-canvas {
+    width: 112px;
+    height: 164px;
+  }
+
+  #toast {
+    bottom: calc(60px + env(safe-area-inset-bottom));
   }
 
   #sunbar {
@@ -878,9 +990,24 @@ body.touch-device #mobile-bar {
     font-size: 11.5px;
   }
 
-  #measure-readout {
+  #measure-readout,
+  #shared-banner {
     top: calc(48px + env(safe-area-inset-top));
     font-size: 11.5px;
+  }
+
+  #minimap {
+    left: auto;
+    right: calc(10px + env(safe-area-inset-right));
+    top: calc(34px + env(safe-area-inset-top));
+  }
+  #minimap-canvas {
+    width: 92px;
+    height: 134px;
+  }
+
+  #toast {
+    bottom: calc(52px + env(safe-area-inset-bottom));
   }
 
   #sunbar {

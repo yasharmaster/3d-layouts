@@ -97,3 +97,42 @@ export function computeSunHours(
   }
   return { hours, first, last, stepMinutes, sunrise: t.sunrise, sunset: t.sunset };
 }
+
+export interface MonthlySunSummaryRow {
+  region: number;
+  /** Max direct-sun hours at a point in this space on the 21st of each month [Jan..Dec]. */
+  maxByMonth: number[];
+  /** Average across all 12 months. */
+  annualAvg: number;
+}
+
+/**
+ * Compute a 12-month direct-sun summary (21st of Jan..Dec) per room/balcony.
+ * Pure & fast: uses coarse grid + 20-min steps (~150 ms total for the full year).
+ */
+export function computeAnnualSunSummary(
+  year: number,
+  site: { latitude: number; longitude: number; utcOffsetHours: number },
+  planUpAzimuth: number,
+  samples: SunSample[],
+  regionCount: number,
+  boxes: OccluderBox[],
+  slabs: Slab[],
+  stepMinutes = 20,
+): MonthlySunSummaryRow[] {
+  const maxGrid: number[][] = Array.from({ length: regionCount }, () => new Array<number>(12).fill(0));
+  for (let m = 0; m < 12; m++) {
+    // 21st of month m at local noon UTC
+    const dt = new Date(Date.UTC(year, m, 21, 12) - site.utcOffsetHours * 3600000);
+    const res = computeSunHours(dt, site, planUpAzimuth, samples, boxes, slabs, stepMinutes);
+    for (let i = 0; i < samples.length; i++) {
+      const r = samples[i].region;
+      if (res.hours[i] > maxGrid[r][m]) maxGrid[r][m] = res.hours[i];
+    }
+  }
+  return maxGrid.map((maxByMonth, region) => ({
+    region,
+    maxByMonth,
+    annualAvg: maxByMonth.reduce((a, b) => a + b, 0) / 12,
+  }));
+}

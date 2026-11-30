@@ -36,6 +36,10 @@ to plan interiors later.
 | `V` | walk ↔ orbit view |
 | `E` | edit interiors (place, drag, rotate `R`, resize, finishes, fit check) |
 | `M` | tape measure (click two points) |
+| `N` | toggle 2D minimap (tap/click minimap to teleport) |
+| `P` | capture clean HUD-free PNG screenshot |
+| Panel → Sun → *12-month sun summary* | Jan–Dec direct-sun comparison table per room/balcony |
+| Panel → Tools → *Copy shareable link* | static `#...` URL with pose, date/time, preset or compressed custom layout |
 | Panel → Interiors | switch named designs (`Bare shell`, `Schedule C`, `Warm Minimal`), lighting & Day/Evening/Night preview, JSON / `.glb` import & export |
 | Bottom bar | date, time of day, play the day, solstice/equinox presets |
 | Panel → Sun → *Compute sun-hours* | direct-sun heatmap + per-room table for the chosen date |
@@ -73,9 +77,9 @@ src/config/   building constants & derived levels
 src/core/     engine, layer interface, event bus, data types
 src/geometry/ pure shell, collision & site occluder geometry
 src/sun/      solar position, sun-hours ray caster
-src/layers/   features (shell, site, interiors, walk, sun, sun-hours, labels, overlay, measure)
+src/layers/   features (shell, site, interiors, walk, sun, sun-hours, labels, overlay, measure, minimap, share)
 src/interiors/ catalog types, snapping & clearance rules, procedural 3D builders, finishes, glTF & storage
-src/ui/       touch joystick, multi-touch math & mobile GPU helpers
+src/ui/       touch joystick, multi-touch math, minimap math, URL state codec & mobile GPU helpers
 public/data/  apartment, site & customisable interior catalog/presets
 tools/        PDF → data pipeline
 tests/        vitest

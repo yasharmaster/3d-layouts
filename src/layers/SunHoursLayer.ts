@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Layer, LayerContext } from '../core/Layer';
 import { SITE } from '../config/building';
-import { computeSunHours, type SunSample, type SunHoursResult } from '../sun/sunHours';
+import { computeAnnualSunSummary, computeSunHours, type SunSample, type SunHoursResult } from '../sun/sunHours';
 import type { SunLayer } from './SunLayer';
 import { fmtIST } from './SunLayer';
 
@@ -35,6 +35,7 @@ export class SunHoursLayer implements Layer {
     this.panel = document.getElementById('sunhours-panel')!;
     const f = ctx.engine.folder('Sun');
     f.add({ run: () => this.run() }, 'run').name('▶ Compute sun-hours for this date');
+    f.add({ annual: () => this.runAnnual() }, 'annual').name('▶ 12-month sun summary (21st)');
     f.add(this.settings, 'includeSiteShadows').name('Include site/tower shadows');
     f.add(this.settings, 'cell', [0.05, 0.1, 0.2, 0.25]).name('Grid size (m)');
     f.add(this.settings, 'step', [5, 10, 15, 30]).name('Time step (min)');
@@ -151,6 +152,61 @@ export class SunHoursLayer implements Layer {
       (siteBoxCount > 0
         ? `, plus Tower E self-massing, neighbouring towers A–H & Clubhouse (${siteBoxCount} site boxes).</div>`
         : ` (site/tower shadows excluded).</div>`);
+    this.panel.classList.remove('hidden');
+    document.getElementById('sunhours-close')?.addEventListener('click', () => this.panel.classList.add('hidden'));
+  }
+
+  runAnnual(): void {
+    const { data, world } = this.ctx;
+    const sun = this.ctx.engine.get<SunLayer>('sun')!;
+    const year = Number(sun.dateStr.slice(0, 4)) || 2026;
+    const cell = Math.max(this.settings.cell, 0.2);
+    const xs = data.outline.map((p) => p[0]),
+      zs = data.outline.map((p) => p[1]);
+    const x0 = Math.min(...xs),
+      z0 = Math.min(...zs);
+    const nx = Math.ceil((Math.max(...xs) - x0) / cell),
+      nz = Math.ceil((Math.max(...zs) - z0) / cell);
+    const samples: SunSample[] = [];
+    for (let j = 0; j < nz; j++)
+      for (let i = 0; i < nx; i++) {
+        const x = x0 + (i + 0.5) * cell,
+          z = z0 + (j + 0.5) * cell;
+        const region = data.rooms.findIndex((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+        if (region >= 0) samples.push({ x, z, region });
+      }
+    const useSite = this.settings.includeSiteShadows && world.siteEnabled;
+    const occluders = useSite ? [...world.occluders, ...world.siteOccluders] : world.occluders;
+    const t0 = performance.now();
+    const rows = computeAnnualSunSummary(year, SITE, this.ctx.planUpAzimuth, samples, data.rooms.length, occluders, world.slabs, 20);
+    const ms = performance.now() - t0;
+
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const litRows = rows
+      .filter((r) => r.annualAvg > 0)
+      .sort((a, b) => b.annualAvg - a.annualAvg);
+
+    const cellBg = (h: number) => {
+      if (h <= 0.05) return '';
+      const alpha = Math.min(0.45, (h / 8) * 0.45 + 0.08);
+      return ` style="background:rgba(245,158,11,${alpha.toFixed(2)})"`;
+    };
+
+    const tr = litRows
+      .map(
+        (r) =>
+          `<tr><td><b>${data.rooms[r.region].name}</b></td>` +
+          r.maxByMonth.map((h) => `<td${cellBg(h)}>${h > 0.05 ? h.toFixed(1) : '–'}</td>`).join('') +
+          `<td><b>${r.annualAvg.toFixed(1)} h</b></td></tr>`,
+      )
+      .join('');
+
+    this.panel.innerHTML =
+      `<div class="panel-title">12-Month Direct Sun Summary (${year}, 21st of each month) <button id="sunhours-close" type="button" title="Hide">✕</button></div>` +
+      `<div class="table-wrap"><table><thead><tr><th>Space</th>${months.map((m) => `<th>${m}</th>`).join('')}<th>Avg</th></tr></thead><tbody>${tr}</tbody></table></div>` +
+      `<div class="muted">Max direct-sun hours/day per space (${cell} m grid, 20-min steps, ${ms.toFixed(0)} ms). ` +
+      (useSite ? `Includes Tower D/E & campus shadows (${world.siteOccluders.length} site boxes).` : `Site/tower shadows excluded.`) +
+      `</div>`;
     this.panel.classList.remove('hidden');
     document.getElementById('sunhours-close')?.addEventListener('click', () => this.panel.classList.add('hidden'));
   }

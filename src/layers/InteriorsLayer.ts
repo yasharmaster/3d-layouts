@@ -359,6 +359,58 @@ export class InteriorsLayer implements Layer {
     this.renderPanel();
   }
 
+  /** Snapshot current interior design state for URL sharing. */
+  getShareState(): { designId: string; lightsOn: boolean; customDesign?: InteriorDesign } {
+    const builtin = this.builtins.get(this.activeDesign.id);
+    // `lightsOn` is encoded separately in `&lit=0|1`, so toggling lights alone keeps the URL tiny
+    const sameAsBuiltin =
+      builtin !== undefined &&
+      JSON.stringify({ ...this.activeDesign, lighting: { ...this.activeDesign.lighting, enabled: builtin.lighting.enabled } }) ===
+        JSON.stringify(builtin);
+    return {
+      designId: this.activeDesign.id,
+      lightsOn: this.activeDesign.lighting.enabled,
+      customDesign: sameAsBuiltin ? undefined : cloneDesign(this.activeDesign),
+    };
+  }
+
+  /** Restore a built-in design or a compressed custom design decoded from a shared URL hash. */
+  applySharedDesign(opts: { designId?: string; lightsOn?: boolean; customDesign?: InteriorDesign }): { loadedCustom: boolean } {
+    let loadedCustom = false;
+    if (opts.customDesign) {
+      this.activeDesign = cloneDesign(opts.customDesign);
+      this.selectedUid = null;
+      this.guiState.designId = this.activeDesign.id;
+      loadedCustom = true;
+    } else if (opts.designId && (this.builtins.has(opts.designId) || this.stored.designs[opts.designId])) {
+      this.loadDesignById(opts.designId, false);
+    }
+    if (opts.lightsOn !== undefined) {
+      this.activeDesign.lighting.enabled = opts.lightsOn;
+    }
+    this.guiState.lightsOn = this.activeDesign.lighting.enabled;
+    this.guiState.cctK = this.activeDesign.lighting.cctK;
+    this.guiState.intensity = this.activeDesign.lighting.intensity;
+    this.rebuildScene();
+    this.renderPanel();
+    return { loadedCustom };
+  }
+
+  /** Save a shared custom design received via URL into localStorage under the user's named designs. */
+  saveCurrentSharedDesign(): string {
+    const copy = cloneDesign(this.activeDesign);
+    const id = `shared-${Date.now().toString(36)}`;
+    copy.id = id;
+    copy.builtin = false;
+    if (!copy.name || copy.name === 'Bare shell (empty)') copy.name = 'Shared design';
+    this.stored.designs[id] = copy;
+    this.stored.activeId = id;
+    saveStoredDesigns(this.stored);
+    this.loadDesignById(id, true);
+    this.rebuildDesignDropdown();
+    return copy.name;
+  }
+
   // ------------------------------------------------------------------ 3D Scene Building
 
   private rebuildScene(): void {

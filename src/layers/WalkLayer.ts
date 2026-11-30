@@ -298,6 +298,63 @@ export class WalkLayer implements Layer {
     return (((planHeading + this.ctx.planUpAzimuth) % 360) + 360) % 360;
   }
 
+  /** Export current walk or orbit camera pose for URL sharing. */
+  getCameraPose(): {
+    mode: 'walk' | 'orbit';
+    x: number;
+    z: number;
+    h: number;
+    p: number;
+    cam: [number, number, number];
+    target: [number, number, number];
+  } {
+    const cam = this.ctx.camera;
+    const d = new THREE.Vector3();
+    cam.getWorldDirection(d);
+    const h = (((THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) % 360) + 360) % 360);
+    const p = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
+    const t = this.orbit.target;
+    return {
+      mode: this.mode,
+      x: cam.position.x,
+      z: cam.position.z,
+      h,
+      p,
+      cam: [cam.position.x, cam.position.y, cam.position.z],
+      target: [t.x, t.y, t.z],
+    };
+  }
+
+  /** Restore a shared walk or orbit pose and dismiss the start overlay immediately. */
+  applySharedPose(pose: {
+    mode: 'walk' | 'orbit';
+    x?: number;
+    z?: number;
+    h?: number;
+    p?: number;
+    cam?: [number, number, number];
+    target?: [number, number, number];
+  }): void {
+    if (pose.mode === 'orbit') {
+      this.setMode('orbit');
+      if (pose.target) this.orbit.target.set(...pose.target);
+      if (pose.cam) this.ctx.camera.position.set(...pose.cam);
+      this.orbit.update();
+      this.setOverlayVisible(false);
+    } else {
+      const cam = this.ctx.camera;
+      if (this.mode !== 'walk') this.setMode('walk');
+      const x = pose.x ?? cam.position.x;
+      const z = pose.z ?? cam.position.z;
+      const h = THREE.MathUtils.degToRad(pose.h ?? 90);
+      const p = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(pose.p ?? 0, -85, 85));
+      cam.position.set(x, EYE_HEIGHT_M, z);
+      const euler = new THREE.Euler(p, -h, 0, 'YXZ');
+      cam.quaternion.setFromEuler(euler);
+      this.enableDragLook();
+    }
+  }
+
   update(dt: number): void {
     const { camera, world, data } = this.ctx;
     if (this.mode === 'orbit') {
