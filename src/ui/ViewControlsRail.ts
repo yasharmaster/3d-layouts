@@ -147,8 +147,8 @@ export class ViewControlsRail {
     this.helpBtn?.classList.toggle('is-active', open);
   }
 
-  syncMode(mode: 'walk' | 'orbit', isTopView: boolean): void {
-    if (this.captionEl) this.captionEl.textContent = computeViewCaption(mode, isTopView);
+  syncMode(mode: 'walk' | 'orbit', isTopView: boolean, isCampusView = false): void {
+    if (this.captionEl) this.captionEl.textContent = computeViewCaption(mode, isTopView, isCampusView);
     const inWalk = mode === 'walk';
     this.zoomInBtn?.classList.toggle('hidden', inWalk);
     this.zoomOutBtn?.classList.toggle('hidden', inWalk);
@@ -158,6 +158,7 @@ export class ViewControlsRail {
       this.stepBtn.setAttribute('aria-pressed', String(inWalk));
     }
     this.topBtn?.classList.toggle('is-active', !inWalk && isTopView);
+    this.siteBtn?.classList.toggle('is-active', !inWalk && isCampusView);
   }
 
   updateCompass(trueAzimuthDeg: number): void {

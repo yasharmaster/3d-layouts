@@ -101,9 +101,10 @@ export function clampOrbitDistance(currentDist: number, factor: number, minDist 
 }
 
 /** Concise status label displayed above the View Controls Rail. */
-export function computeViewCaption(mode: 'walk' | 'orbit', isTopView: boolean): string {
+export function computeViewCaption(mode: 'walk' | 'orbit', isTopView: boolean, isCampusView = false): string {
   if (mode === 'walk') return 'Inside';
-  return isTopView ? 'Top view' : '3D cutaway';
+  if (isTopView) return 'Top view';
+  return isCampusView ? 'Campus view' : '3D cutaway';
 }
 
 /** Format minutes since midnight as compact 24h HH:MM for the Sun rail button. */

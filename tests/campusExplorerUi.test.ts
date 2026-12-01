@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import type { CampusSiteData, PlanRect } from '../src/core/types';
+import type { LayoutConfig } from '../src/config/layoutConfig';
 import {
   buildCampusAmenityEntries,
   buildCampusZonePresets,
@@ -118,5 +119,14 @@ describe('Phase 5: Campus Explorer UI state, badges & orbit presets', () => {
     expect(shouldShowAmenityPins({ pinsEnabled: true, mode: 'orbit', distFromAptM: 25 })).toBe(false);
     expect(shouldShowAmenityPins({ pinsEnabled: true, mode: 'walk', distFromAptM: 120 })).toBe(false);
     expect(shouldShowAmenityPins({ pinsEnabled: false, mode: 'orbit', distFromAptM: 120 })).toBe(false);
+  });
+
+  it('opens Brigade Sanctuary (bgsan-e-1625) in Campus view by default while keeping independent plot layouts in 3D cutaway', () => {
+    const bgsanCfg = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/config.json', 'utf8')) as LayoutConfig;
+    const jaipurCfg = JSON.parse(
+      fs.readFileSync('public/layouts/jaipur-26x46-west-facing/config.json', 'utf8'),
+    ) as LayoutConfig;
+    expect(bgsanCfg.defaultOrbitView).toBe('campus');
+    expect(jaipurCfg.defaultOrbitView).toBeUndefined();
   });
 });

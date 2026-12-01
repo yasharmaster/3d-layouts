@@ -60,6 +60,7 @@ describe('3D Orbit cutaway framing & View Controls math (Phase 3)', () => {
 
   it('produces clean view captions and compact 24h rail clock labels', () => {
     expect(computeViewCaption('orbit', false)).toBe('3D cutaway');
+    expect(computeViewCaption('orbit', false, true)).toBe('Campus view');
     expect(computeViewCaption('orbit', true)).toBe('Top view');
     expect(computeViewCaption('walk', false)).toBe('Inside');
     expect(formatRailClock(9 * 60)).toBe('09:00');

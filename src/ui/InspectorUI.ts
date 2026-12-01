@@ -164,7 +164,7 @@ export class InspectorUI {
     return el;
   }
 
-  syncMode(mode: 'walk' | 'orbit', isTopView: boolean): void {
+  syncMode(mode: 'walk' | 'orbit', isTopView: boolean, isCampusView = false): void {
     const inWalk = mode === 'walk';
     if (this.stepBtn) {
       this.stepBtn.textContent = inWalk ? '3D cutaway' : 'Step inside';
@@ -172,6 +172,7 @@ export class InspectorUI {
       this.stepBtn.classList.toggle('is-primary', !inWalk);
     }
     this.topBtn?.classList.toggle('is-active', !inWalk && isTopView);
+    this.siteBtn?.classList.toggle('is-active', !inWalk && isCampusView);
   }
 
   renderSpecs(specs: ArchitecturalSpec[]): void {

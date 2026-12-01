@@ -49,6 +49,7 @@ export class WalkLayer implements Layer {
   private footY = 0;
   private startVp!: Viewpoint;
   private isTopView = false;
+  private isCampusView = false;
   private orbitHintDismissed = false;
   viewpoints: Viewpoint[] = [];
 
@@ -261,6 +262,7 @@ export class WalkLayer implements Layer {
     bus.on('orbit:frame', ({ target, position }) => {
       this.isTopView = false;
       this.setMode('orbit');
+      this.isCampusView = true;
       this.orbit.target.set(...target);
       this.ctx.camera.position.set(...position);
       this.orbit.update();
@@ -280,16 +282,19 @@ export class WalkLayer implements Layer {
       this.syncWalkHint();
     });
 
-    // Start directly in 3D Orbit cutaway view (ceilings hidden via world.hideInOrbit)
+    // Start in default Orbit view (Campus overview if configured, otherwise 3D apartment cutaway)
     this.applyDefaultOrbitCutaway();
+    if (config.defaultOrbitView === 'campus' && config.hasSite !== false) {
+      bus.emit('view:campus', {});
+    }
     bus.emit('view:mode', { mode: 'orbit' });
     this.syncModeUi();
     this.syncWalkHint();
   }
 
   private syncModeUi(): void {
-    this.rail.syncMode(this.mode, this.isTopView);
-    this.ctx.ui.syncMode(this.mode, this.isTopView);
+    this.rail.syncMode(this.mode, this.isTopView, this.isCampusView);
+    this.ctx.ui.syncMode(this.mode, this.isTopView, this.isCampusView);
   }
 
   private applyDefaultOrbitCutaway(): void {
@@ -300,6 +305,7 @@ export class WalkLayer implements Layer {
     this.ctx.camera.position.set(...frame.position);
     this.orbit.update();
     this.isTopView = false;
+    this.isCampusView = false;
   }
 
   private buildViewpointList(): void {
@@ -374,11 +380,15 @@ export class WalkLayer implements Layer {
     return label;
   }
 
-  /** Reset camera to default 3D cutaway (Orbit) or starting room (Walk). */
+  /** Reset camera to default view (Campus overview if configured, else 3D cutaway) or starting room (Walk). */
   resetView(): void {
     if (this.mode === 'orbit') {
-      this.applyDefaultOrbitCutaway();
-      this.syncModeUi();
+      if (this.ctx.config.defaultOrbitView === 'campus' && this.ctx.config.hasSite !== false) {
+        this.ctx.bus.emit('view:campus', {});
+      } else {
+        this.applyDefaultOrbitCutaway();
+        this.syncModeUi();
+      }
     } else {
       this.jumpToViewpoint(this.startVp);
     }
@@ -506,6 +516,7 @@ export class WalkLayer implements Layer {
       this.applyDefaultOrbitCutaway();
     } else {
       this.isTopView = false;
+      this.isCampusView = false;
       this.orbit.enabled = false;
       this.ctx.world.hideInOrbit.forEach((o) => (o.visible = true));
       const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.startVp;
@@ -525,6 +536,7 @@ export class WalkLayer implements Layer {
     this.ctx.camera.position.set(...frame.position);
     this.orbit.update();
     this.isTopView = true;
+    this.isCampusView = false;
     this.syncModeUi();
     this.syncWalkHint();
   }
@@ -593,10 +605,15 @@ export class WalkLayer implements Layer {
       if (pose.cam) this.ctx.camera.position.set(...pose.cam);
       this.orbit.update();
       this.isTopView = false;
+      const dist = this.ctx.camera.position.distanceTo(
+        new THREE.Vector3(this.ctx.planCenter[0], 0, this.ctx.planCenter[1]),
+      );
+      this.isCampusView = dist >= 48;
       this.syncModeUi();
     } else {
       const cam = this.ctx.camera;
       if (this.mode !== 'walk') this.setMode('walk');
+      this.isCampusView = false;
       const x = pose.x ?? cam.position.x;
       const z = pose.z ?? cam.position.z;
       const h = THREE.MathUtils.degToRad(pose.h ?? this.ctx.config.startHeadingDeg);

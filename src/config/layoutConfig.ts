@@ -108,6 +108,8 @@ export interface LayoutConfig {
   exteriorViewLabel?: string;
   /** Full GUI label for the exterior/site overview button. */
   exteriorViewGuiLabel?: string;
+  /** Initial Orbit view when opening this layout without a shared URL hash ('cutaway' by default, or 'campus'). */
+  defaultOrbitView?: 'cutaway' | 'campus';
   /** Optional floor-plan drawing overlay alignment. */
   overlay?: OverlayConfig;
   /** Whether a site.json file exists in public/layouts/<id>/site.json. */

@@ -62,6 +62,7 @@
   ],
   "exteriorViewLabel": "Campus",
   "exteriorViewGuiLabel": "Campus overview (all 8 towers)",
+  "defaultOrbitView": "campus",
   "overlay": {
     "image": "plan.png",
     "cropPt": { "x0": 205, "x1": 515, "y0": 75, "y1": 560 }
