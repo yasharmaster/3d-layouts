@@ -1,5 +1,14 @@
 /** Device capability & mobile performance heuristics. */
 
+export type DeviceLayoutClass = 'mobile' | 'tablet' | 'desktop';
+
+/** Pure viewport classification matching CSS responsive tiers (`< 768px` or `<= 500px` = mobile). */
+export function classifyDeviceLayout(width: number, height: number, coarsePointer: boolean): DeviceLayoutClass {
+  if (width < 768 || height <= 500) return 'mobile';
+  if (coarsePointer || width < 1024) return 'tablet';
+  return 'desktop';
+}
+
 export function isCoarsePointer(): boolean {
   if (typeof window === 'undefined') return false;
   if (typeof window.matchMedia === 'function') {
@@ -10,7 +19,13 @@ export function isCoarsePointer(): boolean {
 
 export function isMobileViewport(): boolean {
   if (typeof window === 'undefined') return false;
-  return window.innerWidth < 768 || window.innerHeight < 500;
+  return window.innerWidth < 768 || window.innerHeight <= 500;
+}
+
+/** Narrow tablet portrait viewports (e.g. iPad 768–834px wide) where a 332px drawer covers >40% of screen. */
+export function isNarrowTabletViewport(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.innerWidth >= 768 && window.innerWidth < 1024 && window.innerHeight > 500;
 }
 
 export function isMobileGpu(): boolean {

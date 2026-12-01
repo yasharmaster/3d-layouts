@@ -93,6 +93,7 @@ export class SiteLayer implements Layer {
       chip.className = 'campus-zone-chip';
       chip.textContent = preset.label;
       chip.addEventListener('click', () => {
+        ctx.ui.collapseAfterNavigation('orbit');
         ctx.bus.emit('orbit:frame', resolveWorldCameraFrame(preset.cameraFrame, yGnd));
       });
       presetsRow.appendChild(chip);
@@ -117,6 +118,7 @@ export class SiteLayer implements Layer {
           `<span class="campus-amenity-name">${esc(item.name)}</span>` +
           `<span class="vp-arrow" aria-hidden="true">→</span>`;
         btn.addEventListener('click', () => {
+          ctx.ui.collapseAfterNavigation('orbit');
           ctx.bus.emit('orbit:frame', resolveWorldCameraFrame(item.cameraFrame, yGnd));
         });
         list.appendChild(btn);

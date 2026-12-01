@@ -201,6 +201,7 @@ export class TouchControls {
       !this.overlayVisible &&
       (this.visibilityMode === 'show' || (this.visibilityMode === 'auto' && this.touchDetected));
     this.joystickEl.classList.toggle('hidden', !show);
+    document.body.classList.toggle('joystick-visible', show);
     if (!show) this.resetJoystickVisual();
   }
 }

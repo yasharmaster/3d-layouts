@@ -210,10 +210,13 @@ export class WalkLayer implements Layer {
         onToggleHelp: () => this.toggleHelp(),
         onStepToggle: () => {
           if (this.mode === 'orbit') this.stepInside();
-          else this.setMode('orbit');
+          else this.exitToCutaway();
         },
         onTopView: () => this.topView(),
-        onSiteOverview: () => ctx.bus.emit('view:campus', {}),
+        onSiteOverview: () => {
+          this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
+          ctx.bus.emit('view:campus', {});
+        },
       },
       { hasSite: config.hasSite !== false },
     );
@@ -229,10 +232,13 @@ export class WalkLayer implements Layer {
     ctx.ui.setPrimaryActions({
       onStepToggle: () => {
         if (this.mode === 'orbit') this.stepInside();
-        else this.setMode('orbit');
+        else this.exitToCutaway();
       },
       onTopView: () => this.topView(),
-      onSiteOverview: () => ctx.bus.emit('view:campus', {}),
+      onSiteOverview: () => {
+        this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
+        ctx.bus.emit('view:campus', {});
+      },
     });
 
     this.state = {
@@ -334,6 +340,7 @@ export class WalkLayer implements Layer {
     this.state.viewpoint = v.name;
     this.orbitHintDismissed = true;
     this.teleport(v.x, v.z, v.heading, v.y);
+    this.ctx.ui.collapseAfterNavigation('walk', this.lastInteractionWasTouch);
     this.syncActiveViewpointButton();
     this.syncWalkHint();
   }
@@ -342,6 +349,13 @@ export class WalkLayer implements Layer {
   stepInside(): void {
     this.orbitHintDismissed = true;
     this.setMode('walk');
+    this.ctx.ui.collapseAfterNavigation('walk', this.lastInteractionWasTouch);
+  }
+
+  /** Return from Walk mode back to the default 3D apartment cutaway view. */
+  exitToCutaway(): void {
+    this.setMode('orbit');
+    this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
   }
 
   /** Zoom the Orbit camera smoothly by a multiplicative distance factor (<1 zooms in, >1 zooms out). */
@@ -537,6 +551,7 @@ export class WalkLayer implements Layer {
     this.orbit.update();
     this.isTopView = true;
     this.isCampusView = false;
+    this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
     this.syncModeUi();
     this.syncWalkHint();
   }

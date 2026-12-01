@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { computeJoystickVector, DEFAULT_JOYSTICK_CONFIG, MultiTouchTracker } from '../src/ui/touchMath';
-import { recommendedPixelRatio, recommendedShadowMapSize } from '../src/ui/device';
+import { classifyDeviceLayout, recommendedPixelRatio, recommendedShadowMapSize } from '../src/ui/device';
 
 describe('Virtual joystick math (Phase 5)', () => {
   const maxR = DEFAULT_JOYSTICK_CONFIG.maxRadius;
@@ -116,5 +116,27 @@ describe('Mobile GPU tuning helpers (Phase 5)', () => {
   it('uses 2048 shadow map on mobile and 4096 on desktop', () => {
     expect(recommendedShadowMapSize(true)).toBe(2048);
     expect(recommendedShadowMapSize(false)).toBe(4096);
+  });
+
+  it('classifies mobile, Apple iPad tablet, and desktop/laptop viewports accurately including 500px boundary', () => {
+    // Portrait and short landscape phones (including exact 500px CSS media-query boundary)
+    expect(classifyDeviceLayout(390, 844, true)).toBe('mobile');
+    expect(classifyDeviceLayout(844, 390, true)).toBe('mobile');
+    expect(classifyDeviceLayout(900, 500, false)).toBe('mobile');
+    expect(classifyDeviceLayout(767, 900, true)).toBe('mobile');
+
+    // Apple iPads (portrait and landscape, coarse touch pointer)
+    expect(classifyDeviceLayout(768, 1024, true)).toBe('tablet');
+    expect(classifyDeviceLayout(820, 1180, true)).toBe('tablet');
+    expect(classifyDeviceLayout(1024, 666, true)).toBe('tablet');
+    expect(classifyDeviceLayout(1180, 820, true)).toBe('tablet');
+    expect(classifyDeviceLayout(1366, 1024, true)).toBe('tablet');
+    // Narrow 768–1023px window even with fine pointer behaves as tablet width
+    expect(classifyDeviceLayout(820, 900, false)).toBe('tablet');
+
+    // Laptops & desktops (wide fine pointer)
+    expect(classifyDeviceLayout(1024, 768, false)).toBe('desktop');
+    expect(classifyDeviceLayout(1280, 800, false)).toBe('desktop');
+    expect(classifyDeviceLayout(1440, 900, false)).toBe('desktop');
   });
 });

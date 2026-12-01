@@ -67,11 +67,27 @@ export function buildArchitecturalSpecs(
   return specs;
 }
 
-/** Initial desktop/mobile drawer visibility: open on desktop, collapsed pill on mobile so 3D stays unobstructed. */
-export function initialInspectorVisibility(isMobile: boolean): { desktopOpen: boolean; mobileSheet: SheetState } {
-  return isMobile
+/** Initial desktop/tablet/mobile drawer visibility: open on wide desktop/landscape tablet, collapsed on mobile & narrow portrait tablet. */
+export function initialInspectorVisibility(
+  isMobile: boolean,
+  isNarrowTablet = false,
+): { desktopOpen: boolean; mobileSheet: SheetState } {
+  return isMobile || isNarrowTablet
     ? { desktopOpen: false, mobileSheet: 'collapsed' }
     : { desktopOpen: true, mobileSheet: 'collapsed' };
+}
+
+/** Decide whether navigating to a view/room should auto-collapse an obstructing overlay drawer/sheet. */
+export function shouldCollapseInspectorOnNavigate(opts: {
+  isMobile: boolean;
+  isTouch: boolean;
+  isNarrowTablet: boolean;
+  action: 'walk' | 'orbit';
+}): 'mobile-sheet' | 'desktop-drawer' | 'none' {
+  if (opts.isMobile) return 'mobile-sheet';
+  if (opts.action === 'walk' && (opts.isTouch || opts.isNarrowTablet)) return 'desktop-drawer';
+  if (opts.action === 'orbit' && opts.isNarrowTablet) return 'desktop-drawer';
+  return 'none';
 }
 
 /** Pure transition table for the mobile bottom sheet snap states. */

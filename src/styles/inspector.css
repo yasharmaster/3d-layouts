@@ -679,9 +679,11 @@ body.hud-hidden #inspector-open-btn {
     display: none;
   }
 
-  /* Fade out floating rail & bottom hint when mobile sheet is open so nothing bleeds through translucent glass */
+  /* Fade out floating rail, joystick & bottom hint when mobile sheet is open so nothing bleeds through translucent glass */
   body[data-sheet='half'] #view-controls,
   body[data-sheet='full'] #view-controls,
+  body[data-sheet='half'] #touch-joystick,
+  body[data-sheet='full'] #touch-joystick,
   body[data-sheet='half'] #walk-hint,
   body[data-sheet='full'] #walk-hint {
     opacity: 0;

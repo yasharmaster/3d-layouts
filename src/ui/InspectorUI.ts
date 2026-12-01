@@ -1,7 +1,8 @@
-import { isMobileViewport } from './device';
+import { isCoarsePointer, isMobileViewport, isNarrowTabletViewport } from './device';
 import {
   initialInspectorVisibility,
   nextMobileSheetState,
+  shouldCollapseInspectorOnNavigate,
   type ArchitecturalSpec,
   type InspectorTab,
   type SheetState,
@@ -95,7 +96,7 @@ export class InspectorUI {
       if (name) this.slots.set(name, el);
     });
 
-    const init = initialInspectorVisibility(isMobileViewport());
+    const init = initialInspectorVisibility(isMobileViewport(), isNarrowTabletViewport());
     this.desktopOpen = init.desktopOpen;
     this.mobileSheet = init.mobileSheet;
 
@@ -139,6 +140,21 @@ export class InspectorUI {
     this.mobileSheet = state;
     this.applyVisibility();
     this.mobileSheetListeners.forEach((fn) => fn(state));
+  }
+
+  /** Collapse obstructing mobile sheet or narrow/touch tablet drawer after navigating into a view or room. */
+  collapseAfterNavigation(action: 'walk' | 'orbit', isTouchInteraction = false): void {
+    const decision = shouldCollapseInspectorOnNavigate({
+      isMobile: isMobileViewport(),
+      isTouch: isTouchInteraction || isCoarsePointer() || document.body.classList.contains('touch-device'),
+      isNarrowTablet: isNarrowTabletViewport(),
+      action,
+    });
+    if (decision === 'mobile-sheet' && this.mobileSheet !== 'collapsed') {
+      this.setMobileSheet('collapsed');
+    } else if (decision === 'desktop-drawer' && this.desktopOpen) {
+      this.setDesktopOpen(false);
+    }
   }
 
   setActiveTab(tab: InspectorTab, ensureOpen = false): void {
@@ -376,6 +392,7 @@ export class InspectorUI {
 
   private applyVisibility(): void {
     this.root.classList.toggle('desktop-closed', !this.desktopOpen);
+    document.body.classList.toggle('inspector-desktop-open', this.desktopOpen);
     this.root.dataset.sheet = this.mobileSheet;
     document.body.dataset.sheet = this.mobileSheet;
     this.openBtn?.classList.toggle('hidden', this.desktopOpen);

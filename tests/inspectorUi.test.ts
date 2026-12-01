@@ -9,6 +9,7 @@ import {
   formatOrdinal,
   initialInspectorVisibility,
   nextMobileSheetState,
+  shouldCollapseInspectorOnNavigate,
 } from '../src/ui/inspectorState';
 
 const root = resolve(import.meta.dirname, '..');
@@ -72,9 +73,35 @@ describe('Architectural spec card builder (Phase 4)', () => {
 });
 
 describe('Inspector desktop & mobile bottom-sheet state machine (Phase 4)', () => {
-  it('opens on desktop and starts collapsed on mobile so the 3D scene is never covered on load', () => {
+  it('opens on desktop/landscape tablet and starts collapsed on mobile & narrow portrait tablet', () => {
     expect(initialInspectorVisibility(false)).toEqual({ desktopOpen: true, mobileSheet: 'collapsed' });
+    expect(initialInspectorVisibility(false, false)).toEqual({ desktopOpen: true, mobileSheet: 'collapsed' });
+    expect(initialInspectorVisibility(false, true)).toEqual({ desktopOpen: false, mobileSheet: 'collapsed' });
     expect(initialInspectorVisibility(true)).toEqual({ desktopOpen: false, mobileSheet: 'collapsed' });
+  });
+
+  it('auto-collapses mobile sheets on navigation and tablet drawers when stepping inside', () => {
+    expect(
+      shouldCollapseInspectorOnNavigate({ isMobile: true, isTouch: true, isNarrowTablet: false, action: 'walk' }),
+    ).toBe('mobile-sheet');
+    expect(
+      shouldCollapseInspectorOnNavigate({ isMobile: true, isTouch: true, isNarrowTablet: false, action: 'orbit' }),
+    ).toBe('mobile-sheet');
+    // iPad landscape (touch, not narrow) collapses drawer when stepping inside, stays open in orbit
+    expect(
+      shouldCollapseInspectorOnNavigate({ isMobile: false, isTouch: true, isNarrowTablet: false, action: 'walk' }),
+    ).toBe('desktop-drawer');
+    expect(
+      shouldCollapseInspectorOnNavigate({ isMobile: false, isTouch: true, isNarrowTablet: false, action: 'orbit' }),
+    ).toBe('none');
+    // iPad portrait (narrow tablet) collapses drawer on both walk and orbit view jumps
+    expect(
+      shouldCollapseInspectorOnNavigate({ isMobile: false, isTouch: true, isNarrowTablet: true, action: 'orbit' }),
+    ).toBe('desktop-drawer');
+    // Laptop (fine pointer, wide) keeps Inspector open
+    expect(
+      shouldCollapseInspectorOnNavigate({ isMobile: false, isTouch: false, isNarrowTablet: false, action: 'walk' }),
+    ).toBe('none');
   });
 
   it('cycles mobile sheet states cleanly across toggle, openTab, expand, and collapse', () => {
