@@ -33,7 +33,7 @@ export interface ControlHandle<T> {
 }
 
 export interface InspectorPrimaryCallbacks {
-  onStepToggle: () => void;
+  onStepToggle?: () => void;
   onTopView: () => void;
   onSiteOverview: () => void;
 }
@@ -60,13 +60,15 @@ export class InspectorUI {
   private tabPanels = new Map<InspectorTab, HTMLElement>();
   private slots = new Map<InspectorSlotName, HTMLElement>();
 
+  private viewerMode: 'unit' | 'campus';
   private activeTab: InspectorTab = 'explore';
   private desktopOpen: boolean;
   private mobileSheet: SheetState;
   private callbacks: InspectorPrimaryCallbacks | null = null;
   private mobileSheetListeners = new Set<(state: SheetState) => void>();
 
-  constructor(opts: { hasSite: boolean }) {
+  constructor(opts: { hasSite: boolean; viewerMode?: 'unit' | 'campus' }) {
+    this.viewerMode = opts.viewerMode ?? 'unit';
     this.root = document.getElementById('inspector')!;
     this.openBtn = document.getElementById('inspector-open-btn') as HTMLButtonElement | null;
     this.closeBtn = document.getElementById('ins-close') as HTMLButtonElement | null;
@@ -114,7 +116,7 @@ export class InspectorUI {
       this.setMobileSheet(nextMobileSheetState(this.mobileSheet, 'toggle'));
     });
 
-    this.stepBtn?.addEventListener('click', () => this.callbacks?.onStepToggle());
+    this.stepBtn?.addEventListener('click', () => this.callbacks?.onStepToggle?.());
     this.topBtn?.addEventListener('click', () => this.callbacks?.onTopView());
     this.siteBtn?.addEventListener('click', () => this.callbacks?.onSiteOverview());
 
@@ -204,16 +206,19 @@ export class InspectorUI {
       `</div>`;
   }
 
-  renderAccuracyCard(opts: { scaleSource: string; siteNote?: string; sunLabel: string }): void {
+  renderAccuracyCard(opts: { scaleSource: string; siteNote?: string; sunLabel: string; disclaimer?: string }): void {
     const slot = this.getSlot('layers-accuracy');
+    const disclaimer =
+      opts.disclaimer ??
+      'Modelled from measured drawings for spatial & daylight planning; verify final site tolerances before civil work.';
     slot.innerHTML =
       `<details class="ins-details">` +
       `<summary>How accurate is this?</summary>` +
       `<div class="ins-details-body ins-accuracy">` +
       `<p><b>Geometry:</b> ${esc(opts.scaleSource)}.</p>` +
       `<p><b>Solar position:</b> NOAA General Solar Position algorithm for ${esc(opts.sunLabel)}, validated within <b>&lt; 0.1°</b> against NREL SPA.</p>` +
-      (opts.siteNote ? `<p><b>Surrounding context:</b> ${esc(opts.siteNote)}.</p>` : '') +
-      `<p class="ins-muted">Modelled from measured drawings for spatial &amp; daylight planning; verify final site tolerances before civil work.</p>` +
+      (opts.siteNote ? `<p><b>${this.viewerMode === 'campus' ? 'Modelled scope' : 'Surrounding context'}:</b> ${esc(opts.siteNote)}.</p>` : '') +
+      `<p class="ins-muted">${esc(disclaimer)}</p>` +
       `</div></details>`;
   }
 
@@ -401,7 +406,8 @@ export class InspectorUI {
       this.sheetHandle.setAttribute('aria-expanded', String(expanded));
       const hint = this.sheetHandle.querySelector('.ins-grab-label');
       if (hint) {
-        hint.textContent = expanded ? 'Swipe or tap to resize · ✕ to close' : 'Explore · Sun · Interiors · Layers';
+        const collapsedHint = this.viewerMode === 'campus' ? 'Explore · Sun · Layers' : 'Explore · Sun · Interiors · Layers';
+        hint.textContent = expanded ? 'Swipe or tap to resize · ✕ to close' : collapsedHint;
       }
     }
   }

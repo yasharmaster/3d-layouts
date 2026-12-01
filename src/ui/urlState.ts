@@ -1,5 +1,5 @@
 import type { InteriorDesign } from '../interiors/types';
-import { parseImportedDesign } from '../interiors/storage';
+import { parseImportedDesign } from '../interiors/parseDesign';
 
 export interface ShareableState {
   mode: 'walk' | 'orbit';

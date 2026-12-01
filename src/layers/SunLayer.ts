@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
-import type { Layer, LayerContext } from '../core/Layer';
+import type { BaseLayerContext, Layer } from '../core/Layer';
+import { unitFflM } from '../config/layoutConfig';
 import { localMidnight, solarPosition, sunDirectionPlan, sunTimes } from '../sun/solarPosition';
 import { isMobileGpu, recommendedShadowMapSize } from '../ui/device';
 import { computeCampusShadowBounds } from './site/amenities/amenityMath';
@@ -15,12 +16,12 @@ export function fmtIST(d: Date | null, utcOffsetHours = 5.5): string {
 }
 
 /** Physically-positioned sun (NOAA algorithm), sky dome, shadows, date/time controls. */
-export class SunLayer implements Layer {
+export class SunLayer implements Layer<BaseLayerContext> {
   readonly id = 'sun';
   readonly light = new THREE.DirectionalLight(0xffffff, 3);
   private hemi = new THREE.HemisphereLight(0xdfeaff, 0xd2cabd, 0.6); // ground colour ≈ light floor bounce
   private sky = new Sky();
-  private ctx!: LayerContext;
+  private ctx!: BaseLayerContext;
   private center = new THREE.Vector3(0, 0, 0);
   /** local calendar date as YYYY-MM-DD and minutes since local midnight */
   dateStr = '2026-06-21';
@@ -40,7 +41,7 @@ export class SunLayer implements Layer {
     readout: null as unknown as HTMLElement,
   };
 
-  init(ctx: LayerContext): void {
+  init(ctx: BaseLayerContext): void {
     this.ctx = ctx;
     const { scene, config, planCenter } = ctx;
     const utcOffset = config.site.utcOffsetHours;
@@ -119,6 +120,39 @@ export class SunLayer implements Layer {
         this.light.castShadow = v;
       },
     });
+    if (config.viewerMode === 'campus') {
+      ctx.ui.addButton('sun-actions', {
+        label: 'Toggle sun timeline bar',
+        variant: 'primary',
+        onClick: () => {
+          this.toggleDock();
+        },
+      });
+      ctx.ui.addButton('sun-actions', {
+        label: 'Play / pause day',
+        onClick: () => {
+          this.playing = !this.playing;
+          this.el.play.textContent = this.playing ? '❚❚' : '▶';
+        },
+      });
+      const presets: [string, string][] = [
+        ['Mar 20 (Equinox)', 'mar'],
+        ['Jun 21 (Summer)', 'jun'],
+        ['Sep 23 (Equinox)', 'sep'],
+        ['Dec 21 (Winter)', 'dec'],
+      ];
+      for (const [label, key] of presets) {
+        ctx.ui.addButton('sun-actions', {
+          label,
+          variant: 'subtle',
+          onClick: () => {
+            const y = this.dateStr.slice(0, 4);
+            const map: Record<string, string> = { mar: `${y}-03-20`, jun: `${y}-06-21`, sep: `${y}-09-23`, dec: `${y}-12-21` };
+            this.set(map[key], this.minutes);
+          },
+        });
+      }
+    }
     ctx.ui.addSlider('sun-advanced', {
       label: 'Play speed',
       min: 5,
@@ -218,11 +252,13 @@ export class SunLayer implements Layer {
   }
 
   private updateShadowFrustum(force = false): void {
-    const wide = this.ctx.camera.position.distanceTo(this.center) >= 48;
+    const isCampusOnly = this.ctx.config.viewerMode === 'campus';
+    const wide = isCampusOnly || this.ctx.camera.position.distanceTo(this.center) >= 48;
     if (!force && wide === this.wideShadow) return;
     this.wideShadow = wide;
     const isHighRise = this.ctx.config.building.totalFloors >= 10;
-    const campusBounds = wide && isHighRise ? computeCampusShadowBounds(this.ctx.world.campusBoundary, -24) : null;
+    const yGnd = -unitFflM(this.ctx.config.building);
+    const campusBounds = wide && isHighRise ? computeCampusShadowBounds(this.ctx.world.campusBoundary, yGnd + 24) : null;
     const target = campusBounds ? new THREE.Vector3(...campusBounds.target) : this.center;
     const half = wide ? (campusBounds ? campusBounds.half : 48) : 22;
     this.light.target.position.copy(target);

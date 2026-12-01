@@ -1,12 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ApartmentData, SiteData } from '../src/core/types';
+import type { ApartmentData, CampusSiteData, HostTowerOverlay, SiteData } from '../src/core/types';
 import type { OccluderBox } from '../src/core/Layer';
 import type { LayoutConfig } from '../src/config/layoutConfig';
 import { buildShellBoxes } from '../src/geometry/shell';
 import { buildSiteOccluders, siteLevelOptionsFromBuilding } from '../src/geometry/siteOccluders';
 import { ceilingHeightM } from '../src/config/layoutConfig';
+import { mergeHostTowerOverlay } from '../src/ui/campusExplorerState';
 import {
   buildDefaultSpaceProbes,
   buildIntervalsFromSteps,
@@ -19,9 +20,13 @@ const root = resolve(import.meta.dirname, '..');
 const bgsanApt = JSON.parse(
   readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/apartment.json'), 'utf8'),
 ) as ApartmentData;
-const bgsanSite = JSON.parse(
-  readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/site.json'), 'utf8'),
-) as SiteData;
+const bgsanCampusSite = JSON.parse(
+  readFileSync(resolve(root, 'public/layouts/bgsan/site.json'), 'utf8'),
+) as CampusSiteData;
+const bgsanHostOverlay = JSON.parse(
+  readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/host-tower.json'), 'utf8'),
+) as HostTowerOverlay;
+const bgsanSite: SiteData = mergeHostTowerOverlay(bgsanCampusSite, bgsanHostOverlay);
 const bgsanCfg = JSON.parse(
   readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/config.json'), 'utf8'),
 ) as LayoutConfig;

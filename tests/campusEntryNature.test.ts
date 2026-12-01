@@ -25,9 +25,9 @@ import {
 import { buildCampusAmenities } from '../src/layers/site/amenities/index';
 import { pointInRect, sampleParkingOccupancy } from '../src/layers/site/amenities/amenityMath';
 
-const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/site.json', 'utf8'));
-const cfg: LayoutConfig = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/config.json', 'utf8'));
-const yGnd = -48;
+const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan/site.json', 'utf8'));
+const cfg: LayoutConfig = JSON.parse(fs.readFileSync('public/layouts/bgsan/config.json', 'utf8'));
+const yGnd = 0;
 
 function boxOf(obj: THREE.Object3D): THREE.Box3 {
   obj.updateMatrixWorld(true);

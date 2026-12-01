@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { LayerContext } from '../../core/Layer';
+import type { BaseLayerContext } from '../../core/Layer';
 import type { PlanRect, PlotSiteData } from '../../core/types';
 import { buildPlotOccluders } from '../../geometry/siteOccluders';
 import type { SiteRendererHandle } from './CampusSiteRenderer';
@@ -80,7 +80,7 @@ function addPlane(group: THREE.Group, r: PlanRect, y: number, mat: THREE.Materia
  * - Front road (carriageway, centre markings, kerbs/footpaths, street trees)
  * - Front compound wall, metal entry gate, and porch driveway ramp
  */
-export function buildPlotSite(ctx: LayerContext, site: PlotSiteData): SiteRendererHandle {
+export function buildPlotSite(ctx: BaseLayerContext, site: PlotSiteData): SiteRendererHandle {
   const group = new THREE.Group();
   const labelsGroup = new THREE.Group();
   group.name = 'site';

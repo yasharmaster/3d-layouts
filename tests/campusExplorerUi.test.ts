@@ -11,8 +11,8 @@ import {
   shouldShowAmenityPins,
 } from '../src/ui/campusExplorerState';
 
-const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/site.json', 'utf8'));
-const yGnd = -48;
+const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan/site.json', 'utf8'));
+const yGnd = 0;
 
 /** Slab intersection test: returns true if segment P→Q passes through axis-aligned 3D building box. */
 function segmentHitsBox(
@@ -113,20 +113,27 @@ describe('Phase 5: Campus Explorer UI state, badges & orbit presets', () => {
     }
   });
 
-  it('shows compact #1–#31 amenity pins only when enabled in far-orbit campus view and hides them in walk/cutaway mode', () => {
+  it('shows compact #1–#31 amenity pins in campus-only mode at any distance and gates unit mode by far-orbit', () => {
     expect(shouldShowAmenityPins({ pinsEnabled: true, mode: 'orbit', distFromAptM: 120 })).toBe(true);
     expect(shouldShowAmenityPins({ pinsEnabled: true, mode: 'orbit', distFromAptM: 40 })).toBe(true);
     expect(shouldShowAmenityPins({ pinsEnabled: true, mode: 'orbit', distFromAptM: 25 })).toBe(false);
+    expect(shouldShowAmenityPins({ pinsEnabled: true, mode: 'orbit', distFromAptM: 10, campusOnly: true })).toBe(true);
+    expect(shouldShowAmenityPins({ pinsEnabled: false, mode: 'orbit', distFromAptM: 120, campusOnly: true })).toBe(false);
     expect(shouldShowAmenityPins({ pinsEnabled: true, mode: 'walk', distFromAptM: 120 })).toBe(false);
     expect(shouldShowAmenityPins({ pinsEnabled: false, mode: 'orbit', distFromAptM: 120 })).toBe(false);
   });
 
-  it('opens Brigade Sanctuary (bgsan-e-1625) in Campus view by default while keeping independent plot layouts in 3D cutaway', () => {
-    const bgsanCfg = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/config.json', 'utf8')) as LayoutConfig;
+  it('opens standalone bgsan in Campus mode while keeping bgsan-e-1625 and Jaipur in 3D unit cutaway', () => {
+    const campusCfg = JSON.parse(fs.readFileSync('public/layouts/bgsan/config.json', 'utf8')) as LayoutConfig;
+    const unitCfg = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/config.json', 'utf8')) as LayoutConfig;
     const jaipurCfg = JSON.parse(
       fs.readFileSync('public/layouts/jaipur-26x46-west-facing/config.json', 'utf8'),
     ) as LayoutConfig;
-    expect(bgsanCfg.defaultOrbitView).toBe('campus');
+    expect(campusCfg.viewerMode).toBe('campus');
+    expect(campusCfg.defaultOrbitView).toBe('campus');
+    expect(unitCfg.defaultOrbitView).toBeUndefined();
+    expect(unitCfg.siteMode).toBe('context-only');
+    expect(unitCfg.siteSourceLayoutId).toBe('bgsan');
     expect(jaipurCfg.defaultOrbitView).toBeUndefined();
   });
 });

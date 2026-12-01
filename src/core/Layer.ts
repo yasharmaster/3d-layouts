@@ -49,36 +49,58 @@ export interface World {
   campusBoundary?: [number, number][];
 }
 
-export interface LayerContext {
-  engine: Engine;
+/** Shared camera pose serialization contract implemented by both WalkLayer and CampusOrbitLayer. */
+export interface CameraPose {
+  mode: 'walk' | 'orbit';
+  x?: number;
+  z?: number;
+  h?: number;
+  p?: number;
+  cam?: [number, number, number];
+  target?: [number, number, number];
+}
+
+export interface CameraPoseLayer extends Layer<BaseLayerContext> {
+  getCameraPose(): CameraPose;
+  applySharedPose(pose: CameraPose): void;
+}
+
+export interface BaseLayerContext {
+  engine: Engine<ApartmentData | null>;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
-  data: ApartmentData;
+  data?: ApartmentData;
   config: LayoutConfig;
   ui: InspectorUI;
   bus: EventBus<AppEvents>;
   world: World;
   /** Azimuth of plan-up, clockwise from true north (deg). */
   planUpAzimuth: number;
-  /** Plan-space centre [x, z] of the unit outline. */
+  /** Plan-space centre [x, z] of the unit outline or campus boundary. */
   planCenter: [number, number];
   /** Resolve a file inside public/layouts/<id>/ */
   layoutUrl: (relPath: string) => URL;
+  /** Resolve a file inside another layout's public/layouts/<otherId>/ */
+  layoutUrlFor: (targetLayoutId: string, relPath: string) => URL;
   /** Resolve a file inside public/shared/ */
   sharedUrl: (relPath: string) => URL;
   /** Link back to the 3D Layouts hub page. */
   hubUrl: string;
 }
 
+export interface LayerContext extends BaseLayerContext {
+  data: ApartmentData;
+}
+
 /**
  * Every feature of the app is a Layer. To add a feature: create a class implementing this interface in
- * src/layers/ and register it in src/main.ts. Layers must not depend on each other directly — use the
- * shared World registries and the event bus.
+ * src/layers/ and register it in src/main.ts or src/campusMain.ts. Layers must not depend on each other
+ * directly — use the shared World registries and the event bus.
  */
-export interface Layer {
+export interface Layer<TCtx extends BaseLayerContext = LayerContext> {
   readonly id: string;
-  init(ctx: LayerContext): void | Promise<void>;
+  init(ctx: TCtx): void | Promise<void>;
   update?(dt: number): void;
   dispose?(): void;
 }

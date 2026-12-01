@@ -52,7 +52,7 @@ export function siteLevelOptionsFromBuilding(b: LayoutBuildingConfig): SiteLevel
 
 export function buildCampusOccluders(
   site: CampusSiteData,
-  apt: ApartmentData,
+  apt?: ApartmentData,
   opts: SiteLevelOptions = {},
 ): OccluderBox[] {
   const f2f = opts.floorToFloor ?? DEFAULT_BUILDING_CONFIG.floorToFloorM;
@@ -61,7 +61,7 @@ export function buildCampusOccluders(
 
   for (const t of site.towers) {
     const yTop = towerRoofY(t.upperFloors, opts);
-    if (t.isHostTower && t.hostFloor) {
+    if (t.isHostTower && t.hostFloor && apt) {
       // Other units + central corridor of host tower from ground to roof
       for (const b of t.hostFloor.boxes) {
         out.push({
@@ -142,7 +142,7 @@ export function buildPlotOccluders(site: PlotSiteData): OccluderBox[] {
 
 export function buildSiteOccluders(
   site: SiteData,
-  apt: ApartmentData,
+  apt?: ApartmentData,
   opts: SiteLevelOptions = {},
 ): OccluderBox[] {
   if (site.kind === 'plot') return buildPlotOccluders(site);

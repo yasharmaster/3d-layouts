@@ -4,26 +4,167 @@ function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 }
 
+export interface ViewerShellOptions {
+  /** Whether to show the `← All 3D layouts` link back to the multi-layout hub (hidden in standalone Vercel builds). */
+  showHubLink?: boolean;
+}
+
 /**
  * Inject the shared 3D viewer DOM shell into `document.body` so each layout's HTML file
  * stays a tiny ~20-line Vite MPA stub sharing one JS/CSS bundle.
  */
-export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
-  const exteriorBtn = config.exteriorViewLabel ?? 'Site';
-  const exteriorTitle = config.exteriorViewGuiLabel ?? 'Site overview';
+export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: ViewerShellOptions = {}): void {
+  const isCampus = config.viewerMode === 'campus';
+  const showHubLink = import.meta.env.VITE_STANDALONE !== 'true' && opts.showHubLink !== false;
+  const exteriorBtn = config.exteriorViewLabel ?? (isCampus ? 'Full Campus' : 'Site');
+  const exteriorTitle = config.exteriorViewGuiLabel ?? (isCampus ? 'Full Campus overview' : 'Site overview');
   const safeTitle = esc(config.title);
   const safeSub = esc(config.subtitle);
   const safeHub = esc(hubUrl);
 
-  document.title = `${config.title} · 3D walkthrough`;
+  document.title = isCampus ? `${config.title} · 3D Campus & Sun Explorer` : `${config.title} · 3D walkthrough`;
+
+  const hubLinkHtml = showHubLink ? `<a class="ins-back" href="${safeHub}">← All 3D layouts</a>` : `<span></span>`;
+  const helpHubLinkHtml = showHubLink ? `<a class="hub-back" href="${safeHub}">← All 3D layouts</a>` : '';
+
+  const modeDockHtml = isCampus
+    ? `
+      <div class="vc-mode-dock">
+        <button id="vc-site-btn" class="vc-pill is-primary" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
+        <div class="vc-quick-row">
+          <button id="vc-top-btn" class="vc-chip" type="button" title="Top-down master plan view">Top</button>
+        </div>
+      </div>`
+    : `
+      <div class="vc-mode-dock">
+        <button id="vc-step-btn" class="vc-pill is-primary" type="button" aria-pressed="false">Step inside</button>
+        <div class="vc-quick-row">
+          <button id="vc-top-btn" class="vc-chip" type="button" title="Top-down plan view">Top</button>
+          <button id="vc-site-btn" class="vc-chip" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
+        </div>
+      </div>`;
+
+  const insCtaRowHtml = isCampus
+    ? `
+        <div class="ins-cta-row">
+          <button id="ins-site-btn" class="ins-btn is-primary" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
+          <button id="ins-top-btn" class="ins-btn" type="button" title="Top-down master plan view">Top plan</button>
+        </div>`
+    : `
+        <div class="ins-cta-row">
+          <button id="ins-step-btn" class="ins-btn is-primary" type="button" aria-pressed="false">Step inside</button>
+          <button id="ins-top-btn" class="ins-btn" type="button" title="Top-down plan view">Top plan</button>
+          <button id="ins-site-btn" class="ins-btn" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
+        </div>`;
+
+  const tabsHtml = isCampus
+    ? `
+        <button class="ins-tab is-active" type="button" role="tab" data-ins-tab="explore" aria-selected="true">Explore</button>
+        <button class="ins-tab" type="button" role="tab" data-ins-tab="sun" aria-selected="false">Sun</button>
+        <button class="ins-tab" type="button" role="tab" data-ins-tab="layers" aria-selected="false">Layers</button>`
+    : `
+        <button class="ins-tab is-active" type="button" role="tab" data-ins-tab="explore" aria-selected="true">Explore</button>
+        <button class="ins-tab" type="button" role="tab" data-ins-tab="sun" aria-selected="false">Sun</button>
+        <button class="ins-tab" type="button" role="tab" data-ins-tab="interiors" aria-selected="false">Interiors</button>
+        <button class="ins-tab" type="button" role="tab" data-ins-tab="layers" aria-selected="false">Layers</button>`;
+
+  const exploreHeading = isCampus ? 'Zones &amp; 31 amenities' : 'Viewpoints &amp; rooms';
+
+  const sunPanelHtml = isCampus
+    ? `
+        <section class="ins-panel hidden" role="tabpanel" data-ins-panel="sun">
+          <div data-ins-slot="sun-summary"></div>
+          <div data-ins-slot="sun-toggles" class="ins-stack"></div>
+          <div data-ins-slot="sun-actions" class="ins-btn-grid"></div>
+          <details class="ins-details">
+            <summary>Playback settings</summary>
+            <div data-ins-slot="sun-advanced" class="ins-details-body"></div>
+          </details>
+        </section>`
+    : `
+        <section class="ins-panel hidden" role="tabpanel" data-ins-panel="sun">
+          <div data-ins-slot="sun-summary"></div>
+          <div data-ins-slot="sun-toggles" class="ins-stack"></div>
+          <div>
+            <h2 class="ins-section-title">Shade &amp; sun windows</h2>
+            <div data-ins-slot="sun-shade" class="shade-list"></div>
+          </div>
+          <div data-ins-slot="sun-actions" class="ins-btn-grid"></div>
+          <div data-ins-slot="sun-results"></div>
+          <details class="ins-details">
+            <summary>Advanced sun &amp; heatmap settings</summary>
+            <div data-ins-slot="sun-advanced" class="ins-details-body"></div>
+          </details>
+        </section>`;
+
+  const interiorsPanelHtml = isCampus
+    ? ''
+    : `
+        <section class="ins-panel hidden" role="tabpanel" data-ins-panel="interiors">
+          <div data-ins-slot="interiors-design" class="ins-stack"></div>
+          <div data-ins-slot="interiors-lighting" class="ins-stack"></div>
+          <div data-ins-slot="interiors-editor" class="ins-stack">
+            <div id="interior-panel" class="hidden is-embedded" role="region" aria-label="Interior customiser"></div>
+          </div>
+        </section>`;
+
+  const helpDesktopHtml = isCampus
+    ? `
+        <ul>
+          <li><b>Orbit &amp; pan:</b> drag to rotate · scroll to zoom · right-drag to pan across the 14.9-acre campus</li>
+          <li><b>Explore:</b> pick any zone chip or numbered amenity (#1–#31) to fly directly to it</li>
+          <li><b>Sun study:</b> click the sun icon for date, time-of-day playback &amp; solstice/equinox shadows</li>
+          <li><kbd>P</kbd> clean PNG screenshot · <kbd>H</kbd> hide UI · <kbd>?</kbd> help</li>
+        </ul>`
+    : `
+        <ul>
+          <li><b>3D cutaway:</b> drag to orbit · scroll to zoom · right-drag to pan · <b>Step inside</b> to walk</li>
+          <li><b>Walk mode:</b> click scene for mouse-look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows · <kbd>Shift</kbd> faster · <kbd>Esc</kbd> free cursor</li>
+          <li><kbd>V</kbd> walk ↔ 3D · <kbd>E</kbd> edit interiors · <kbd>M</kbd> tape measure · <kbd>N</kbd> minimap · <kbd>P</kbd> screenshot · <kbd>H</kbd> hide UI · <kbd>?</kbd> help</li>
+        </ul>`;
+
+  const helpTouchHtml = isCampus
+    ? `
+        <ul>
+          <li><b>Orbit &amp; pan:</b> one-finger drag to rotate · two-finger pinch to zoom &amp; pan</li>
+          <li><b>Explore:</b> tap bottom bar to jump to campus zones, 31 amenities, sun timeline &amp; layers</li>
+          <li><b>Compass:</b> tap the compass needle to align True North or Plan-Up</li>
+        </ul>`
+    : `
+        <ul>
+          <li><b>3D cutaway:</b> one-finger rotate · two-finger pinch to zoom &amp; pan</li>
+          <li><b>Step inside:</b> left joystick to walk (outer ring faster) · drag screen to look</li>
+          <li><b>Bottom sheet:</b> tap bar to explore rooms, sun shade, interiors &amp; layers</li>
+        </ul>`;
+
+  const unitOverlaysHtml = isCampus
+    ? ''
+    : `
+    <div id="crosshair"></div>
+    <div id="touch-joystick" class="hidden" aria-label="Walk joystick">
+      <span class="joy-dir joy-up" aria-hidden="true">▲</span>
+      <span class="joy-dir joy-down" aria-hidden="true">▼</span>
+      <span class="joy-dir joy-left" aria-hidden="true">◀</span>
+      <span class="joy-dir joy-right" aria-hidden="true">▶</span>
+      <div id="touch-joystick-knob"></div>
+    </div>
+    <div id="measure-readout" class="hidden"></div>
+    <div id="minimap" class="hidden" aria-label="2D floor plan minimap">
+      <div class="minimap-head">
+        <span>Map · tap to go</span>
+        <button id="minimap-close" type="button" title="Hide minimap (N)">✕</button>
+      </div>
+      <canvas id="minimap-canvas"></canvas>
+    </div>`;
+
+  const grabLabel = isCampus ? 'Explore · Sun · Layers' : 'Explore · Sun · Interiors · Layers';
+
   document.body.innerHTML = `
     <div id="app"></div>
     <div id="loading">Loading ${safeTitle}…</div>
 
-    <div id="crosshair"></div>
-
     <nav id="view-controls" class="vc" role="toolbar" aria-label="View controls">
-      <div id="vc-caption" class="vc-caption">3D cutaway</div>
+      <div id="vc-caption" class="vc-caption">${isCampus ? 'Campus view' : '3D cutaway'}</div>
       <div class="vc-rail">
         <button id="vc-sun" class="vc-btn vc-sun-btn" type="button" title="Sun date &amp; time" aria-expanded="false">
           <svg class="vc-ico" viewBox="0 0 24 24" aria-hidden="true">
@@ -46,80 +187,48 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
         </button>
         <button id="vc-help" class="vc-btn" type="button" title="Controls &amp; shortcuts (?)" aria-label="Controls help" aria-expanded="false">?</button>
       </div>
-      <div class="vc-mode-dock">
-        <button id="vc-step-btn" class="vc-pill is-primary" type="button" aria-pressed="false">Step inside</button>
-        <div class="vc-quick-row">
-          <button id="vc-top-btn" class="vc-chip" type="button" title="Top-down plan view">Top</button>
-          <button id="vc-site-btn" class="vc-chip" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
-        </div>
-      </div>
+      ${modeDockHtml}
     </nav>
 
     <button id="inspector-open-btn" class="hidden" type="button" aria-label="Open layout inspector">
-      <span>Inspector</span>
+      <span>${isCampus ? 'Campus' : 'Inspector'}</span>
     </button>
 
-    <aside id="inspector" class="inspector" aria-label="Layout inspector">
+    <aside id="inspector" class="inspector" aria-label="${isCampus ? 'Campus inspector' : 'Layout inspector'}">
       <button id="ins-sheet-handle" class="ins-grab" type="button" aria-expanded="false">
         <span class="ins-grab-pill" aria-hidden="true"></span>
-        <span class="ins-grab-label">Explore · Sun · Interiors · Layers</span>
+        <span class="ins-grab-label">${grabLabel}</span>
       </button>
 
       <header class="ins-head">
         <div class="ins-head-top">
-          <a class="ins-back" href="${safeHub}">← All 3D layouts</a>
+          ${hubLinkHtml}
           <button id="ins-close" type="button" title="Collapse inspector" aria-label="Collapse inspector">✕</button>
         </div>
         <div>
           <h1 class="ins-title">${safeTitle}</h1>
           <p class="ins-sub">${safeSub}</p>
         </div>
-        <div class="ins-cta-row">
-          <button id="ins-step-btn" class="ins-btn is-primary" type="button" aria-pressed="false">Step inside</button>
-          <button id="ins-top-btn" class="ins-btn" type="button" title="Top-down plan view">Top plan</button>
-          <button id="ins-site-btn" class="ins-btn" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
-        </div>
+        ${insCtaRowHtml}
       </header>
 
       <div class="ins-tabs" role="tablist" aria-label="Inspector sections">
-        <button class="ins-tab is-active" type="button" role="tab" data-ins-tab="explore" aria-selected="true">Explore</button>
-        <button class="ins-tab" type="button" role="tab" data-ins-tab="sun" aria-selected="false">Sun</button>
-        <button class="ins-tab" type="button" role="tab" data-ins-tab="interiors" aria-selected="false">Interiors</button>
-        <button class="ins-tab" type="button" role="tab" data-ins-tab="layers" aria-selected="false">Layers</button>
+        ${tabsHtml}
       </div>
 
       <div class="ins-body">
         <section class="ins-panel" role="tabpanel" data-ins-panel="explore">
           <div data-ins-slot="explore-specs"></div>
           <div>
-            <h2 class="ins-section-title">Viewpoints &amp; rooms</h2>
+            <h2 class="ins-section-title">${exploreHeading}</h2>
             <div data-ins-slot="explore-viewpoints" class="vp-list"></div>
           </div>
           <div data-ins-slot="explore-extra" class="ins-stack"></div>
         </section>
 
-        <section class="ins-panel hidden" role="tabpanel" data-ins-panel="sun">
-          <div data-ins-slot="sun-summary"></div>
-          <div data-ins-slot="sun-toggles" class="ins-stack"></div>
-          <div>
-            <h2 class="ins-section-title">Shade &amp; sun windows</h2>
-            <div data-ins-slot="sun-shade" class="shade-list"></div>
-          </div>
-          <div data-ins-slot="sun-actions" class="ins-btn-grid"></div>
-          <div data-ins-slot="sun-results"></div>
-          <details class="ins-details">
-            <summary>Advanced sun &amp; heatmap settings</summary>
-            <div data-ins-slot="sun-advanced" class="ins-details-body"></div>
-          </details>
-        </section>
+        ${sunPanelHtml}
 
-        <section class="ins-panel hidden" role="tabpanel" data-ins-panel="interiors">
-          <div data-ins-slot="interiors-design" class="ins-stack"></div>
-          <div data-ins-slot="interiors-lighting" class="ins-stack"></div>
-          <div data-ins-slot="interiors-editor" class="ins-stack">
-            <div id="interior-panel" class="hidden is-embedded" role="region" aria-label="Interior customiser"></div>
-          </div>
-        </section>
+        ${interiorsPanelHtml}
 
         <section class="ins-panel hidden" role="tabpanel" data-ins-panel="layers">
           <div>
@@ -138,47 +247,19 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string): void {
     <div id="help-popover" class="hidden" role="dialog" aria-label="Navigation controls">
       <div class="help-head">
         <div>
-          <a class="hub-back" href="${safeHub}">← All 3D layouts</a>
+          ${helpHubLinkHtml}
           <h2>${safeTitle}</h2>
           <p class="sub">${safeSub}</p>
         </div>
         <button id="help-close" type="button" title="Close help (Esc)">✕</button>
       </div>
-      <div class="desktop-only">
-        <ul>
-          <li><b>3D cutaway:</b> drag to orbit · scroll to zoom · right-drag to pan · <b>Step inside</b> to walk</li>
-          <li><b>Walk mode:</b> click scene for mouse-look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows · <kbd>Shift</kbd> faster · <kbd>Esc</kbd> free cursor</li>
-          <li><kbd>V</kbd> walk ↔ 3D · <kbd>E</kbd> edit interiors · <kbd>M</kbd> tape measure · <kbd>N</kbd> minimap · <kbd>P</kbd> screenshot · <kbd>H</kbd> hide UI · <kbd>?</kbd> help</li>
-        </ul>
-      </div>
-      <div class="touch-only">
-        <ul>
-          <li><b>3D cutaway:</b> one-finger rotate · two-finger pinch to zoom &amp; pan</li>
-          <li><b>Step inside:</b> left joystick to walk (outer ring faster) · drag screen to look</li>
-          <li><b>Bottom sheet:</b> tap bar to explore rooms, sun shade, interiors &amp; layers</li>
-        </ul>
-      </div>
+      <div class="desktop-only">${helpDesktopHtml}</div>
+      <div class="touch-only">${helpTouchHtml}</div>
     </div>
 
     <button id="hud-restore" class="hidden" type="button" title="Show interface (H)">Show UI (H)</button>
-
-    <div id="touch-joystick" class="hidden" aria-label="Walk joystick">
-      <span class="joy-dir joy-up" aria-hidden="true">▲</span>
-      <span class="joy-dir joy-down" aria-hidden="true">▼</span>
-      <span class="joy-dir joy-left" aria-hidden="true">◀</span>
-      <span class="joy-dir joy-right" aria-hidden="true">▶</span>
-      <div id="touch-joystick-knob"></div>
-    </div>
-
-    <div id="measure-readout" class="hidden"></div>
+    ${unitOverlaysHtml}
     <div id="shared-banner" class="hidden" role="status"></div>
-    <div id="minimap" class="hidden" aria-label="2D floor plan minimap">
-      <div class="minimap-head">
-        <span>Map · tap to go</span>
-        <button id="minimap-close" type="button" title="Hide minimap (N)">✕</button>
-      </div>
-      <canvas id="minimap-canvas"></canvas>
-    </div>
     <div id="walk-hint" class="hidden" aria-live="polite"></div>
     <div id="toast" class="hidden" role="status" aria-live="polite"></div>
 

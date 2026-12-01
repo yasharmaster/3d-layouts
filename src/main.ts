@@ -13,6 +13,7 @@ import { SunLayer } from './layers/SunLayer';
 import { SunHoursLayer } from './layers/SunHoursLayer';
 import { MeasureLayer } from './layers/MeasureLayer';
 import { SiteLayer } from './layers/SiteLayer';
+import { buildPlotSite } from './layers/site/PlotSiteRenderer';
 import { InteriorsLayer } from './layers/InteriorsLayer';
 import { MinimapLayer } from './layers/MinimapLayer';
 import { ShareLayer } from './layers/ShareLayer';
@@ -46,7 +47,7 @@ async function main(): Promise<void> {
 
   // ── Register shared layers. Order controls initialization dependencies. ──
   await engine.add(new ShellLayer());
-  await engine.add(new SiteLayer());
+  await engine.add(new SiteLayer({ plotRenderer: buildPlotSite }));
   await engine.add(new InteriorsLayer());
   await engine.add(new SunLayer());
   await engine.add(new SunHoursLayer());

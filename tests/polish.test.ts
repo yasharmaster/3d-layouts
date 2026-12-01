@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ApartmentData, SiteData } from '../src/core/types';
+import type { ApartmentData, CampusSiteData, HostTowerOverlay, SiteData } from '../src/core/types';
 import type { InteriorDesign } from '../src/interiors/types';
 import { canvasToPlan, computeMinimapTransform, planToCanvas } from '../src/ui/minimapMath';
 import { decodeShareHash, encodeShareHash } from '../src/ui/urlState';
@@ -10,10 +10,15 @@ import { buildShellBoxes } from '../src/geometry/shell';
 import { buildSiteOccluders } from '../src/geometry/siteOccluders';
 import { SITE } from '../src/config/building';
 import { CEILING_HEIGHT_M } from '../src/config/levels';
+import { mergeHostTowerOverlay } from '../src/ui/campusExplorerState';
 
 const root = resolve(import.meta.dirname, '..');
 const apt = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/apartment.json'), 'utf8')) as ApartmentData;
-const site = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/site.json'), 'utf8')) as SiteData;
+const campusSite = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan/site.json'), 'utf8')) as CampusSiteData;
+const hostOverlay = JSON.parse(
+  readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/host-tower.json'), 'utf8'),
+) as HostTowerOverlay;
+const site: SiteData = mergeHostTowerOverlay(campusSite, hostOverlay);
 const warmMinimal = JSON.parse(
   readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/interiors/designs/warm-minimal.json'), 'utf8'),
 ) as InteriorDesign;

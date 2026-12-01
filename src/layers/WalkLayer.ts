@@ -79,6 +79,7 @@ export class WalkLayer implements Layer {
     };
 
     // viewpoints from config + rooms
+    const defaultHeading = config.startHeadingDeg ?? 0;
     const facing = config.roomHeadings ?? {};
     for (const r of data.rooms) {
       const [x, z] = rectCenter(r);
@@ -86,7 +87,7 @@ export class WalkLayer implements Layer {
         name: `${r.name}${r.type === 'circulation' ? ` (${r.nominal.join('×')})` : ''}`,
         x,
         z,
-        heading: facing[r.id] ?? config.startHeadingDeg,
+        heading: facing[r.id] ?? defaultHeading,
       });
     }
     if (config.featuredViewpoints?.length) {
@@ -200,6 +201,7 @@ export class WalkLayer implements Layer {
 
     // View Controls Rail
     const sun = ctx.engine.get<SunLayer>('sun');
+    const hasSiteOverview = config.hasSite !== false && config.siteMode !== 'context-only';
     this.rail = new ViewControlsRail(
       {
         onToggleSunDock: () => sun?.toggleDock() ?? false,
@@ -218,7 +220,7 @@ export class WalkLayer implements Layer {
           ctx.bus.emit('view:campus', {});
         },
       },
-      { hasSite: config.hasSite !== false },
+      { hasSite: hasSiteOverview },
     );
 
     if (sun) {
@@ -264,7 +266,7 @@ export class WalkLayer implements Layer {
       },
     });
 
-    bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? config.startHeadingDeg));
+    bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? defaultHeading));
     bus.on('orbit:frame', ({ target, position }) => {
       this.isTopView = false;
       this.setMode('orbit');
@@ -290,7 +292,7 @@ export class WalkLayer implements Layer {
 
     // Start in default Orbit view (Campus overview if configured, otherwise 3D apartment cutaway)
     this.applyDefaultOrbitCutaway();
-    if (config.defaultOrbitView === 'campus' && config.hasSite !== false) {
+    if (config.defaultOrbitView === 'campus' && hasSiteOverview) {
       bus.emit('view:campus', {});
     }
     bus.emit('view:mode', { mode: 'orbit' });
@@ -397,7 +399,8 @@ export class WalkLayer implements Layer {
   /** Reset camera to default view (Campus overview if configured, else 3D cutaway) or starting room (Walk). */
   resetView(): void {
     if (this.mode === 'orbit') {
-      if (this.ctx.config.defaultOrbitView === 'campus' && this.ctx.config.hasSite !== false) {
+      const hasSiteOverview = this.ctx.config.hasSite !== false && this.ctx.config.siteMode !== 'context-only';
+      if (this.ctx.config.defaultOrbitView === 'campus' && hasSiteOverview) {
         this.ctx.bus.emit('view:campus', {});
       } else {
         this.applyDefaultOrbitCutaway();
@@ -631,7 +634,7 @@ export class WalkLayer implements Layer {
       this.isCampusView = false;
       const x = pose.x ?? cam.position.x;
       const z = pose.z ?? cam.position.z;
-      const h = THREE.MathUtils.degToRad(pose.h ?? this.ctx.config.startHeadingDeg);
+      const h = THREE.MathUtils.degToRad(pose.h ?? (this.ctx.config.startHeadingDeg ?? 0));
       const p = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(pose.p ?? 0, -85, 85));
       this.footY = this.floorYAt(x, z);
       cam.position.set(x, this.eyeYForFoot(this.footY), z);

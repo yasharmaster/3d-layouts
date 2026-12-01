@@ -64,6 +64,16 @@ export function computeTopViewFrame(outline: [number, number][]): OrbitFrame {
   };
 }
 
+/** Compute an overhead top-down master plan camera frame covering a campus site boundary. */
+export function computeCampusTopViewFrame(boundary: [number, number][], yGnd = 0): OrbitFrame {
+  const { cx, cz, diag } = outlineBounds(boundary);
+  const height = Math.max(260, Math.round(diag * 0.92));
+  return {
+    target: [cx, yGnd, cz],
+    position: [cx, yGnd + height, cz + 0.01],
+  };
+}
+
 /** Normalize an angle in degrees to [0, 360). */
 export function normalizeDeg(deg: number): number {
   return ((deg % 360) + 360) % 360;

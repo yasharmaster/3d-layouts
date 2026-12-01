@@ -82,22 +82,24 @@ export interface ExteriorPaletteConfig {
 
 export interface LayoutConfig {
   id: string;
+  /** Viewer mode: 'unit' (walkable apartment/house + cutaway) or 'campus' (standalone campus explorer). */
+  viewerMode?: 'unit' | 'campus';
   title: string;
   subtitle: string;
   controlsTitle: string;
   /** Short label for screenshots & share defaults. */
   slug: string;
-  /** localStorage key for saved custom interior designs. */
-  storageKey: string;
+  /** localStorage key for saved custom interior designs (unit layouts). */
+  storageKey?: string;
   /** Fallback plan-up azimuth clockwise from true north (deg). */
   planUpAzimuthFallbackDeg: number;
   /** Site coordinates & timezone for NOAA solar positioning. */
   site: SiteLocation;
   /** Fixed architectural & structural vertical dimensions. */
   building: LayoutBuildingConfig;
-  /** Starting room id and heading on load. */
-  startRoomId: string;
-  startHeadingDeg: number;
+  /** Starting room id and heading on load (unit layouts). */
+  startRoomId?: string;
+  startHeadingDeg?: number;
   /** Preferred camera heading when jumping to a room id. */
   roomHeadings?: Record<string, number>;
   /** Optional short labels on the 2D minimap keyed by room id. */
@@ -112,8 +114,14 @@ export interface LayoutConfig {
   defaultOrbitView?: 'cutaway' | 'campus';
   /** Optional floor-plan drawing overlay alignment. */
   overlay?: OverlayConfig;
-  /** Whether a site.json file exists in public/layouts/<id>/site.json. */
+  /** Whether a site.json file exists (or is shared via siteSourceLayoutId). */
   hasSite?: boolean;
+  /** Site rendering detail: 'full' (all amenities/explorer) or 'context-only' (lightweight skyline & sun occluders). */
+  siteMode?: 'full' | 'context-only';
+  /** Optional layout id whose public/layouts/<id>/site.json is shared by this layout. */
+  siteSourceLayoutId?: string;
+  /** Optional filename inside public/layouts/<id>/ holding a unit-specific HostTowerOverlay JSON. */
+  hostTowerOverlay?: string;
   /** Optional description for the sun-hours site occluders note. */
   siteOccludersNote?: string;
   /** Optional distant ground plane colour hex (e.g. 0x6c8256 for greenery, 0x9c9281 for Jaipur). */
@@ -210,15 +218,19 @@ export interface AssetUrlResolvers {
   rootBase: URL;
   hubUrl: string;
   layoutUrl: (relPath: string) => URL;
+  layoutUrlFor: (targetLayoutId: string, relPath: string) => URL;
   sharedUrl: (relPath: string) => URL;
 }
 
 export function createAssetResolvers(href: string, layoutId: string): AssetUrlResolvers {
   const rootBase = resolveRootBaseUrl(href, layoutId);
+  const layoutUrlFor = (targetLayoutId: string, relPath: string) =>
+    new URL(`layouts/${targetLayoutId}/${relPath.replace(/^\/+/, '')}`, rootBase);
   return {
     rootBase,
     hubUrl: rootBase.href,
-    layoutUrl: (relPath: string) => new URL(`layouts/${layoutId}/${relPath.replace(/^\/+/, '')}`, rootBase),
+    layoutUrl: (relPath: string) => layoutUrlFor(layoutId, relPath),
+    layoutUrlFor,
     sharedUrl: (relPath: string) => new URL(`shared/${relPath.replace(/^\/+/, '')}`, rootBase),
   };
 }

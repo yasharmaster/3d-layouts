@@ -1,5 +1,6 @@
 import { ceilingHeightM, unitFflM, type LayoutConfig } from '../config/layoutConfig';
-import type { ApartmentData } from '../core/types';
+import type { ApartmentData, CampusSiteData } from '../core/types';
+import { buildCampusAmenityEntries } from './campusExplorerState';
 
 export type InspectorTab = 'explore' | 'sun' | 'interiors' | 'layers';
 export type SheetState = 'collapsed' | 'half' | 'full';
@@ -65,6 +66,30 @@ export function buildArchitecturalSpecs(
   });
 
   return specs;
+}
+
+/**
+ * Derive a compact 2-column architectural telemetry spec grid for a standalone campus explorer.
+ */
+export function buildCampusSpecs(
+  config: LayoutConfig,
+  site: CampusSiteData,
+  planUpAzimuth: number,
+): ArchitecturalSpec[] {
+  const areaM2 = site.calibration.sanctionTotalSiteAreaM2;
+  const acres = areaM2 / 4046.8564224;
+  const towerLabelCount = site.towers.reduce((sum, t) => sum + Math.max(1, t.labels.length), 0);
+  const maxHeightM = Math.max(...site.towers.map((t) => t.sanctionHeightM));
+  const amenityCount = buildCampusAmenityEntries(site).length;
+
+  return [
+    { label: 'Site area', value: `${Math.round(areaM2).toLocaleString('en-US')} m² (${acres.toFixed(1)} ac)` },
+    { label: 'Towers', value: `${towerLabelCount} (2B+G+${config.building.totalFloors})` },
+    { label: 'Tower height', value: `${maxHeightM.toFixed(1)} m` },
+    { label: 'Clubhouse', value: `G+2 · ${site.clubhouse.heightM.toFixed(1)} m` },
+    { label: 'Amenities', value: `${amenityCount} Master Plan` },
+    { label: 'Plan-up faces', value: `${planUpAzimuth.toFixed(1)}° ${bearingToCardinal(planUpAzimuth)}` },
+  ];
 }
 
 /** Initial desktop/tablet/mobile drawer visibility: open on wide desktop/landscape tablet, collapsed on mobile & narrow portrait tablet. */

@@ -1,6 +1,8 @@
 # Dependencies & build output
 node_modules/
 dist/
+dist-bgsan/
+.vercel/
 coverage/
 
 # Private source documents (signed PDFs, full-page renders) – never commit

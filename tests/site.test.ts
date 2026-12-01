@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
-import type { ApartmentData, CampusSiteData, PlanRect } from '../src/core/types';
+import type { ApartmentData, CampusSiteData, HostTowerOverlay, PlanRect } from '../src/core/types';
 import { pointInPolygon } from '../src/geometry/collision';
 import { buildSiteOccluders, towerRoofY, groundY, ROOF_PARAPET_M } from '../src/geometry/siteOccluders';
 import { buildShellBoxes } from '../src/geometry/shell';
@@ -10,9 +10,12 @@ import { computeSunHours, isSunlit } from '../src/sun/sunHours';
 import { sunDirectionPlan } from '../src/sun/solarPosition';
 import { SITE } from '../src/config/building';
 import { CEILING_HEIGHT_M } from '../src/config/levels';
+import { mergeHostTowerOverlay } from '../src/ui/campusExplorerState';
 
 const apt: ApartmentData = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/apartment.json', 'utf8'));
-const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/site.json', 'utf8'));
+const campusSite: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan/site.json', 'utf8'));
+const hostOverlay: HostTowerOverlay = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/host-tower.json', 'utf8'));
+const site: CampusSiteData = mergeHostTowerOverlay(campusSite, hostOverlay);
 
 function polygonArea(pts: [number, number][]): number {
   let a = 0;

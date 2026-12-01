@@ -5,11 +5,11 @@
  * all 31 Master Plan amenities, sports courts, parking clusters, service yards, walkways, and NE water body)
  * from the CAD vector layers of the private layout PDF (source/extract/segments.json).
  *
- * Output: public/layouts/bgsan-e-1625/site.json (derived geometric coordinates only; no PDF/images).
+ * Output: public/layouts/bgsan/site.json (derived geometric coordinates only; no PDF/images, no unit data).
  *
- * Coordinate frame: identical to public/layouts/bgsan-e-1625/apartment.json:
+ * Coordinate frame:
  *   - metres, x → plan right (~98.9° E), z → plan down (~188.9° S)
- *   - anchored at the outer north-east corner of Tower E = outer NE corner of E-1625 (x = 9.866, z = -0.617).
+ *   - anchored at the outer north-east corner of Tower E (x = 9.866, z = -0.617).
  *
  * Scale calibration:
  *   - Key Plan: K_KP = sqrt(60399.33 m² / 4480.661 pt²) = 3.671513 m/pt from the official Sanction Plan
@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 
 const segs = JSON.parse(fs.readFileSync('source/extract/segments.json', 'utf8'));
-const apt = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/apartment.json', 'utf8'));
+const PLAN_NORTH_ARROW_DEG = 8.871;
 
 const r2 = (v) => Math.round(v * 100) / 100;
 const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -80,17 +80,17 @@ const K_KP = Math.sqrt(SANCTION_TOTAL_SITE_AREA_M2 / bndAreaPt2);
 // Block Plan scale from F&G height ratio (79.080 pt in Block Plan vs 29.160 pt in Key Plan)
 const K_BP = K_KP / (79.08 / 29.16);
 
-// Anchor: outer NE corner of Tower E = outer NE corner of E-1625
-const APT_NE = [9.866, -0.617]; // max x and min z of E-1625 (north & east balcony outer faces)
+// Anchor: outer NE corner of Tower E in campus metre frame
+const TOWER_E_NE_ANCHOR = [9.866, -0.617];
 const KP_E_NE = [765.92, 503.56];
 const BP_E_NE = [739.76, 425.8];
 
-const kpX = (x) => r2(APT_NE[0] + (x - KP_E_NE[0]) * K_KP);
-const kpZ = (y) => r2(APT_NE[1] + (KP_E_NE[1] - y) * K_KP);
+const kpX = (x) => r2(TOWER_E_NE_ANCHOR[0] + (x - KP_E_NE[0]) * K_KP);
+const kpZ = (y) => r2(TOWER_E_NE_ANCHOR[1] + (KP_E_NE[1] - y) * K_KP);
 const kpPt = ([x, y]) => [kpX(x), kpZ(y)];
 
-const bpX = (x) => r3(APT_NE[0] + (x - BP_E_NE[0]) * K_BP);
-const bpZ = (y) => r3(APT_NE[1] + (BP_E_NE[1] - y) * K_BP);
+const bpX = (x) => r3(TOWER_E_NE_ANCHOR[0] + (x - BP_E_NE[0]) * K_BP);
+const bpZ = (y) => r3(TOWER_E_NE_ANCHOR[1] + (BP_E_NE[1] - y) * K_BP);
 
 // ------------------------------------------------------------------ 2. Watertight rectilinear flood-fill + polygon & box extraction
 function extractRectilinearMass(layers, bboxPt, toX, toZ, extraExcludeFn = null) {
@@ -270,28 +270,8 @@ function gridToGeometry(xm, zm, inside) {
   return { polygons: loops, boxes, areaM2 };
 }
 
-// Point-in-polygon for subtracting E-1625's footprint on Floor 16 of Tower E
-function pointInPoly(x, z, poly) {
-  let inside = false;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, zi] = poly[i],
-      [xj, zj] = poly[j];
-    if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-}
-// E-1625 envelope for carving Floor 16 of Tower E (include 0.15 m margin around E-1625's outline & north/east balconies so no wall z-fights)
-const inE1625 = (x, z) => {
-  if (pointInPoly(x, z, apt.outline)) return true;
-  // Also keep clear of E-1625's north window/chajja band (x >= 0.90, z <= 0.05) and SE bedroom 1 window alcove (x >= 4.85, z <= 15.20)
-  if (x >= 0.85 && z <= 0.05 && z >= -0.7) return true;
-  if (x >= 4.85 && z >= 13.05 && z <= 15.2) return true;
-  return false;
-};
-
 // ------------------------------------------------------------------ 3. Extract all towers
 const towerEFull = extractRectilinearMass(['A-CHAJJA'], [724, 384, 741, 427], bpX, bpZ);
-const towerEHostFloor = extractRectilinearMass(['A-CHAJJA'], [724, 384, 741, 427], bpX, bpZ, inE1625);
 
 const towerDefs = [
   { id: 'T-A', name: 'Tower A', bbox: [722, 512, 731, 527], labels: [{ text: 'Tower A', pt: [726.7, 519.4] }] },
@@ -321,17 +301,12 @@ const towers = [
   {
     id: 'T-E',
     name: 'Tower E',
-    isHostTower: true,
+    isHostTower: false,
     upperFloors: 27,
     sanctionHeightM: 83.7,
     sanctionTypicalBuaM2: 898.18,
     ...towerEFull,
-    hostFloor: {
-      polygons: towerEHostFloor.polygons,
-      boxes: towerEHostFloor.boxes,
-      areaM2: towerEHostFloor.areaM2,
-    },
-    labels: [{ text: 'Tower E (yours)', at: [2.5, 26.0] }],
+    labels: [{ text: 'Tower E', at: [2.5, 26.0] }],
   },
   ...towerDefs.map((d) => {
     const geom = extractRectilinearMass(['A-CHAJJA', 'R C WALL', 'RC WALL'], d.bbox, kpX, kpZ);
@@ -1170,15 +1145,14 @@ const zones = [
 const siteData = {
   kind: 'campus',
   project: 'Brigade Sanctuary',
-  units: 'metres (same coordinate frame as apartment.json)',
+  units: 'metres',
   calibration: {
     keyPlanScaleMPerPt: r3(K_KP),
     blockPlanScaleMPerPt: r3(K_BP),
     sanctionTotalSiteAreaM2: SANCTION_TOTAL_SITE_AREA_M2,
-    anchorAptMetres: APT_NE,
     anchorKeyPlanPt: KP_E_NE,
     anchorBlockPlanPt: BP_E_NE,
-    planNorthArrowDeg: apt.source.planNorthArrowDeg,
+    planNorthArrowDeg: PLAN_NORTH_ARROW_DEG,
   },
   siteBoundary: siteBoundaryM,
   towers,
@@ -1205,14 +1179,13 @@ const siteData = {
   walkways,
 };
 
-fs.mkdirSync('public/layouts/bgsan-e-1625', { recursive: true });
-fs.writeFileSync('public/layouts/bgsan-e-1625/site.json', JSON.stringify(siteData, null, 2) + '\n');
+fs.mkdirSync('public/layouts/bgsan', { recursive: true });
+fs.writeFileSync('public/layouts/bgsan/site.json', JSON.stringify(siteData, null, 2) + '\n');
 
 console.log(`Site boundary: ${siteData.siteBoundary.length} vertices, area = ${polyArea2D(siteData.siteBoundary).toFixed(1)} m²`);
 for (const t of towers) {
   console.log(
-    `${t.id.padEnd(6)} ${t.name.padEnd(13)} loops=${t.polygons.length} boxes=${String(t.boxes.length).padStart(2)} area=${t.areaM2.toFixed(1)} m²` +
-      (t.hostFloor ? ` (floor 16 rest: ${t.hostFloor.areaM2.toFixed(1)} m², ${t.hostFloor.boxes.length} boxes)` : ''),
+    `${t.id.padEnd(6)} ${t.name.padEnd(13)} loops=${t.polygons.length} boxes=${String(t.boxes.length).padStart(2)} area=${t.areaM2.toFixed(1)} m²`,
   );
 }
 console.log(`Courts (${courts.length}): ${courts.map((c) => `#${c.number} ${c.name} ${(c.x1 - c.x0).toFixed(1)}×${(c.z1 - c.z0).toFixed(1)}m`).join(' | ')}`);

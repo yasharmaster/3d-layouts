@@ -1,0 +1,51 @@
+{
+  "id": "bgsan",
+  "viewerMode": "campus",
+  "title": "Brigade Sanctuary",
+  "subtitle": "Whitefield–Sarjapur Rd · 8 towers (2B+G+27) · 14.9 acres · 31 amenities",
+  "controlsTitle": "Campus controls",
+  "slug": "brigade-sanctuary",
+  "planUpAzimuthFallbackDeg": 8.871,
+  "site": {
+    "latitude": 12.894279570868981,
+    "longitude": 77.75147426792246,
+    "utcOffsetHours": 5.5,
+    "label": "East Bengaluru (IST)"
+  },
+  "building": {
+    "floorToFloorM": 3.0,
+    "groundFloorHeightM": 3.0,
+    "plinthHeightM": 0,
+    "floorNumber": 0,
+    "totalFloors": 27,
+    "slabThicknessM": 0.15,
+    "doorHeadM": 2.1,
+    "windowSillM": 0.9,
+    "ventilatorSillM": 1.5,
+    "upstandHeightM": 0.15,
+    "railingHeightM": 1.2,
+    "parapetHeightM": 1.2,
+    "eyeHeightM": 1.6,
+    "playerRadiusM": 0.2
+  },
+  "exteriorViewLabel": "Full Campus",
+  "exteriorViewGuiLabel": "Full Campus overview (all 8 towers)",
+  "defaultOrbitView": "campus",
+  "hasSite": true,
+  "siteMode": "full",
+  "siteOccludersNote": "All 8 residential towers (A–H, 2B+G+27), Clubhouse (G+2) & 31 Master Plan amenities",
+  "groundColor": "#6c8256",
+  "fogColor": "#cbd9e6",
+  "fogDensity": 0.00018,
+  "exteriorPalette": {
+    "wallPrimary": "#e5d9c9",
+    "wallSecondary": "#ccbba6",
+    "accentPrimary": "#bf8567",
+    "accentDark": "#9b664b",
+    "trimDark": "#4a3930",
+    "roofCap": "#c4b6a4",
+    "clubhouseWall": "#ba7f61",
+    "glassDark": "#415263",
+    "glassHighlight": "#718ca3"
+  }
+}

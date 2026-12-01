@@ -1,4 +1,4 @@
-import type { ApartmentData } from '../core/types';
+import type { ApartmentData, CampusSiteData } from '../core/types';
 import { computeMinimapTransform, planToCanvas, rectToCanvas } from './minimapMath';
 import { PLAN_PALETTE, roomFillColor } from './planPalette';
 
@@ -160,6 +160,99 @@ export function renderFloorPlanSvg(data: ApartmentData, opts: PlanSvgOptions = {
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" ` +
     `preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escXml(label)}">` +
+    parts.join('') +
+    `</svg>`
+  );
+}
+
+/**
+ * Pure, Three.js-free procedural SVG campus master-plan thumbnail renderer
+ * for hub directory cards.
+ */
+export function renderCampusPlanSvg(
+  site: CampusSiteData,
+  opts: { width?: number; height?: number; padPx?: number; showNorth?: boolean } = {},
+): string {
+  const width = opts.width ?? 340;
+  const height = opts.height ?? 212;
+  const padPx = opts.padPx ?? 14;
+  const showNorth = opts.showNorth ?? true;
+
+  const tf = computeMinimapTransform(site.siteBoundary, width, height, padPx);
+  const polyPts = (pts: [number, number][]) =>
+    pts
+      .map(([x, z]) => {
+        const [px, py] = planToCanvas(x, z, tf);
+        return `${f(px)},${f(py)}`;
+      })
+      .join(' ');
+
+  const parts: string[] = [];
+
+  // 1. Main road & NE lake context
+  parts.push(
+    `<polygon points="${polyPts(site.mainRoad.carriageway)}" fill="#d8dce2" stroke="none" />`,
+    `<polygon points="${polyPts(site.waterBody.water)}" fill="#bae6fd" stroke="#7dd3fc" stroke-width="0.7" />`,
+  );
+
+  // 2. Site revenue boundary & landscape base
+  parts.push(
+    `<polygon class="campus-boundary" points="${polyPts(site.siteBoundary)}" fill="#dfeed7" stroke="#5b7a4a" stroke-width="1.2" stroke-linejoin="round" />`,
+  );
+
+  // 3. Landscape zones (forest, driveways)
+  for (const z of site.zones) {
+    const fill = z.kind === 'driveway' ? '#cfd4dc' : z.kind === 'forest' ? '#bfdcb3' : '#d4e8c9';
+    parts.push(`<polygon points="${polyPts(z.polygon)}" fill="${fill}" stroke="none" />`);
+  }
+
+  // 4. Sports courts
+  for (const c of site.courts) {
+    const b = rectToCanvas(c, tf);
+    parts.push(
+      `<rect x="${f(b.x)}" y="${f(b.y)}" width="${f(Math.max(2, b.w))}" height="${f(Math.max(2, b.h))}" fill="#86c5a3" stroke="#3b7a57" stroke-width="0.5" rx="1" />`,
+    );
+  }
+
+  // 5. Clubhouse & swimming pool
+  parts.push(
+    `<polygon class="campus-clubhouse" points="${polyPts(site.clubhouse.polygon)}" fill="#d79b7c" stroke="#8a563c" stroke-width="0.8" />`,
+  );
+  const sp = rectToCanvas(site.clubhouse.swimmingPool, tf);
+  parts.push(
+    `<rect x="${f(sp.x)}" y="${f(sp.y)}" width="${f(Math.max(2, sp.w))}" height="${f(Math.max(2, sp.h))}" fill="#38bdf8" stroke="#0284c7" stroke-width="0.5" rx="0.8" />`,
+  );
+
+  // 6. All 8 residential towers
+  for (const t of site.towers) {
+    for (const poly of t.polygons) {
+      parts.push(
+        `<polygon class="campus-tower" points="${polyPts(poly)}" fill="#e9ded0" stroke="#4a3930" stroke-width="1" stroke-linejoin="round" />`,
+      );
+    }
+    for (const lbl of t.labels) {
+      const [lx, ly] = planToCanvas(lbl.at[0], lbl.at[1], tf);
+      const short = lbl.text.replace(/^Tower\s+/i, '');
+      parts.push(
+        `<text x="${f(lx)}" y="${f(ly)}" text-anchor="middle" dominant-baseline="central" fill="#1e293b" font-family="system-ui,-apple-system,sans-serif" font-size="7" font-weight="700">${escXml(short)}</text>`,
+      );
+    }
+  }
+
+  // 7. North arrow
+  if (showNorth) {
+    const rot = -(site.calibration.planNorthArrowDeg ?? 0);
+    parts.push(
+      `<g class="plan-north" transform="translate(20, 20) rotate(${f(rot)})">` +
+        `<polygon points="0,-8 3.6,2.5 0,0.6 -3.6,2.5" fill="${PLAN_PALETTE.northInk}" />` +
+        `<text x="0" y="9.5" text-anchor="middle" fill="${PLAN_PALETTE.northInk}" font-family="system-ui,-apple-system,sans-serif" font-size="7.5" font-weight="700">N</text>` +
+        `</g>`,
+    );
+  }
+
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" ` +
+    `preserveAspectRatio="xMidYMid meet" role="img" aria-label="${escXml(`${site.project} campus master plan`)}">` +
     parts.join('') +
     `</svg>`
   );

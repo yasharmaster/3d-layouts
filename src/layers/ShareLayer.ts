@@ -1,5 +1,4 @@
-import type { Layer, LayerContext } from '../core/Layer';
-import type { WalkLayer } from './WalkLayer';
+import type { BaseLayerContext, CameraPoseLayer, Layer } from '../core/Layer';
 import type { SunLayer } from './SunLayer';
 import type { InteriorsLayer } from './InteriorsLayer';
 import { decodeShareHash, encodeShareHash } from '../ui/urlState';
@@ -8,14 +7,14 @@ import { decodeShareHash, encodeShareHash } from '../ui/urlState';
  * Phase 7: Shareable URL state (camera pose, date/time, active/custom interior design in URL hash)
  * and one-click clean PNG screenshot export of the 3D canvas.
  */
-export class ShareLayer implements Layer {
+export class ShareLayer implements Layer<BaseLayerContext> {
   readonly id = 'share';
-  private ctx!: LayerContext;
+  private ctx!: BaseLayerContext;
   private toastEl!: HTMLElement;
   private bannerEl!: HTMLElement;
   private toastTimer: number | null = null;
 
-  async init(ctx: LayerContext): Promise<void> {
+  async init(ctx: BaseLayerContext): Promise<void> {
     this.ctx = ctx;
     this.toastEl = document.getElementById('toast')!;
     this.bannerEl = document.getElementById('shared-banner')!;
@@ -59,11 +58,11 @@ export class ShareLayer implements Layer {
     const sun = engine.get<SunLayer>('sun');
     const interiors = engine.get<InteriorsLayer>('interiors');
     const slug = this.ctx.config.slug || 'layout';
-    const design = interiors?.getShareState().designId ?? 'bare';
+    const design = interiors?.getShareState().designId;
     const datePart = sun?.dateStr ?? 'view';
     const mins = Math.round(sun?.minutes ?? 540);
     const hhmm = `${String(Math.floor(mins / 60)).padStart(2, '0')}${String(mins % 60).padStart(2, '0')}`;
-    const filename = `${slug}-${design}-${datePart}-${hhmm}.png`;
+    const filename = design ? `${slug}-${design}-${datePart}-${hhmm}.png` : `${slug}-${datePart}-${hhmm}.png`;
 
     const dataUrl = renderer.domElement.toDataURL('image/png');
     const a = document.createElement('a');
@@ -76,15 +75,15 @@ export class ShareLayer implements Layer {
   /** Build a static shareable URL hash, update the address bar, and copy to clipboard. */
   async copyShareLink(): Promise<string> {
     const { engine } = this.ctx;
-    const walk = engine.get<WalkLayer>('walk');
+    const camLayer = engine.get<CameraPoseLayer>('camera') ?? engine.get<CameraPoseLayer>('walk');
     const sun = engine.get<SunLayer>('sun');
     const interiors = engine.get<InteriorsLayer>('interiors');
 
-    const pose = walk?.getCameraPose();
+    const pose = camLayer?.getCameraPose();
     const intState = interiors?.getShareState();
 
     const hash = await encodeShareHash({
-      mode: pose?.mode ?? 'walk',
+      mode: pose?.mode ?? 'orbit',
       x: pose?.x,
       z: pose?.z,
       h: pose?.h,
@@ -123,7 +122,7 @@ export class ShareLayer implements Layer {
 
     const { engine } = this.ctx;
     const sun = engine.get<SunLayer>('sun');
-    const walk = engine.get<WalkLayer>('walk');
+    const camLayer = engine.get<CameraPoseLayer>('camera') ?? engine.get<CameraPoseLayer>('walk');
     const interiors = engine.get<InteriorsLayer>('interiors');
 
     if (sun && (state.date || state.minutes !== undefined)) {
@@ -141,8 +140,8 @@ export class ShareLayer implements Layer {
       }
     }
 
-    if (walk) {
-      walk.applySharedPose({
+    if (camLayer) {
+      camLayer.applySharedPose({
         mode: state.mode,
         x: state.x,
         z: state.z,

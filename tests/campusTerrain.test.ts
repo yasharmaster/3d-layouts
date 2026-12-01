@@ -14,8 +14,8 @@ import {
 import { createCampusMaterials } from '../src/layers/site/amenities/sharedMaterials';
 import { buildClubhouseExtras } from '../src/layers/site/CampusSiteRenderer';
 
-const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/site.json', 'utf8'));
-const cfg: LayoutConfig = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/config.json', 'utf8'));
+const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan/site.json', 'utf8'));
+const cfg: LayoutConfig = JSON.parse(fs.readFileSync('public/layouts/bgsan/config.json', 'utf8'));
 
 describe('Phase 2: Campus terrain exclusion, shadow frustum & Clubhouse upgrades', () => {
   it('excludes generic procedural trees from RWH Pond, Amphitheatre, Play Areas, Courts, Parking, Walkways & Clubhouse while permitting Wooded Area', () => {

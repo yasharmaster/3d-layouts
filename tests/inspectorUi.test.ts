@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ApartmentData } from '../src/core/types';
+import type { ApartmentData, CampusSiteData } from '../src/core/types';
 import type { LayoutConfig } from '../src/config/layoutConfig';
 import {
   bearingToCardinal,
   buildArchitecturalSpecs,
+  buildCampusSpecs,
   formatOrdinal,
   initialInspectorVisibility,
   nextMobileSheetState,
@@ -69,6 +70,19 @@ describe('Architectural spec card builder (Phase 4)', () => {
     expect(byLabel.get('Plinth level')).toContain('0.76 m');
     expect(byLabel.get('Plot area')).toBe('1,196 sq ft');
     expect(byLabel.get('Plan-up faces')).toBe('90.0° E');
+  });
+
+  it('builds standalone campus specs for Brigade Sanctuary (bgsan) without unit-specific fields', () => {
+    const campusCfg = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan/config.json'), 'utf8')) as LayoutConfig;
+    const campusSite = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan/site.json'), 'utf8')) as CampusSiteData;
+    const specs = buildCampusSpecs(campusCfg, campusSite, campusSite.calibration.planNorthArrowDeg);
+    const byLabel = new Map(specs.map((s) => [s.label, s.value]));
+    expect(byLabel.get('Site area')).toContain('60,399');
+    expect(byLabel.get('Site area')).toContain('14.9 ac');
+    expect(byLabel.get('Towers')).toContain('8');
+    expect(byLabel.get('Tower height')).toBe('83.7 m');
+    expect(byLabel.get('Amenities')).toBe('31 Master Plan');
+    expect(byLabel.get('Plan-up faces')).toContain('8.9° N');
   });
 });
 

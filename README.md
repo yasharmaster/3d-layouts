@@ -10,7 +10,8 @@ context, mobile touch controls, live 2D minimap, shareable URLs, and an interact
 
 | Layout | URL | Summary |
 |---|---|---|
-| **Brigade Sanctuary · E-1625** | [/bgsan-e-1625/](https://yasharmaster.github.io/3d-layouts/bgsan-e-1625/) | Bengaluru · Tower E, 16F (NE corner) · 3 BHK (carpet 102.73 m²) · full 8-tower campus & balcony views · 3 interior presets |
+| **Brigade Sanctuary · 3D Campus** | [/bgsan/](https://yasharmaster.github.io/3d-layouts/bgsan/) *(also standalone Vercel app)* | Bengaluru · 14.9-acre campus · all 8 towers (A–H, 2B+G+27), Clubhouse, pools, all 31 Master Plan amenities & live NOAA sun shadows |
+| **Brigade Sanctuary · E-1625** | [/bgsan-e-1625/](https://yasharmaster.github.io/3d-layouts/bgsan-e-1625/) | Bengaluru · Tower E, 16F (NE corner) · 3 BHK (carpet 102.73 m²) · unit cutaway & walkthrough, balcony skyline views, 3 interior presets & 12-month sun |
 | **Jaipur Residence · 26′ × 46′ West-Facing** | [/jaipur-26x46-west-facing/](https://yasharmaster.github.io/3d-layouts/jaipur-26x46-west-facing/) | Jaipur · Ground Floor 2 BHK (1,196 sq ft) · 11′ F2F · OTS roof cutouts, porch stairs & terrace mumty · G+1 neighbours & 30′ West road |
 
 ## Shared Engine Capabilities
@@ -51,11 +52,13 @@ Requires Node.js (version in `.nvmrc`).
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 (hub) and /bgsan-e-1625/
-npm test           # geometry, area, solar, site, touch, interiors & polish tests
-npm run lint       # ESLint
-npm run build      # static multi-page site in dist/
-npm run preview    # serve dist/ locally
+npm run dev           # http://localhost:5173 (hub), /bgsan/, /bgsan-e-1625/, /jaipur-26x46-west-facing/
+npm test              # geometry, area, solar, site, decoupling, touch, interiors & polish tests
+npm run lint          # ESLint
+npm run build         # static multi-page site in dist/ (GitHub Pages)
+npm run build:bgsan   # isolated standalone campus-only build in dist-bgsan/ + privacy audit (Vercel)
+npm run preview       # serve dist/ locally
+npm run preview:bgsan # serve dist-bgsan/ locally at /
 ```
 
 Private source PDFs live in git-ignored `source/<layout-id>/` and are never committed.
@@ -81,9 +84,8 @@ tests/                       Vitest suite
 
 ## Deploy
 
-Every push to `main` runs `npm test` and `npm run build`, publishing `dist/` to GitHub Pages
-(`.github/workflows/deploy.yml`). Relative paths (`base: './'`) ensure every layout works under
-`https://yasharmaster.github.io/3d-layouts/<layout-id>/` and any other static host.
+- **GitHub Pages (all layouts):** Every push to `main` runs `npm test` and `npm run build`, publishing `dist/` via `.github/workflows/deploy.yml`. Relative paths (`base: './'`) ensure every layout works under `https://yasharmaster.github.io/3d-layouts/<layout-id>/`.
+- **Vercel (public `bgsan` campus app only):** `vercel.json` runs `npm run build:bgsan` (`vite.bgsan.config.ts` + `tools/bgsan/verify-dist.mjs`) and publishes only `dist-bgsan/` at the root `/` with zero unit-specific files, zero sourcemaps, and no hub back-link.
 
 ## Licence
 

@@ -60,14 +60,14 @@
     { "name": "★ North balcony – at railing", "x": 8.266, "z": -0.008, "heading": 0 },
     { "name": "★ East balcony – at railing", "x": 9.253, "z": 9.816, "heading": 90 }
   ],
-  "exteriorViewLabel": "Campus",
-  "exteriorViewGuiLabel": "Campus overview (all 8 towers)",
-  "defaultOrbitView": "campus",
   "overlay": {
     "image": "plan.png",
     "cropPt": { "x0": 205, "x1": 515, "y0": 75, "y1": 560 }
   },
   "hasSite": true,
+  "siteMode": "context-only",
+  "siteSourceLayoutId": "bgsan",
+  "hostTowerOverlay": "host-tower.json",
   "siteOccludersNote": "Tower E self-massing, neighbouring towers A–H & Clubhouse",
   "groundColor": "#6c8256",
   "fogColor": "#cbd9e6",

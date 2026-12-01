@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import globals from 'globals';
 
 export default tseslint.config(
-  { ignores: ['dist/**', 'node_modules/**', 'source/**', 'coverage/**'] },
+  { ignores: ['dist/**', 'dist-bgsan/**', '.vercel/**', 'node_modules/**', 'source/**', 'coverage/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
@@ -11,7 +11,7 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.browser } },
   },
   {
-    files: ['tools/**/*.mjs', 'vite.config.ts', 'eslint.config.js'],
+    files: ['tools/**/*.mjs', 'vite.config.ts', 'vite.bgsan.config.ts', 'eslint.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },
 );

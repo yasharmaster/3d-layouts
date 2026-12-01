@@ -194,7 +194,7 @@ describe('E-1625 walkability, clearances & finishes audit', () => {
       it('keeps start room center and all featured viewpoints unobstructed and reachable', () => {
         const radius = config.building.playerRadiusM;
         const grid = floodFillWalkability(colliders, radius, 0.05);
-        const startRoom = roomById.get(config.startRoomId)!;
+        const startRoom = roomById.get(config.startRoomId!)!;
         const sx = (startRoom.x0 + startRoom.x1) / 2;
         const sz = (startRoom.z0 + startRoom.z1) / 2;
         expect(isWalkable(sx, sz, radius, colliders)).toBe(true);

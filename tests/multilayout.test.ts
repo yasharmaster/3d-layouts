@@ -23,7 +23,19 @@ describe('Multi-layout asset URL resolution', () => {
     const r = createAssetResolvers('http://localhost:5173/jaipur-26x46-west-facing/', 'jaipur-26x46-west-facing');
     expect(r.hubUrl).toBe('http://localhost:5173/');
     expect(r.layoutUrl('apartment.json').href).toBe('http://localhost:5173/layouts/jaipur-26x46-west-facing/apartment.json');
+    expect(r.layoutUrlFor('bgsan', 'site.json').href).toBe('http://localhost:5173/layouts/bgsan/site.json');
     expect(r.sharedUrl('interiors/catalog.json').href).toBe('http://localhost:5173/shared/interiors/catalog.json');
+  });
+
+  it('resolves standalone Vercel root URLs and GitHub Pages subpath URLs cleanly for bgsan', () => {
+    const vercel = createAssetResolvers('https://brigade-sanctuary.vercel.app/#m=orbit&cam=1,2,3', 'bgsan');
+    expect(vercel.rootBase.href).toBe('https://brigade-sanctuary.vercel.app/');
+    expect(vercel.layoutUrl('config.json').href).toBe('https://brigade-sanctuary.vercel.app/layouts/bgsan/config.json');
+    expect(vercel.layoutUrl('site.json').href).toBe('https://brigade-sanctuary.vercel.app/layouts/bgsan/site.json');
+
+    const gh = createAssetResolvers('https://yasharmaster.github.io/3d-layouts/bgsan/', 'bgsan');
+    expect(gh.hubUrl).toBe('https://yasharmaster.github.io/3d-layouts/');
+    expect(gh.layoutUrl('site.json').href).toBe('https://yasharmaster.github.io/3d-layouts/layouts/bgsan/site.json');
   });
 });
 

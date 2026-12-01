@@ -1,4 +1,4 @@
-import type { CampusCameraFrame, CampusSiteData, SiteAmenity, SiteCourt } from '../core/types';
+import type { CampusCameraFrame, CampusSiteData, HostTowerOverlay, SiteAmenity, SiteCourt } from '../core/types';
 
 export type CampusAmenityGroupKey =
   | 'arrival-eco'
@@ -175,15 +175,37 @@ export function resolveWorldCameraFrame(
 }
 
 /**
+ * Merges a unit-specific host-tower overlay (e.g. Tower E's Floor-16 cutout) into canonical
+ * CampusSiteData without mutating the shared input object.
+ */
+export function mergeHostTowerOverlay(site: CampusSiteData, overlay: HostTowerOverlay): CampusSiteData {
+  return {
+    ...site,
+    towers: site.towers.map((t) =>
+      t.id === overlay.towerId
+        ? {
+            ...t,
+            isHostTower: overlay.isHostTower,
+            hostFloor: overlay.hostFloor,
+            labels: overlay.labels ?? t.labels,
+          }
+        : t,
+    ),
+  };
+}
+
+/**
  * Visibility state rule for compact `#1–#31` numbered campus amenity pins:
- * visible only when enabled by the user AND viewing the campus in Orbit mode from >= 40 m away
- * from the apartment centre (automatically hidden inside Walk mode or tight E-1625 cutaway).
+ * - In standalone campus mode (`campusOnly: true`), pins follow the user toggle at every zoom level.
+ * - In unit+campus mode, visible only when enabled AND viewing in Orbit mode from >= 40 m away.
  */
 export function shouldShowAmenityPins(opts: {
   pinsEnabled: boolean;
   mode: 'walk' | 'orbit';
   distFromAptM: number;
+  campusOnly?: boolean;
 }): boolean {
+  if (opts.campusOnly) return opts.pinsEnabled;
   return opts.pinsEnabled && opts.mode === 'orbit' && opts.distFromAptM >= 40;
 }
 

@@ -150,7 +150,7 @@ export interface SiteLabel {
 export interface SiteTower {
   id: string;
   name: string;
-  isHostTower: boolean;
+  isHostTower?: boolean;
   upperFloors: number;
   sanctionHeightM: number;
   sanctionTypicalBuaM2?: number;
@@ -163,6 +163,18 @@ export interface SiteTower {
     areaM2: number;
   };
   labels: SiteLabel[];
+}
+
+/** Unit-specific overlay merged onto a tower in a shared CampusSiteData (e.g. Floor-16 cutout for a unit). */
+export interface HostTowerOverlay {
+  towerId: string;
+  isHostTower: boolean;
+  hostFloor: {
+    polygons: [number, number][][];
+    boxes: PlanRect[];
+    areaM2: number;
+  };
+  labels?: SiteLabel[];
 }
 
 export interface SiteClubhouse {
@@ -294,7 +306,7 @@ export interface CampusSiteData {
     keyPlanScaleMPerPt: number;
     blockPlanScaleMPerPt: number;
     sanctionTotalSiteAreaM2: number;
-    anchorAptMetres: [number, number];
+    anchorAptMetres?: [number, number];
     anchorKeyPlanPt: [number, number];
     anchorBlockPlanPt: [number, number];
     planNorthArrowDeg: number;

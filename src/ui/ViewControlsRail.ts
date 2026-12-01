@@ -7,7 +7,7 @@ export interface ViewControlsCallbacks {
   onZoomOut: () => void;
   onResetView: () => void;
   onToggleHelp: () => boolean;
-  onStepToggle: () => void;
+  onStepToggle?: () => void;
   onTopView: () => void;
   onSiteOverview: () => void;
   onHudVisibilityChange?: (hidden: boolean) => void;
@@ -93,7 +93,7 @@ export class ViewControlsRail {
     });
     this.stepBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      this.callbacks.onStepToggle();
+      this.callbacks.onStepToggle?.();
     });
     this.topBtn?.addEventListener('click', (e) => {
       e.stopPropagation();

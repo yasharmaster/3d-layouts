@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import type { LayerContext } from '../../core/Layer';
+import type { BaseLayerContext } from '../../core/Layer';
 import type { CampusSiteData, SiteWalkway } from '../../core/types';
 import { roofLevelM, unitFflM, type ExteriorPaletteConfig } from '../../config/layoutConfig';
 import { buildCampusOccluders, ROOF_PARAPET_M, siteLevelOptionsFromBuilding } from '../../geometry/siteOccluders';
@@ -661,15 +661,17 @@ function makeAmenityPin(num: number, x: number, y: number, z: number, bg: string
 }
 
 /** Multi-tower residential campus renderer (e.g. Brigade Sanctuary Towers A–H, Clubhouse, courts, lake, main road). */
-export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRendererHandle {
+export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): SiteRendererHandle {
   const b = ctx.config.building;
+  const isCampusOnly = ctx.config.viewerMode === 'campus' || !ctx.data;
+  const contextOnly = ctx.config.siteMode === 'context-only';
   const group = new THREE.Group();
   const labelsGroup = new THREE.Group();
   const amenityPinsGroup = new THREE.Group();
   group.name = 'site';
   labelsGroup.name = 'site:labels';
   amenityPinsGroup.name = 'site:amenity-pins';
-  amenityPinsGroup.visible = false;
+  amenityPinsGroup.visible = isCampusOnly && !contextOnly;
   group.add(labelsGroup, amenityPinsGroup);
 
   const fogColor = ctx.config.fogColor ? new THREE.Color(ctx.config.fogColor) : new THREE.Color(0xcbd9e6);
@@ -681,6 +683,19 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
   const yGnd = -unitFflM(b);
   const yRoof = roofLevelM(b) - unitFflM(b);
   const yParapetTop = yRoof + ROOF_PARAPET_M;
+
+  // Ensure a distant ground disc exists when running without ShellLayer (standalone campus mode)
+  if (!ctx.scene.getObjectByName('ground')) {
+    const groundColor = ctx.config.groundColor ? new THREE.Color(ctx.config.groundColor) : new THREE.Color(0x6c8256);
+    const ground = new THREE.Mesh(
+      new THREE.CircleGeometry(3500, 64).rotateX(-Math.PI / 2),
+      new THREE.MeshStandardMaterial({ color: groundColor, roughness: 1 }),
+    );
+    ground.position.set(ctx.planCenter[0], yGnd - 0.35, ctx.planCenter[1]);
+    ground.receiveShadow = true;
+    ground.name = 'ground';
+    ctx.scene.add(ground);
+  }
 
   const extPalette = ctx.config.exteriorPalette ?? DEFAULT_EXTERIOR_PALETTE;
   const campusMats = createCampusMaterials(extPalette);
@@ -707,11 +722,11 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
 
   let stackAbove: THREE.Object3D | null = null;
   let unitBeacon: THREE.Object3D | null = null;
-  let mode: 'walk' | 'orbit' = 'walk';
+  let mode: 'walk' | 'orbit' = isCampusOnly ? 'orbit' : 'walk';
   const aptCenter = new THREE.Vector3(ctx.planCenter[0], 0, ctx.planCenter[1]);
 
   for (const t of site.towers) {
-    if (t.isHostTower && t.hostFloor) {
+    if (t.isHostTower && t.hostFloor && ctx.data) {
       const restMesh = buildBuildingMass(
         t.hostFloor.polygons,
         yGnd,
@@ -755,12 +770,20 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
     }
 
     for (const lbl of t.labels) {
-      labelsGroup.add(makeLabel(lbl.text, lbl.at[0], yParapetTop + 6, lbl.at[1], t.isHostTower ? '#b45309' : '#1e293b'));
+      labelsGroup.add(
+        makeLabel(
+          lbl.text,
+          lbl.at[0],
+          yParapetTop + 6,
+          lbl.at[1],
+          t.isHostTower && !isCampusOnly ? '#b45309' : '#1e293b',
+        ),
+      );
     }
   }
 
-  // Highlight ribbon around the unit on its floor (visible in Campus Overview)
-  {
+  // Highlight ribbon around the unit on its floor (only in combined unit+campus mode, never in standalone campus or context-only unit mode)
+  if (ctx.data && !isCampusOnly && !contextOnly && site.towers.some((t) => t.isHostTower)) {
     const pts = [...ctx.data.outline, ctx.data.outline[0]].map(([x, z]) => new THREE.Vector3(x, b.floorToFloorM * 0.5, z));
     const loop = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(pts),
@@ -810,7 +833,9 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
 
   addRectPlane(club.swimmingPool.deck, yGnd + 0.16, campusMats.concreteDeck);
   addRectPlane(club.swimmingPool, yGnd + 0.24, campusMats.waterPool);
-  group.add(buildClubhouseExtras(club, yGnd, campusMats));
+  if (!contextOnly) {
+    group.add(buildClubhouseExtras(club, yGnd, campusMats));
+  }
   labelsGroup.add(
     makeLabel(
       club.swimmingPool.name,
@@ -844,7 +869,7 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
     );
   }
 
-  if (site.walkways?.length) {
+  if (!contextOnly && site.walkways?.length) {
     group.add(buildWalkwayRibbons(site.walkways, yGnd, campusMats));
   }
 
@@ -853,21 +878,23 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
     group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(bndPts), new THREE.LineBasicMaterial({ color: 0xd4cfc4 })));
   }
 
-  // All 31 Master Plan Amenities & 3D Sports Courts (material-batched + instanced)
-  const { group: amenitiesGroup } = buildCampusAmenities(site, yGnd, campusMats);
-  group.add(amenitiesGroup);
+  // All 31 Master Plan Amenities & 3D Sports Courts (skipped in lightweight unit context-only mode)
+  if (!contextOnly) {
+    const { group: amenitiesGroup } = buildCampusAmenities(site, yGnd, campusMats);
+    group.add(amenitiesGroup);
 
-  // Compact numbered circular pins (#1–#31), shown in Campus/far-orbit view
-  for (const entry of buildCampusAmenityEntries(site)) {
-    amenityPinsGroup.add(
-      makeAmenityPin(
-        entry.number,
-        entry.labelAt[0],
-        yGnd + entry.pinHeightAboveGroundM,
-        entry.labelAt[1],
-        entry.badgeColor,
-      ),
-    );
+    // Compact numbered circular pins (#1–#31)
+    for (const entry of buildCampusAmenityEntries(site)) {
+      amenityPinsGroup.add(
+        makeAmenityPin(
+          entry.number,
+          entry.labelAt[0],
+          yGnd + entry.pinHeightAboveGroundM,
+          entry.labelAt[1],
+          entry.badgeColor,
+        ),
+      );
+    }
   }
 
   // Main Road & Water Body
@@ -892,7 +919,7 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
   labelsGroup.add(makeLabel(site.waterBody.name, wbCenter[0], yGnd + 7, wbCenter[1], '#0369a1', 0.85));
 
   // Instanced 3D Trees (excluding all buildings, pools, courts, walkways, parking, service yards & active amenities)
-  const rand = mulberry32(1625);
+  const rand = mulberry32(2026);
   const positions: [number, number, number][] = [];
   const forestZone = site.zones.find((z) => z.id === 'sw-wooded');
   const gardenZone = site.zones.find((z) => z.id === 'arrival-garden');
@@ -967,12 +994,35 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
     amenityPinsGroup,
     setAmenityPinsEnabled: (enabled: boolean) => {
       pinsEnabled = enabled;
+      if (contextOnly) {
+        amenityPinsGroup.visible = false;
+        return;
+      }
       const dist = ctx.camera.position.distanceTo(aptCenter);
-      amenityPinsGroup.visible = shouldShowAmenityPins({ pinsEnabled, mode, distFromAptM: dist });
+      amenityPinsGroup.visible = shouldShowAmenityPins({
+        pinsEnabled,
+        mode,
+        distFromAptM: dist,
+        campusOnly: isCampusOnly,
+      });
     },
     update: () => {
-      if (!stackAbove || !unitBeacon) return;
       const cam = ctx.camera;
+      if (isCampusOnly) {
+        const desiredNear = 0.6;
+        if (Math.abs(cam.near - desiredNear) > 1e-4) {
+          cam.near = desiredNear;
+          cam.updateProjectionMatrix();
+        }
+        amenityPinsGroup.visible = !contextOnly && shouldShowAmenityPins({
+          pinsEnabled,
+          mode: 'orbit',
+          distFromAptM: Infinity,
+          campusOnly: true,
+        });
+        return;
+      }
+
       const dist = cam.position.distanceTo(aptCenter);
       const farOrbit = mode === 'orbit' && dist >= 48;
       const desiredNear = farOrbit ? 0.6 : 0.08;
@@ -981,9 +1031,9 @@ export function buildCampusSite(ctx: LayerContext, site: CampusSiteData): SiteRe
         cam.updateProjectionMatrix();
       }
       const cutaway = mode === 'orbit' && dist < 48;
-      stackAbove.visible = !cutaway;
-      unitBeacon.visible = farOrbit;
-      amenityPinsGroup.visible = shouldShowAmenityPins({ pinsEnabled, mode, distFromAptM: dist });
+      if (stackAbove) stackAbove.visible = !cutaway;
+      if (unitBeacon) unitBeacon.visible = farOrbit;
+      amenityPinsGroup.visible = !contextOnly && shouldShowAmenityPins({ pinsEnabled, mode, distFromAptM: dist });
     },
   };
 }
