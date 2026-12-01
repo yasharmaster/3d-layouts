@@ -39,6 +39,7 @@ export class MinimapLayer implements Layer {
     // Start hidden on narrow/short mobile screens to preserve viewport space; easily toggled via panel or N key
     this.visible = !isMobileViewport();
     this.wrap.classList.toggle('hidden', !this.visible);
+    document.body.classList.toggle('minimap-open', this.visible);
 
     this.renderStaticPlan();
 
@@ -83,6 +84,7 @@ export class MinimapLayer implements Layer {
   setVisible(v: boolean): void {
     this.visible = v;
     this.wrap.classList.toggle('hidden', !v);
+    document.body.classList.toggle('minimap-open', v);
     this.toggleCtrl?.setValue(v);
   }
 

@@ -1,4 +1,5 @@
 import type { LayoutConfig } from '../config/layoutConfig';
+import { renderCreditBannerHtml } from './creditBanner';
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
@@ -162,6 +163,7 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
   document.body.innerHTML = `
     <div id="app"></div>
     <div id="loading">Loading ${safeTitle}…</div>
+    ${renderCreditBannerHtml()}
 
     <nav id="view-controls" class="vc" role="toolbar" aria-label="View controls">
       <div id="vc-caption" class="vc-caption">${isCampus ? 'Campus view' : '3D cutaway'}</div>
