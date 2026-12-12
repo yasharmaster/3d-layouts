@@ -7,6 +7,13 @@ import {
 } from '../config/layoutConfig';
 import { pointInPolygon } from '../geometry/collision';
 import { isMobileGpu } from '../ui/device';
+import {
+  applyWallPlaneUvs,
+  applyWorldFloorUvs,
+  getFloorPbrTextures,
+  getPlasterPbrTextures,
+  type PbrFloorKind,
+} from './pbrTextures';
 import type { FloorMaterialId, InteriorLighting, LightFixture, RoomFinish, WallSide } from './types';
 import { cctToHex, rectsOverlap } from './placement';
 
@@ -21,111 +28,26 @@ export const FLOOR_MATERIAL_LABELS: Record<FloorMaterialId, string> = {
   'wood-deck': 'Balcony WPC wood deck',
 };
 
-const floorTexCache = new Map<FloorMaterialId, THREE.CanvasTexture>();
+const floorMatCache = new Map<string, THREE.MeshStandardMaterial>();
 
-function createFloorTexture(kind: Exclude<FloorMaterialId, 'default'>): THREE.CanvasTexture {
-  const cached = floorTexCache.get(kind);
+function getSharedFloorMaterial(kind: PbrFloorKind, mobileGpu: boolean): THREE.MeshStandardMaterial {
+  const key = `${kind}:${mobileGpu ? 512 : 1024}`;
+  const cached = floorMatCache.get(key);
   if (cached) return cached;
 
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
-  const g = c.getContext('2d')!;
-
-  if (kind === 'vitrified-ivory' || kind === 'vitrified-grey') {
-    const base = kind === 'vitrified-ivory' ? '#ece6da' : '#cfd3d6';
-    const vein = kind === 'vitrified-ivory' ? 'rgba(180,168,148,0.16)' : 'rgba(120,128,136,0.18)';
-    const grout = kind === 'vitrified-ivory' ? '#cfc7b9' : '#a7adb3';
-    g.fillStyle = base;
-    g.fillRect(0, 0, 256, 256);
-    g.strokeStyle = vein;
-    g.lineWidth = 3;
-    for (let i = 0; i < 10; i++) {
-      g.beginPath();
-      g.moveTo((i * 41) % 256, 0);
-      g.quadraticCurveTo(((i * 67 + 90) % 256), 128, ((i * 53 + 40) % 256), 256);
-      g.stroke();
-    }
-    g.strokeStyle = grout;
-    g.lineWidth = 3;
-    g.strokeRect(1.5, 1.5, 253, 253);
-  } else if (kind === 'oak-wood' || kind === 'walnut-wood') {
-    const palette =
-      kind === 'oak-wood'
-        ? ['#c69c6d', '#bc9263', '#cfa778', '#b88d5d']
-        : ['#6f513b', '#634632', '#785942', '#5b3f2c'];
-    const plankH = 64;
-    for (let row = 0; row < 4; row++) {
-      g.fillStyle = palette[row % palette.length];
-      g.fillRect(0, row * plankH, 256, plankH);
-      // Subtle wood grain
-      g.fillStyle = 'rgba(0,0,0,0.06)';
-      for (let y = 6; y < plankH; y += 9) {
-        g.fillRect(0, row * plankH + y, 256, 2);
-      }
-      // Plank seam
-      g.fillStyle = 'rgba(0,0,0,0.22)';
-      g.fillRect(0, row * plankH, 256, 2);
-      const jointX = (row * 96 + 48) % 256;
-      g.fillRect(jointX, row * plankH, 2, plankH);
-    }
-  } else if (kind === 'terrazzo') {
-    g.fillStyle = '#e7e1d7';
-    g.fillRect(0, 0, 256, 256);
-    const chips = ['#b8a995', '#8b7b6b', '#d4c8b6', '#69625c', '#c78c6e'];
-    for (let i = 0; i < 140; i++) {
-      const x = (i * 73 + 19) % 250;
-      const y = (i * 131 + 37) % 250;
-      const r = 2 + (i % 5);
-      g.fillStyle = chips[i % chips.length];
-      g.beginPath();
-      g.arc(x, y, r, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.strokeStyle = 'rgba(150,140,128,0.35)';
-    g.lineWidth = 2;
-    g.strokeRect(1, 1, 254, 254);
-  } else if (kind === 'antiskid-slate') {
-    g.fillStyle = '#9aa1a7';
-    g.fillRect(0, 0, 256, 256);
-    g.fillStyle = 'rgba(255,255,255,0.05)';
-    for (let i = 0; i < 120; i++) {
-      g.fillRect((i * 53) % 256, (i * 97) % 256, 4, 4);
-    }
-    g.strokeStyle = '#798086';
-    g.lineWidth = 3;
-    g.strokeRect(1.5, 1.5, 126, 126);
-    g.strokeRect(128.5, 1.5, 126, 126);
-    g.strokeRect(1.5, 128.5, 126, 126);
-    g.strokeRect(128.5, 128.5, 126, 126);
-  } else {
-    // wood-deck (WPC balcony slats)
-    g.fillStyle = '#3c3127';
-    g.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 4; i++) {
-      g.fillStyle = i % 2 === 0 ? '#8c6645' : '#805b3c';
-      g.fillRect(0, i * 64 + 4, 256, 56);
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.anisotropy = 4;
-  floorTexCache.set(kind, tex);
-  return tex;
+  const pbr = getFloorPbrTextures(kind, mobileGpu);
+  const mat = new THREE.MeshStandardMaterial({
+    map: pbr.albedoMap,
+    normalMap: pbr.normalMap,
+    normalScale: new THREE.Vector2(pbr.normalScale, pbr.normalScale),
+    roughnessMap: pbr.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.03,
+    envMapIntensity: pbr.envMapIntensity,
+  });
+  floorMatCache.set(key, mat);
+  return mat;
 }
-
-const TILE_SCALE_M: Record<Exclude<FloorMaterialId, 'default'>, [number, number]> = {
-  'vitrified-ivory': [0.6, 0.6],
-  'vitrified-grey': [0.6, 0.6],
-  'oak-wood': [1.2, 0.72],
-  'walnut-wood': [1.2, 0.72],
-  terrazzo: [0.8, 0.8],
-  'antiskid-slate': [0.6, 0.6],
-  'wood-deck': [0.8, 0.6],
-};
 
 function openingVerticalSpan(o: Opening, b: LayoutBuildingConfig): [number, number] {
   if (o.kind === 'window') return [o.sillM ?? b.windowSillM, o.headM ?? b.doorHeadM];
@@ -142,6 +64,7 @@ function addPaintedWallFace(
   walls: Wall[],
   openings: Opening[],
   b: LayoutBuildingConfig,
+  mobileGpu: boolean,
 ): void {
   const ceilH = ceilingHeightM(b);
   const floorY = room.floorOffsetM ?? 0;
@@ -188,7 +111,15 @@ function addPaintedWallFace(
     }
   }
 
-  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9, metalness: 0.02 });
+  const plaster = getPlasterPbrTextures(mobileGpu);
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    normalMap: plaster.normalMap,
+    normalScale: new THREE.Vector2(plaster.normalScale, plaster.normalScale),
+    roughnessMap: plaster.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.02,
+  });
   const inset = 0.004;
 
   const placeStrip = (a: number, bPos: number, y0: number, y1: number) => {
@@ -197,7 +128,8 @@ function addPaintedWallFace(
     if (len < 0.02 || h < 0.02) return;
     const mid = (a + bPos) / 2;
     const ym = (y0 + y1) / 2;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(len, h), mat);
+    const geo = applyWallPlaneUvs(new THREE.PlaneGeometry(len, h), a, y0, len, h, plaster.worldScaleM);
+    const m = new THREE.Mesh(geo, mat);
     if (side === 'N') {
       m.position.set(mid, ym, linePos + inset);
     } else if (side === 'S') {
@@ -232,26 +164,24 @@ function addFloorFinishPatch(
   floorKind: Exclude<FloorMaterialId, 'default'>,
   floorY: number,
   name: string,
+  mobileGpu: boolean,
 ): void {
   const rw = rect.x1 - rect.x0;
   const rd = rect.z1 - rect.z0;
   if (rw < 0.02 || rd < 0.02) return;
-  const baseTex = createFloorTexture(floorKind);
-  const tex = baseTex.clone();
-  tex.needsUpdate = true;
-  const [sx, sz] = TILE_SCALE_M[floorKind];
-  tex.repeat.set(rw / sx, rd / sz);
-  const rough =
-    floorKind === 'vitrified-ivory' || floorKind === 'vitrified-grey'
-      ? 0.32
-      : floorKind === 'terrazzo'
-        ? 0.45
-        : floorKind === 'antiskid-slate'
-          ? 0.85
-          : 0.62;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: rough, metalness: 0.04 });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(rw, rd).rotateX(-Math.PI / 2), mat);
-  mesh.position.set((rect.x0 + rect.x1) / 2, floorY + 0.003, (rect.z0 + rect.z1) / 2);
+  const cx = (rect.x0 + rect.x1) / 2;
+  const cz = (rect.z0 + rect.z1) / 2;
+  const pbr = getFloorPbrTextures(floorKind, mobileGpu);
+  const mat = getSharedFloorMaterial(floorKind, mobileGpu);
+  const geo = applyWorldFloorUvs(
+    new THREE.PlaneGeometry(rw, rd).rotateX(-Math.PI / 2),
+    cx,
+    cz,
+    pbr.worldScaleM[0],
+    pbr.worldScaleM[1],
+  );
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(cx, floorY + 0.003, cz);
   mesh.receiveShadow = true;
   mesh.name = name;
   group.add(mesh);
@@ -372,14 +302,14 @@ export function buildFinishesAndLighting(
 
     // 1. Floor finish overlay (y = floorY + 0.003 m: sits above shell floor patch, below sun heatmap)
     if (fin.floor && fin.floor !== 'default') {
-      addFloorFinishPatch(group, r, fin.floor, floorY, `finish:floor:${r.id}`);
+      addFloorFinishPatch(group, r, fin.floor, floorY, `finish:floor:${r.id}`, mobile);
     }
 
     // 2. Wall paint & accent wall (clipped around all doors/windows/passages)
     const sides: WallSide[] = ['N', 'S', 'E', 'W'];
     for (const side of sides) {
       const col = fin.accentWall?.side === side ? fin.accentWall.color : fin.wallColor;
-      if (col) addPaintedWallFace(group, r, side, col, apt.walls, apt.openings, b);
+      if (col) addPaintedWallFace(group, r, side, col, apt.walls, apt.openings, b, mobile);
     }
 
     // 3. Dropped gypsum false ceiling with recessed centre tray + optional warm LED cove
@@ -388,7 +318,14 @@ export function buildFinishesAndLighting(
       const band = Math.min(0.45, Math.min(rw, rd) * 0.24);
       const trayGroup = new THREE.Group();
       trayGroup.name = `finish:ceiling:${r.id}`;
-      const gypsumMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f0, roughness: 0.92 });
+      const plaster = getPlasterPbrTextures(mobile);
+      const gypsumMat = new THREE.MeshStandardMaterial({
+        color: 0xf7f5f0,
+        normalMap: plaster.normalMap,
+        normalScale: new THREE.Vector2(plaster.normalScale * 0.75, plaster.normalScale * 0.75),
+        roughnessMap: plaster.roughnessMap,
+        roughness: 1.0,
+      });
       const yMid = ceilH - drop / 2;
 
       // Four perimeter soffit boxes forming a clean central cove tray
@@ -477,7 +414,7 @@ export function buildFinishesAndLighting(
           bridged.some((br) => rectsOverlap(gapRect, br, 0.01));
         if (!blocked) {
           bridged.push(gapRect);
-          addFloorFinishPatch(group, gapRect, fa, ay, `finish:floor:bridge:${left.id}-${right.id}`);
+          addFloorFinishPatch(group, gapRect, fa, ay, `finish:floor:bridge:${left.id}-${right.id}`, mobile);
         }
       }
     }

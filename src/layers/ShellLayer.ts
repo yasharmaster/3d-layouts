@@ -13,6 +13,14 @@ import {
 import { buildExteriorFaceStrips } from '../geometry/exteriorFaces';
 import { buildArchitecturalTrim, type TrimKind } from '../geometry/architecturalTrim';
 import { ceilingHeightM, openingHeightsFor, unitFflM, type ExteriorPaletteConfig } from '../config/layoutConfig';
+import {
+  applyBoxWorldUvs,
+  applyWorldFloorUvs,
+  getFloorPbrTextures,
+  getPlasterPbrTextures,
+  type PbrFloorKind,
+} from '../interiors/pbrTextures';
+import { isMobileGpu } from '../ui/device';
 
 interface OpenableDoor {
   id: string;
@@ -31,11 +39,23 @@ const DOOR_AUTO_OPEN_DIST = 1.45;
 const DOOR_AUTO_CLOSE_DIST = 1.85;
 const DOOR_TOGGLE_DIST = 2.8;
 
-function createShellMaterials(palette?: ExteriorPaletteConfig): Record<Exclude<BoxKind, 'blocker'>, THREE.Material> {
+function createShellMaterials(
+  palette: ExteriorPaletteConfig | undefined,
+  mobileGpu: boolean,
+): Record<Exclude<BoxKind, 'blocker'>, THREE.Material> {
+  const plaster = getPlasterPbrTextures(mobileGpu);
+  const plasterWallMat = () =>
+    new THREE.MeshStandardMaterial({
+      color: 0xf1eee8,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(plaster.normalScale, plaster.normalScale),
+      roughnessMap: plaster.roughnessMap,
+      roughness: 1.0,
+    });
   return {
-    wall: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
-    sill: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
-    lintel: new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.92 }),
+    wall: plasterWallMat(),
+    sill: plasterWallMat(),
+    lintel: plasterWallMat(),
     upstand: new THREE.MeshStandardMaterial({ color: palette ? palette.wallPrimary : 0xd8d4cc, roughness: 0.9 }),
     parapet: new THREE.MeshStandardMaterial({ color: palette ? palette.wallPrimary : 0xe9e4da, roughness: 0.92 }),
     sunshade: new THREE.MeshStandardMaterial({ color: palette ? palette.accentPrimary : 0xd8d4cc, roughness: 0.86 }),
@@ -100,13 +120,13 @@ function createTrimMaterials(palette?: ExteriorPaletteConfig): Record<TrimKind, 
   };
 }
 
-const FLOOR_COLORS: Record<RoomType, number> = {
-  room: 0xc9c4ba,
-  circulation: 0xc9c4ba,
-  toilet: 0xb7bec2,
-  utility: 0xb9b5ad,
-  balcony: 0xbfae9c,
-  porch: 0xb4afa6,
+const DEFAULT_ROOM_PBR: Record<RoomType, { kind: PbrFloorKind; tint: number; roughnessScale: number }> = {
+  room: { kind: 'vitrified-ivory', tint: 0xf5f2ec, roughnessScale: 1.0 },
+  circulation: { kind: 'vitrified-ivory', tint: 0xf5f2ec, roughnessScale: 1.0 },
+  toilet: { kind: 'antiskid-slate', tint: 0xd8dee2, roughnessScale: 1.0 },
+  utility: { kind: 'antiskid-slate', tint: 0xd5d2cb, roughnessScale: 1.0 },
+  balcony: { kind: 'vitrified-grey', tint: 0xd7c6b4, roughnessScale: 1.35 },
+  porch: { kind: 'antiskid-slate', tint: 0xcbc5bb, roughnessScale: 1.0 },
 };
 
 function rectToPoly(r: PlanRect): [number, number][] {
@@ -148,7 +168,9 @@ export class ShellLayer implements Layer {
     const uFfl = unitFflM(b);
     const slabT = b.slabThicknessM;
     const palette = config.exteriorPalette;
-    this.materials = createShellMaterials(palette);
+    const mobile = isMobileGpu();
+    const plaster = getPlasterPbrTextures(mobile);
+    this.materials = createShellMaterials(palette, mobile);
 
     this.group.name = 'apartment';
     scene.add(this.group);
@@ -180,8 +202,14 @@ export class ShellLayer implements Layer {
         world.occluders.push({ min: bx.min, max: bx.max, label, sourceKind: 'shell' });
       }
       if (bx.kind === 'blocker') continue;
+      const cx = (bx.min[0] + bx.max[0]) / 2;
+      const cy = (bx.min[1] + bx.max[1]) / 2;
+      const cz = (bx.min[2] + bx.max[2]) / 2;
       const g = new THREE.BoxGeometry(bx.max[0] - bx.min[0], bx.max[1] - bx.min[1], bx.max[2] - bx.min[2]);
-      g.translate((bx.min[0] + bx.max[0]) / 2, (bx.min[1] + bx.max[1]) / 2, (bx.min[2] + bx.max[2]) / 2);
+      if (bx.kind === 'wall' || bx.kind === 'sill' || bx.kind === 'lintel') {
+        applyBoxWorldUvs(g, cx, cy, cz, plaster.worldScaleM);
+      }
+      g.translate(cx, cy, cz);
       (byKind.get(bx.kind) ?? byKind.set(bx.kind, []).get(bx.kind)!).push(g);
     }
     for (const [kind, geos] of byKind) {
@@ -310,7 +338,13 @@ export class ShellLayer implements Layer {
       }
     }
 
-    const ceilMat = new THREE.MeshStandardMaterial({ color: 0xf6f4f0, roughness: 0.95 });
+    const ceilMat = new THREE.MeshStandardMaterial({
+      color: 0xf6f4f0,
+      normalMap: plaster.normalMap,
+      normalScale: new THREE.Vector2(plaster.normalScale * 0.8, plaster.normalScale * 0.8),
+      roughnessMap: plaster.roughnessMap,
+      roughness: 1.0,
+    });
     const ceiling = new THREE.Mesh(
       extrudeShape(ceilShape, b.floorToFloorM - ceilH),
       exteriorSlabEdgeMat ? [ceilMat, exteriorSlabEdgeMat] : ceilMat,
@@ -357,23 +391,54 @@ export class ShellLayer implements Layer {
       this.bindDoorControls(ctx);
     }
 
-    // ---- floor finish patches per room type & shafts
-    const patch = (x0: number, x1: number, z0: number, z1: number, color: number, y: number, name: string) => {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(x1 - x0, z1 - z0).rotateX(-Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color, roughness: 0.85 }),
-      );
-      m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
-      m.receiveShadow = true;
-      m.name = name;
-      this.group.add(m);
-      world.pickable.push(m);
+    // ---- builder default PBR floor patches per room type & shafts
+    const defaultFloorMatCache = new Map<RoomType, { mat: THREE.MeshStandardMaterial; scale: [number, number] }>();
+    const getBuilderFloorMat = (rt: RoomType) => {
+      const hit = defaultFloorMatCache.get(rt);
+      if (hit) return hit;
+      const spec = DEFAULT_ROOM_PBR[rt] ?? DEFAULT_ROOM_PBR.room;
+      const pbr = getFloorPbrTextures(spec.kind, mobile);
+      const mat = new THREE.MeshStandardMaterial({
+        color: spec.tint,
+        map: pbr.albedoMap,
+        normalMap: pbr.normalMap,
+        normalScale: new THREE.Vector2(pbr.normalScale, pbr.normalScale),
+        roughnessMap: pbr.roughnessMap,
+        roughness: spec.roughnessScale,
+        metalness: 0.03,
+        envMapIntensity: pbr.envMapIntensity,
+      });
+      const entry = { mat, scale: pbr.worldScaleM };
+      defaultFloorMatCache.set(rt, entry);
+      return entry;
     };
     for (const r of data.rooms) {
       const y = (r.floorOffsetM ?? 0) + 0.001;
-      patch(r.x0, r.x1, r.z0, r.z1, FLOOR_COLORS[r.type] ?? 0xc9c4ba, y, `floor:${r.id}`);
+      const rw = r.x1 - r.x0;
+      const rd = r.z1 - r.z0;
+      const cx = (r.x0 + r.x1) / 2;
+      const cz = (r.z0 + r.z1) / 2;
+      const { mat, scale } = getBuilderFloorMat(r.type);
+      const geo = applyWorldFloorUvs(new THREE.PlaneGeometry(rw, rd).rotateX(-Math.PI / 2), cx, cz, scale[0], scale[1]);
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(cx, y, cz);
+      m.receiveShadow = true;
+      m.name = `floor:${r.id}`;
+      this.group.add(m);
+      world.pickable.push(m);
     }
-    for (const s of data.shafts) patch(s.x0, s.x1, s.z0, s.z1, 0x6e6a64, 0.002, `shaft:${s.id}`);
+    const shaftMat = new THREE.MeshStandardMaterial({ color: 0x6e6a64, roughness: 0.92 });
+    for (const s of data.shafts) {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(s.x1 - s.x0, s.z1 - s.z0).rotateX(-Math.PI / 2),
+        shaftMat,
+      );
+      m.position.set((s.x0 + s.x1) / 2, 0.002, (s.z0 + s.z1) / 2);
+      m.receiveShadow = true;
+      m.name = `shaft:${s.id}`;
+      this.group.add(m);
+      world.pickable.push(m);
+    }
 
     // ---- surrounding ground plane
     const groundColor = config.groundColor ? new THREE.Color(config.groundColor) : new THREE.Color(0x6c8256);
