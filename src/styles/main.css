@@ -360,6 +360,7 @@ body.hud-hidden #view-controls,
 body.hud-hidden #help-popover,
 body.hud-hidden #minimap,
 body.hud-hidden #sunbar,
+body.hud-hidden #sun-heatmap-legend,
 body.hud-hidden #walk-hint,
 body.hud-hidden .credit-banner {
   display: none !important;
@@ -533,6 +534,91 @@ body.hud-hidden .credit-banner {
 }
 #measure-readout button:hover {
   background: rgba(0, 0, 0, 0.38);
+}
+
+/* ---- Floating Sun-Hours Heatmap Colorbar Legend ---- */
+.sun-legend {
+  position: fixed;
+  left: 50%;
+  top: calc(14px + env(safe-area-inset-top));
+  transform: translateX(-50%);
+  width: min(268px, calc(100vw - 24px));
+  background: var(--glass-bg-strong);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border);
+  border-radius: 13px;
+  padding: 8px 11px 9px;
+  box-shadow: var(--glass-shadow);
+  color: var(--ink);
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  transition: top 0.16s ease, opacity 0.16s ease;
+}
+body.measuring .sun-legend,
+body:has(#shared-banner:not(.hidden)) .sun-legend {
+  top: calc(56px + env(safe-area-inset-top));
+}
+.sun-legend-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.sun-legend-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink-strong);
+  font-variant-numeric: tabular-nums;
+}
+#sun-legend-close {
+  appearance: none;
+  border: none;
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+#sun-legend-close:hover {
+  background: var(--surface-hover);
+  color: var(--ink-strong);
+}
+.sun-legend-bar {
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+}
+.sun-legend-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.sun-legend-probe {
+  font-size: 11px;
+  color: var(--ink-muted);
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.sun-legend-probe b {
+  color: var(--ink-strong);
 }
 
 /* ---- Collapsible Light Frosted Sun Bar ---- */
@@ -878,6 +964,7 @@ body.hud-hidden .credit-banner {
 /* Ensure comfortable WCAG 2.2 touch targets on coarse pointers */
 @media (pointer: coarse) {
   #minimap-close,
+  #sun-legend-close,
   #help-close,
   #ins-close,
   #sun-close,
@@ -888,6 +975,7 @@ body.hud-hidden .credit-banner {
   }
 }
 body.touch-device #minimap-close,
+body.touch-device #sun-legend-close,
 body.touch-device #help-close,
 body.touch-device #ins-close,
 body.touch-device #sun-close,
@@ -1005,7 +1093,8 @@ body.sunbar-open #walk-hint {
     max-width: calc(100vw - 516px);
   }
   body.inspector-desktop-open #measure-readout,
-  body.inspector-desktop-open #shared-banner {
+  body.inspector-desktop-open #shared-banner,
+  body.inspector-desktop-open .sun-legend {
     left: calc((100vw - 346px) / 2);
     max-width: calc(100vw - 380px);
   }
@@ -1159,6 +1248,19 @@ body.sunbar-open #walk-hint {
   #shared-banner {
     top: calc(46px + env(safe-area-inset-top));
     font-size: 12px;
+  }
+
+  .sun-legend {
+    left: auto;
+    right: calc(10px + env(safe-area-inset-right));
+    top: calc(46px + env(safe-area-inset-top));
+    transform: none;
+    width: min(232px, calc(100vw - 20px));
+    padding: 7px 10px 8px;
+  }
+  body.measuring .sun-legend,
+  body:has(#shared-banner:not(.hidden)) .sun-legend {
+    top: calc(88px + env(safe-area-inset-top));
   }
 
   #minimap {

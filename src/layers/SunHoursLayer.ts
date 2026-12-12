@@ -12,27 +12,20 @@ import {
   type SunInterval,
   type SunSample,
 } from '../sun/sunHours';
+import {
+  buildSampleIndexGrid,
+  formatHeatmapTicks,
+  heatmapColorRgba,
+  heatmapGradientCss,
+  lookupHeatmapProbe,
+} from '../sun/heatmapLegend';
 import type { SunLayer } from './SunLayer';
 import { fmtIST } from './SunLayer';
 import type { ControlHandle } from '../ui/InspectorUI';
 import { formatArea, formatClearanceDistance, type UnitSystem } from '../ui/units';
 
-/** Colour ramp for hours of direct sun (0 → transparent, then blue → green → yellow → red). */
-function ramp(h: number, max: number): [number, number, number, number] {
-  if (h <= 0) return [0, 0, 0, 0];
-  const t = Math.min(h / max, 1);
-  const stops: [number, number, number][] = [
-    [40, 70, 200],
-    [40, 180, 120],
-    [240, 220, 40],
-    [230, 60, 30],
-  ];
-  const s = t * (stops.length - 1);
-  const i = Math.min(Math.floor(s), stops.length - 2);
-  const f = s - i;
-  const c = stops[i].map((v, k) => v + (stops[i + 1][k] - v) * f) as [number, number, number];
-  return [c[0], c[1], c[2], 200];
-}
+const HEATMAP_FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+const DEFAULT_PROBE_HINT = 'Hover or tap floor to inspect sun hours';
 
 export function formatSunIntervals(intervals: SunInterval[], utcOffsetHours: number): string {
   if (intervals.length === 0) return 'No direct sun';
@@ -55,8 +48,16 @@ export class SunHoursLayer implements Layer {
   private shadeCache: { key: string; reports: SpaceShadeReport[] } | null = null;
   private shadeListeners = new Set<(reports: SpaceShadeReport[]) => void>();
   private gridSelectCtrl: ControlHandle<string> | null = null;
+  private visibleToggleCtrl: ControlHandle<boolean> | null = null;
   private heatmapBtn: HTMLButtonElement | null = null;
   private lastTableMeta: { dateStr: string; ms: number; siteBoxCount: number } | null = null;
+  private sampleIndexGrid: Int32Array = new Int32Array(0);
+  private probeRay = new THREE.Raycaster();
+  private legendEl: HTMLElement | null = null;
+  private legendTitleEl: HTMLElement | null = null;
+  private legendBarEl: HTMLElement | null = null;
+  private legendTicksEl: HTMLElement | null = null;
+  private legendProbeEl: HTMLElement | null = null;
 
   init(ctx: LayerContext): void {
     this.ctx = ctx;
@@ -115,19 +116,21 @@ export class SunHoursLayer implements Layer {
       format: (v) => `${v.toFixed(1)} h`,
       onChange: (v) => {
         this.settings.maxHours = v;
+        this.refreshLegendScale();
       },
       onFinishChange: () => {
         if (this.last) this.paint(this.last);
       },
     });
-    ctx.ui.addToggle('sun-advanced', {
+    this.visibleToggleCtrl = ctx.ui.addToggle('sun-advanced', {
       label: 'Show floor heatmap mesh',
       value: this.settings.visible,
       onChange: (v) => {
-        this.settings.visible = v;
-        if (this.mesh) this.mesh.visible = v;
+        this.setHeatmapVisible(v);
       },
     });
+
+    this.setupLegendHud();
 
     ctx.bus.on('sun:changed', ({ date }) => {
       this.emitShadeUpdate(date);
@@ -147,6 +150,113 @@ export class SunHoursLayer implements Layer {
 
   private heatmapButtonLabel(units: UnitSystem): string {
     return units === 'imperial' ? '4″ floor heatmap' : '10 cm floor heatmap';
+  }
+
+  private setupLegendHud(): void {
+    this.legendEl = document.getElementById('sun-heatmap-legend');
+    this.legendTitleEl = document.getElementById('sun-legend-title');
+    this.legendBarEl = document.getElementById('sun-legend-bar');
+    this.legendTicksEl = document.getElementById('sun-legend-ticks');
+    this.legendProbeEl = document.getElementById('sun-legend-probe');
+
+    if (this.legendBarEl) {
+      this.legendBarEl.style.background = heatmapGradientCss();
+    }
+    this.refreshLegendScale();
+
+    document.getElementById('sun-legend-close')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setHeatmapVisible(false);
+    });
+
+    const dom = this.ctx.renderer.domElement;
+    let tapDown: { id: number; x: number; y: number } | null = null;
+
+    const inspectAtClient = (clientX: number, clientY: number, isHover: boolean) => {
+      if (!this.mesh || !this.settings.visible || !this.last || !this.legendProbeEl) return;
+      if (document.pointerLockElement === dom) return;
+      const rect = dom.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      this.probeRay.setFromCamera(ndc, this.ctx.camera);
+      const hit = new THREE.Vector3();
+      if (!this.probeRay.ray.intersectPlane(HEATMAP_FLOOR_PLANE, hit)) {
+        if (isHover) this.legendProbeEl.textContent = DEFAULT_PROBE_HINT;
+        return;
+      }
+      const reading = lookupHeatmapProbe({
+        x: hit.x,
+        z: hit.z,
+        grid: this.grid,
+        sampleIndexGrid: this.sampleIndexGrid,
+        samples: this.samples,
+        result: this.last,
+        rooms: this.ctx.data.rooms,
+      });
+      if (!reading) {
+        if (isHover) this.legendProbeEl.textContent = DEFAULT_PROBE_HINT;
+        return;
+      }
+      const utcOffset = this.ctx.config.site.utcOffsetHours;
+      const winText =
+        reading.firstMs !== null && reading.lastMs !== null
+          ? `${fmtIST(new Date(reading.firstMs), utcOffset)}–${fmtIST(new Date(reading.lastMs), utcOffset)} IST`
+          : 'No direct floor sun';
+      this.legendProbeEl.innerHTML = `<b>${escHtml(reading.roomName)}</b> · <b>${reading.hours.toFixed(1)} h</b> (${escHtml(winText)})`;
+    };
+
+    dom.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
+      if (e.buttons !== 0) return;
+      inspectAtClient(e.clientX, e.clientY, true);
+    });
+    dom.addEventListener('pointerleave', () => {
+      if (this.legendProbeEl && this.mesh && this.settings.visible) {
+        this.legendProbeEl.textContent = DEFAULT_PROBE_HINT;
+      }
+    });
+    dom.addEventListener('pointerdown', (e) => {
+      if (!this.mesh || !this.settings.visible) return;
+      if (e.pointerType === 'touch' || e.button === 0) {
+        tapDown = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      }
+    });
+    dom.addEventListener('pointerup', (e) => {
+      if (!tapDown || e.pointerId !== tapDown.id) return;
+      const moved = Math.hypot(e.clientX - tapDown.x, e.clientY - tapDown.y);
+      tapDown = null;
+      if (moved <= 8) inspectAtClient(e.clientX, e.clientY, false);
+    });
+    dom.addEventListener('pointercancel', () => {
+      tapDown = null;
+    });
+  }
+
+  setHeatmapVisible(visible: boolean): void {
+    this.settings.visible = visible;
+    if (this.mesh) this.mesh.visible = visible;
+    this.visibleToggleCtrl?.setValue(visible);
+    this.syncLegendVisibility();
+  }
+
+  private refreshLegendScale(): void {
+    if (!this.legendTicksEl) return;
+    const [t0, tMid, tMax] = formatHeatmapTicks(this.settings.maxHours);
+    this.legendTicksEl.innerHTML = `<span>${escHtml(t0)}</span><span>${escHtml(tMid)}</span><span>${escHtml(tMax)}</span>`;
+  }
+
+  private syncLegendVisibility(dateStr?: string): void {
+    const show = Boolean(this.mesh && this.settings.visible);
+    this.legendEl?.classList.toggle('hidden', !show);
+    if (dateStr && this.legendTitleEl) {
+      this.legendTitleEl.textContent = `Direct sun · ${dateStr}`;
+    }
+    if (show && this.legendProbeEl && !this.legendProbeEl.textContent) {
+      this.legendProbeEl.textContent = DEFAULT_PROBE_HINT;
+    }
   }
 
   private gridSizeOptions(units: UnitSystem): { label: string; value: string }[] {
@@ -282,9 +392,14 @@ export class SunHoursLayer implements Layer {
     const res = computeSunHours(sun.date, config.site, this.ctx.planUpAzimuth, this.samples, occluders, world.slabs, this.settings.step);
     const ms = performance.now() - t0;
     this.last = res;
+    this.sampleIndexGrid = buildSampleIndexGrid(this.samples, this.grid);
     const siteBoxCount = useSite ? world.siteOccluders.length : 0;
     this.lastTableMeta = { dateStr: sun.dateStr, ms, siteBoxCount };
+    this.settings.visible = true;
+    this.visibleToggleCtrl?.setValue(true);
     this.paint(res);
+    if (this.legendProbeEl) this.legendProbeEl.textContent = DEFAULT_PROBE_HINT;
+    this.syncLegendVisibility(sun.dateStr);
     this.table(res, sun.dateStr, ms, siteBoxCount);
   }
 
@@ -294,7 +409,7 @@ export class SunHoursLayer implements Layer {
     this.samples.forEach((s, k) => {
       const i = Math.floor((s.x - x0) / cell),
         j = Math.floor((s.z - z0) / cell);
-      px.set(ramp(res.hours[k], this.settings.maxHours), (j * nx + i) * 4);
+      px.set(heatmapColorRgba(res.hours[k], this.settings.maxHours), (j * nx + i) * 4);
     });
     const tex = new THREE.DataTexture(px, nx, nz, THREE.RGBAFormat);
     tex.magFilter = THREE.NearestFilter;

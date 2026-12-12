@@ -152,6 +152,17 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
       <div id="touch-joystick-knob"></div>
     </div>
     <div id="measure-readout" class="hidden"></div>
+    <div id="sun-heatmap-legend" class="sun-legend hidden" role="region" aria-label="Floor direct sun heatmap legend">
+      <div class="sun-legend-head">
+        <span id="sun-legend-title" class="sun-legend-title">Direct sun heatmap</span>
+        <button id="sun-legend-close" type="button" title="Hide floor heatmap" aria-label="Hide floor heatmap">✕</button>
+      </div>
+      <div id="sun-legend-bar" class="sun-legend-bar" aria-hidden="true"></div>
+      <div id="sun-legend-ticks" class="sun-legend-ticks" aria-hidden="true">
+        <span>0 h</span><span>2 h</span><span>4+ h</span>
+      </div>
+      <div id="sun-legend-probe" class="sun-legend-probe">Hover or tap floor to inspect sun hours</div>
+    </div>
     <div id="minimap" class="hidden" aria-label="2D floor plan minimap">
       <div class="minimap-head">
         <span>Map · tap to go</span>
