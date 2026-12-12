@@ -39,6 +39,10 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
       </div>`
     : `
       <div class="vc-mode-dock">
+        <div id="vc-level-switch" class="vc-level-seg hidden" role="group" aria-label="Floor level">
+          <button type="button" data-level-btn="ground" class="is-active" aria-pressed="true" title="Ground Floor (G)">GF</button>
+          <button type="button" data-level-btn="terrace" aria-pressed="false" title="Roof Terrace &amp; Mumty (T)">Terrace</button>
+        </div>
         <button id="vc-step-btn" class="vc-pill is-primary" type="button" aria-pressed="false">Step inside</button>
         <div class="vc-quick-row">
           <button id="vc-top-btn" class="vc-chip" type="button" title="Top-down plan view">Top</button>

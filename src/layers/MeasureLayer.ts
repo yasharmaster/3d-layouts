@@ -133,6 +133,15 @@ export class MeasureLayer implements Layer {
     }
   }
 
+  private isObjectChainVisible(obj: THREE.Object3D): boolean {
+    let cur: THREE.Object3D | null = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
   private pickAt(e: PointerEvent): void {
     const el = this.ctx.renderer.domElement;
     const locked = document.pointerLockElement === el;
@@ -141,7 +150,10 @@ export class MeasureLayer implements Layer {
       ? new THREE.Vector2(0, 0)
       : new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
     this.ray.setFromCamera(ndc, this.ctx.camera);
-    const hit = this.ray.intersectObjects(this.ctx.world.pickable.filter((o) => o.visible), false)[0];
+    const hit = this.ray.intersectObjects(
+      this.ctx.world.pickable.filter((o) => this.isObjectChainVisible(o)),
+      false,
+    )[0];
     if (!hit) return;
     const p = hit.point.clone();
     this.pts.push(p);

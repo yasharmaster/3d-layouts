@@ -40,6 +40,14 @@ import {
   resolveFloorTarget,
   type ResolvedFloorTarget,
 } from '../ui/floorReticleMath';
+import {
+  computeTerraceOrbitFrame,
+  computeTerraceTopViewFrame,
+  inferLevelFromFootY,
+  shouldShowOrbitHiddenObject,
+  supportsMultiLevel,
+  type ActiveLevel,
+} from '../ui/levelState';
 import { ViewControlsRail } from '../ui/ViewControlsRail';
 import { ceilingHeightM } from '../config/layoutConfig';
 import { formatRoomDims, type UnitSystem } from '../ui/units';
@@ -79,6 +87,8 @@ export class WalkLayer implements Layer {
   private startVp!: Viewpoint;
   private isTopView = false;
   private isCampusView = false;
+  private hasMultiLevel = false;
+  private activeLevel: ActiveLevel = 'ground';
   private orbitHintDismissed = false;
   private initialized = false;
   private tween = new CameraTweenRunner();
@@ -298,6 +308,8 @@ export class WalkLayer implements Layer {
     const startRoom = data.rooms.find((r) => r.id === config.startRoomId) ?? data.rooms[0];
     this.startVp = this.viewpoints.find((v) => v.name.startsWith(startRoom.name)) ?? this.viewpoints[0];
 
+    this.hasMultiLevel = supportsMultiLevel(data);
+
     // View Controls Rail
     const sun = ctx.engine.get<SunLayer>('sun');
     const hasSiteOverview = config.hasSite !== false && config.siteMode !== 'context-only';
@@ -318,8 +330,9 @@ export class WalkLayer implements Layer {
           this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
           ctx.bus.emit('view:campus', {});
         },
+        onSelectLevel: (lvl) => this.selectLevel(lvl),
       },
-      { hasSite: hasSiteOverview },
+      { hasSite: hasSiteOverview, hasMultiLevel: this.hasMultiLevel },
     );
 
     if (sun) {
@@ -366,7 +379,9 @@ export class WalkLayer implements Layer {
       },
     });
 
-    bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? defaultHeading, undefined, this.initialized));
+    bus.on('walk:teleport', ({ x, z, headingDeg, footY }) =>
+      this.teleport(x, z, headingDeg ?? defaultHeading, footY, this.initialized),
+    );
     bus.on('orbit:frame', ({ target, position }) => {
       this.isTopView = false;
       if (this.mode !== 'orbit') {
@@ -533,6 +548,7 @@ export class WalkLayer implements Layer {
   private glideWalkTo(target: ResolvedFloorTarget): void {
     const cam = this.ctx.camera;
     this.footY = target.footY;
+    this.syncLevelFromFootY();
     const eyeY = this.eyeYForFoot(this.footY);
     const fromPos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
     const toPos: Vec3Tuple = [target.x, eyeY, target.z];
@@ -582,13 +598,72 @@ export class WalkLayer implements Layer {
   }
 
   private syncModeUi(): void {
-    this.rail.syncMode(this.mode, this.isTopView, this.isCampusView);
+    this.rail.syncMode(this.mode, this.isTopView, this.isCampusView, this.activeLevel);
     this.ctx.ui.syncMode(this.mode, this.isTopView, this.isCampusView);
   }
 
+  private setActiveLevelState(level: ActiveLevel): void {
+    if (!this.hasMultiLevel) return;
+    if (this.activeLevel === level) return;
+    this.activeLevel = level;
+    this.syncModeUi();
+    this.ctx.bus.emit('level:changed', { level });
+  }
+
+  private syncLevelFromFootY(): void {
+    if (!this.hasMultiLevel) return;
+    const next = inferLevelFromFootY(this.footY, this.ctx.config.building.floorToFloorM);
+    this.setActiveLevelState(next);
+  }
+
+  /** Switch explicitly between Ground Floor (`ground`) and Roof Terrace (`terrace`) in Orbit or Walk mode. */
+  selectLevel(level: ActiveLevel): void {
+    if (!this.hasMultiLevel) return;
+    this.orbitHintDismissed = true;
+    const prevLevel = this.activeLevel;
+    this.activeLevel = level;
+    if (prevLevel !== level) {
+      this.ctx.bus.emit('level:changed', { level });
+    }
+
+    if (this.mode === 'orbit') {
+      this.isCampusView = false;
+      if (this.isTopView) {
+        this.topView();
+      } else {
+        this.applyDefaultOrbitCutaway(this.initialized);
+        this.syncModeUi();
+      }
+      this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
+      return;
+    }
+
+    // In Walk mode, jump smoothly to a viewpoint on the requested level
+    const f2f = this.ctx.config.building.floorToFloorM;
+    if (level === 'terrace') {
+      const terraceVp =
+        this.viewpoints.find((v) => (v.y ?? 0) >= f2f * 0.62) ?? {
+          name: 'Roof Terrace',
+          x: this.ctx.planCenter[0],
+          z: this.ctx.planCenter[1],
+          y: f2f,
+          heading: this.ctx.config.startHeadingDeg ?? 180,
+        };
+      this.jumpToViewpoint(terraceVp);
+    } else {
+      this.jumpToViewpoint(this.startVp);
+    }
+  }
+
   private syncHideInOrbitVisibility(showCeilings: boolean): void {
+    const mode = this.mode;
+    const lvl = this.activeLevel;
     this.ctx.world.hideInOrbit.forEach((o) => {
-      o.visible = showCeilings;
+      if (mode === 'walk') {
+        o.visible = showCeilings ? true : shouldShowOrbitHiddenObject(o.name, 'orbit', lvl);
+      } else {
+        o.visible = shouldShowOrbitHiddenObject(o.name, 'orbit', lvl);
+      }
     });
   }
 
@@ -713,7 +788,10 @@ export class WalkLayer implements Layer {
   }
 
   private applyDefaultOrbitCutaway(animate = true): void {
-    const frame = computeDefaultOrbitFrame(this.ctx.data.outline);
+    const frame =
+      this.hasMultiLevel && this.activeLevel === 'terrace'
+        ? computeTerraceOrbitFrame(this.ctx.data.outline, this.ctx.config.building.floorToFloorM)
+        : computeDefaultOrbitFrame(this.ctx.data.outline);
     this.isTopView = false;
     this.isCampusView = false;
     this.transitionOrbitTo(frame.position, frame.target, DEFAULT_SWOOP_DURATION_MS, animate, DEFAULT_ORBIT_FOV_DEG);
@@ -988,13 +1066,21 @@ export class WalkLayer implements Layer {
       this.syncActiveViewpointButton();
       this.syncWalkHint();
       bus.emit('view:mode', { mode });
-      const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.startVp;
+      const v =
+        (this.hasMultiLevel && this.activeLevel === 'terrace'
+          ? this.viewpoints.find((p) => (p.y ?? 0) >= this.ctx.config.building.floorToFloorM * 0.62)
+          : undefined) ??
+        this.viewpoints.find((p) => p.name === this.state.viewpoint) ??
+        this.startVp;
       this.teleport(v.x, v.z, v.heading, v.y, animate && prevMode === 'orbit');
     }
   }
 
   topView(): void {
-    const baseFrame = computeTopViewFrame(this.ctx.data.outline);
+    const baseFrame =
+      this.hasMultiLevel && this.activeLevel === 'terrace'
+        ? computeTerraceTopViewFrame(this.ctx.data.outline, this.ctx.config.building.floorToFloorM)
+        : computeTopViewFrame(this.ctx.data.outline);
     const { frame, fov } = computeTelephotoTopFrame(baseFrame);
     this.orbitHintDismissed = true;
     if (this.mode !== 'orbit') this.switchToOrbitStateOnly();
@@ -1023,6 +1109,7 @@ export class WalkLayer implements Layer {
 
     const cam = this.ctx.camera;
     this.footY = footYOverride ?? this.floorYAt(x, z);
+    this.syncLevelFromFootY();
     const eyeY = this.eyeYForFoot(this.footY);
     const h = THREE.MathUtils.degToRad(headingDeg);
     const targetQuatObj = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0, 'YXZ'));
@@ -1213,6 +1300,7 @@ export class WalkLayer implements Layer {
       const h = THREE.MathUtils.degToRad(pose.h ?? (this.ctx.config.startHeadingDeg ?? 0));
       const p = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(pose.p ?? 0, -85, 85));
       this.footY = this.floorYAt(x, z);
+      this.syncLevelFromFootY();
       cam.position.set(x, this.eyeYForFoot(this.footY), z);
       const euler = new THREE.Euler(p, -h, 0, 'YXZ');
       cam.quaternion.setFromEuler(euler);
@@ -1290,6 +1378,7 @@ export class WalkLayer implements Layer {
           world.colliders,
         );
         this.footY = step.footY;
+        this.syncLevelFromFootY();
         const targetEyeY = this.eyeYForFoot(this.footY);
         const smoothY = THREE.MathUtils.lerp(prev.y, targetEyeY, Math.min(1, dt * 12));
         camera.position.set(step.x, smoothY, step.z);

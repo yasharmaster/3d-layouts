@@ -265,6 +265,7 @@ export class ShellLayer implements Layer {
     ceiling.name = 'shell:slab-above';
     this.group.add(ceiling);
     world.hideInOrbit.push(ceiling);
+    world.pickable.push(ceiling);
     world.slabs.push({
       y: ceilH,
       polygon: data.outline,
@@ -574,6 +575,7 @@ export class ShellLayer implements Layer {
       m.castShadow = true;
       m.receiveShadow = true;
       grp.add(m);
+      world.pickable.push(m);
       if (bx.occlude) {
         world.occluders.push({ min: bx.min, max: bx.max, label: rs.label || 'Rooftop structure', sourceKind: 'shell' });
       }
@@ -629,6 +631,7 @@ export class ShellLayer implements Layer {
     roofMesh.castShadow = true;
     roofMesh.receiveShadow = true;
     grp.add(roofMesh);
+    world.pickable.push(roofMesh);
     world.slabs.push({
       y: y1,
       polygon: rectToPoly({ x0: x0 - ov, x1: x1 + ov, z0: z0 - ov, z1: z1 + ov }),

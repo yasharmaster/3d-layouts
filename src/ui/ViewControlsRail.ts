@@ -1,4 +1,5 @@
 import { computeViewCaption, formatRailClock } from './viewControlsMath';
+import type { ActiveLevel } from './levelState';
 
 export interface ViewControlsCallbacks {
   onToggleSunDock: () => boolean;
@@ -10,6 +11,7 @@ export interface ViewControlsCallbacks {
   onStepToggle?: () => void;
   onTopView: () => void;
   onSiteOverview: () => void;
+  onSelectLevel?: (level: ActiveLevel) => void;
   onHudVisibilityChange?: (hidden: boolean) => void;
 }
 
@@ -30,13 +32,15 @@ export class ViewControlsRail {
   private stepBtn: HTMLButtonElement | null;
   private topBtn: HTMLButtonElement | null;
   private siteBtn: HTMLButtonElement | null;
+  private levelSwitchEl: HTMLElement | null;
+  private levelButtons = new Map<ActiveLevel, HTMLButtonElement>();
   private helpPopover: HTMLElement | null;
   private hudRestoreBtn: HTMLButtonElement | null;
   private hudHidden = false;
 
   constructor(
     private callbacks: ViewControlsCallbacks,
-    opts: { hasSite: boolean },
+    opts: { hasSite: boolean; hasMultiLevel?: boolean },
   ) {
     this.captionEl = document.getElementById('vc-caption');
     this.sunBtn = document.getElementById('vc-sun') as HTMLButtonElement | null;
@@ -50,11 +54,25 @@ export class ViewControlsRail {
     this.stepBtn = document.getElementById('vc-step-btn') as HTMLButtonElement | null;
     this.topBtn = document.getElementById('vc-top-btn') as HTMLButtonElement | null;
     this.siteBtn = document.getElementById('vc-site-btn') as HTMLButtonElement | null;
+    this.levelSwitchEl = document.getElementById('vc-level-switch');
     this.helpPopover = document.getElementById('help-popover');
     this.hudRestoreBtn = document.getElementById('hud-restore') as HTMLButtonElement | null;
 
     if (!opts.hasSite && this.siteBtn) {
       this.siteBtn.classList.add('hidden');
+    }
+    if (this.levelSwitchEl) {
+      this.levelSwitchEl.classList.toggle('hidden', !opts.hasMultiLevel);
+      this.levelSwitchEl.querySelectorAll<HTMLButtonElement>('[data-level-btn]').forEach((btn) => {
+        const lvl = btn.dataset.levelBtn as ActiveLevel | undefined;
+        if (lvl === 'ground' || lvl === 'terrace') {
+          this.levelButtons.set(lvl, btn);
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            this.callbacks.onSelectLevel?.(lvl);
+          });
+        }
+      });
     }
 
     this.sunBtn?.addEventListener('click', (e) => {
@@ -147,8 +165,13 @@ export class ViewControlsRail {
     this.helpBtn?.classList.toggle('is-active', open);
   }
 
-  syncMode(mode: 'walk' | 'orbit', isTopView: boolean, isCampusView = false): void {
-    if (this.captionEl) this.captionEl.textContent = computeViewCaption(mode, isTopView, isCampusView);
+  syncMode(
+    mode: 'walk' | 'orbit',
+    isTopView: boolean,
+    isCampusView = false,
+    activeLevel: ActiveLevel = 'ground',
+  ): void {
+    if (this.captionEl) this.captionEl.textContent = computeViewCaption(mode, isTopView, isCampusView, activeLevel);
     const inWalk = mode === 'walk';
     this.zoomInBtn?.classList.toggle('hidden', inWalk);
     this.zoomOutBtn?.classList.toggle('hidden', inWalk);
@@ -159,6 +182,11 @@ export class ViewControlsRail {
     }
     this.topBtn?.classList.toggle('is-active', !inWalk && isTopView);
     this.siteBtn?.classList.toggle('is-active', !inWalk && isCampusView);
+    for (const [lvl, btn] of this.levelButtons) {
+      const active = !isCampusView && lvl === activeLevel;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
   }
 
   updateCompass(trueAzimuthDeg: number): void {

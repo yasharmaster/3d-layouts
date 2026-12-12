@@ -179,10 +179,16 @@ export function clampOrbitDistance(currentDist: number, factor: number, minDist 
 }
 
 /** Concise status label displayed above the View Controls Rail. */
-export function computeViewCaption(mode: 'walk' | 'orbit', isTopView: boolean, isCampusView = false): string {
-  if (mode === 'walk') return 'Inside';
-  if (isTopView) return 'Top view';
-  return isCampusView ? 'Campus view' : '3D cutaway';
+export function computeViewCaption(
+  mode: 'walk' | 'orbit',
+  isTopView: boolean,
+  isCampusView = false,
+  level: 'ground' | 'terrace' = 'ground',
+): string {
+  if (mode === 'walk') return level === 'terrace' ? 'Terrace' : 'Inside';
+  if (isTopView) return level === 'terrace' ? 'Terrace plan' : 'Top view';
+  if (isCampusView) return 'Campus view';
+  return level === 'terrace' ? 'Terrace view' : '3D cutaway';
 }
 
 /** Format minutes since midnight as compact 24h HH:MM for the Sun rail button. */

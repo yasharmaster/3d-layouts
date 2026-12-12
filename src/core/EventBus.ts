@@ -1,4 +1,5 @@
 import type { UnitSystem } from '../ui/units';
+import type { ActiveLevel } from '../ui/levelState';
 
 type Handler<T> = (payload: T) => void;
 
@@ -24,8 +25,8 @@ export type AppEvents = {
   'sun:changed': { date: Date; elevation: number; azimuth: number; direction: [number, number, number] };
   /** Camera mode switched. */
   'view:mode': { mode: 'walk' | 'orbit' };
-  /** Request to move the walker to a position (plan metres). */
-  'walk:teleport': { x: number; z: number; headingDeg?: number };
+  /** Request to move the walker to a position (plan metres), optionally at an explicit floor elevation (e.g. Roof Terrace). */
+  'walk:teleport': { x: number; z: number; headingDeg?: number; footY?: number };
   /** Request to frame an arbitrary target in orbit mode. */
   'orbit:frame': { target: [number, number, number]; position: [number, number, number] };
   /** Request to jump to the full-campus overview (all 8 towers). */
@@ -38,4 +39,6 @@ export type AppEvents = {
   'interaction:suppressPointerLock': { source: string; suppressed: boolean };
   /** Measurement unit system toggled between Imperial (`ft·in` / `sq ft`) and Metric (`m` / `mm` / `m²`). */
   'units:changed': { units: UnitSystem };
+  /** Active vertical floor level changed on multi-level layouts (`ground` ↔ `terrace`). */
+  'level:changed': { level: ActiveLevel };
 };
