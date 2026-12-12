@@ -1,6 +1,13 @@
 import { ceilingHeightM, unitFflM, type LayoutConfig } from '../config/layoutConfig';
 import type { ApartmentData, CampusSiteData } from '../core/types';
 import { buildCampusAmenityEntries } from './campusExplorerState';
+import {
+  DEFAULT_UNIT_SYSTEM,
+  SQFT_PER_M2,
+  formatArea,
+  formatElevation,
+  type UnitSystem,
+} from './units';
 
 export type InspectorTab = 'explore' | 'sun' | 'interiors' | 'layers';
 export type SheetState = 'collapsed' | 'half' | 'full';
@@ -37,6 +44,7 @@ export function buildArchitecturalSpecs(
   config: LayoutConfig,
   data: ApartmentData,
   planUpAzimuth: number,
+  units: UnitSystem = DEFAULT_UNIT_SYSTEM,
 ): ArchitecturalSpec[] {
   const b = config.building;
   const ceilH = ceilingHeightM(b);
@@ -44,21 +52,27 @@ export function buildArchitecturalSpecs(
 
   const levelSpec: ArchitecturalSpec =
     b.floorNumber > 0
-      ? { label: 'Floor height', value: `${formatOrdinal(b.floorNumber)} · ${ffl.toFixed(1)} m` }
-      : { label: 'Plinth level', value: `Ground · ${(b.plinthHeightM ?? 0).toFixed(2)} m` };
+      ? { label: 'Floor height', value: `${formatOrdinal(b.floorNumber)} · ${formatElevation(ffl, units, 'feet-decimal')}` }
+      : { label: 'Plinth level', value: `Ground · ${formatElevation(b.plinthHeightM ?? 0, units, 'feet-inches')}` };
+
+  const superBuiltUpM2 = data.schedule.superBuiltUpSqft / SQFT_PER_M2;
+  const saleableValue =
+    units === 'imperial'
+      ? `${Math.round(data.schedule.superBuiltUpSqft).toLocaleString('en-US')} sq ft`
+      : formatArea(superBuiltUpM2, 'metric');
 
   const specs: ArchitecturalSpec[] = [
     levelSpec,
-    { label: 'Clear ceiling', value: `${ceilH.toFixed(2)} m` },
-    { label: 'Carpet area', value: `${data.schedule.carpetM2.toFixed(1)} m²` },
+    { label: 'Clear ceiling', value: formatElevation(ceilH, units, 'feet-inches') },
+    { label: 'Carpet area', value: formatArea(data.schedule.carpetM2, units) },
     {
       label: b.floorNumber > 0 ? 'Saleable area' : 'Plot area',
-      value: `${Math.round(data.schedule.superBuiltUpSqft).toLocaleString('en-US')} sq ft`,
+      value: saleableValue,
     },
   ];
 
   if (data.schedule.balconyCarpetM2 > 0) {
-    specs.push({ label: 'Outdoor / balc.', value: `${data.schedule.balconyCarpetM2.toFixed(1)} m²` });
+    specs.push({ label: 'Outdoor / balc.', value: formatArea(data.schedule.balconyCarpetM2, units) });
   }
   specs.push({
     label: 'Plan-up faces',
@@ -75,6 +89,7 @@ export function buildCampusSpecs(
   config: LayoutConfig,
   site: CampusSiteData,
   planUpAzimuth: number,
+  units: UnitSystem = DEFAULT_UNIT_SYSTEM,
 ): ArchitecturalSpec[] {
   const areaM2 = site.calibration.sanctionTotalSiteAreaM2;
   const acres = areaM2 / 4046.8564224;
@@ -82,11 +97,16 @@ export function buildCampusSpecs(
   const maxHeightM = Math.max(...site.towers.map((t) => t.sanctionHeightM));
   const amenityCount = buildCampusAmenityEntries(site).length;
 
+  const siteAreaValue =
+    units === 'imperial'
+      ? `${acres.toFixed(1)} ac (${Math.round(areaM2 * SQFT_PER_M2).toLocaleString('en-US')} sq ft)`
+      : `${Math.round(areaM2).toLocaleString('en-US')} m² (${acres.toFixed(1)} ac)`;
+
   return [
-    { label: 'Site area', value: `${Math.round(areaM2).toLocaleString('en-US')} m² (${acres.toFixed(1)} ac)` },
+    { label: 'Site area', value: siteAreaValue },
     { label: 'Towers', value: `${towerLabelCount} (2B+G+${config.building.totalFloors})` },
-    { label: 'Tower height', value: `${maxHeightM.toFixed(1)} m` },
-    { label: 'Clubhouse', value: `G+2 · ${site.clubhouse.heightM.toFixed(1)} m` },
+    { label: 'Tower height', value: formatElevation(maxHeightM, units, 'feet-decimal') },
+    { label: 'Clubhouse', value: `G+2 · ${formatElevation(site.clubhouse.heightM, units, 'feet-decimal')}` },
     { label: 'Amenities', value: `${amenityCount} Master Plan` },
     { label: 'Plan-up faces', value: `${planUpAzimuth.toFixed(1)}° ${bearingToCardinal(planUpAzimuth)}` },
   ];

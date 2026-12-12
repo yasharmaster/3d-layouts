@@ -55,36 +55,53 @@ describe('Inspector ordinal & bearing helpers (Phase 4)', () => {
 });
 
 describe('Architectural spec card builder (Phase 4)', () => {
-  it('builds high-rise floor height, carpet, saleable, and orientation specs for Brigade Sanctuary', () => {
-    const specs = buildArchitecturalSpecs(bgsanCfg, bgsanApt, bgsanApt.source.planNorthArrowDeg);
-    const byLabel = new Map(specs.map((s) => [s.label, s.value]));
-    expect(byLabel.get('Floor height')).toContain('16th');
-    expect(byLabel.get('Clear ceiling')).toBe('2.85 m');
-    expect(byLabel.get('Carpet area')).toBe('102.7 m²');
-    expect(byLabel.get('Saleable area')).toContain('sq ft');
-    expect(byLabel.get('Plan-up faces')).toContain('8.9° N');
+  it('defaults to Imperial (ft·in / sq ft) and supports Metric (m / m²) for Brigade Sanctuary', () => {
+    const impSpecs = buildArchitecturalSpecs(bgsanCfg, bgsanApt, bgsanApt.source.planNorthArrowDeg);
+    const impByLabel = new Map(impSpecs.map((s) => [s.label, s.value]));
+    expect(impByLabel.get('Floor height')).toBe('16th · 157.5 ft');
+    expect(impByLabel.get('Clear ceiling')).toBe('9′ 4″');
+    expect(impByLabel.get('Carpet area')).toBe('1,106 sq ft');
+    expect(impByLabel.get('Saleable area')).toContain('sq ft');
+    expect(impByLabel.get('Plan-up faces')).toContain('8.9° N');
+
+    const metSpecs = buildArchitecturalSpecs(bgsanCfg, bgsanApt, bgsanApt.source.planNorthArrowDeg, 'metric');
+    const metByLabel = new Map(metSpecs.map((s) => [s.label, s.value]));
+    expect(metByLabel.get('Floor height')).toContain('16th · 48.0 m');
+    expect(metByLabel.get('Clear ceiling')).toBe('2.85 m');
+    expect(metByLabel.get('Carpet area')).toBe('102.7 m²');
+    expect(metByLabel.get('Saleable area')).toContain('m²');
   });
 
-  it('builds ground-floor plinth, plot area, and due-East bearing specs for Jaipur Residence', () => {
-    const specs = buildArchitecturalSpecs(jaipurCfg, jaipurApt, jaipurApt.source.planNorthArrowDeg);
-    const byLabel = new Map(specs.map((s) => [s.label, s.value]));
-    expect(byLabel.get('Plinth level')).toContain('Ground');
-    expect(byLabel.get('Plinth level')).toContain('0.76 m');
-    expect(byLabel.get('Plot area')).toBe('1,196 sq ft');
-    expect(byLabel.get('Plan-up faces')).toBe('90.0° E');
+  it('defaults to Imperial (2′ 6″ plinth, 1,196 sq ft) and supports Metric for Jaipur Residence', () => {
+    const impSpecs = buildArchitecturalSpecs(jaipurCfg, jaipurApt, jaipurApt.source.planNorthArrowDeg);
+    const impByLabel = new Map(impSpecs.map((s) => [s.label, s.value]));
+    expect(impByLabel.get('Plinth level')).toBe('Ground · 2′ 6″');
+    expect(impByLabel.get('Clear ceiling')).toBe('10′ 6″');
+    expect(impByLabel.get('Plot area')).toBe('1,196 sq ft');
+    expect(impByLabel.get('Plan-up faces')).toBe('90.0° E');
+
+    const metSpecs = buildArchitecturalSpecs(jaipurCfg, jaipurApt, jaipurApt.source.planNorthArrowDeg, 'metric');
+    const metByLabel = new Map(metSpecs.map((s) => [s.label, s.value]));
+    expect(metByLabel.get('Plinth level')).toBe('Ground · 0.76 m');
+    expect(metByLabel.get('Plot area')).toBe('111.1 m²');
   });
 
-  it('builds standalone campus specs for Brigade Sanctuary (bgsan) without unit-specific fields', () => {
+  it('builds standalone campus specs for Brigade Sanctuary (bgsan) in Imperial default and Metric without unit-specific fields', () => {
     const campusCfg = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan/config.json'), 'utf8')) as LayoutConfig;
     const campusSite = JSON.parse(readFileSync(resolve(root, 'public/layouts/bgsan/site.json'), 'utf8')) as CampusSiteData;
-    const specs = buildCampusSpecs(campusCfg, campusSite, campusSite.calibration.planNorthArrowDeg);
-    const byLabel = new Map(specs.map((s) => [s.label, s.value]));
-    expect(byLabel.get('Site area')).toContain('60,399');
-    expect(byLabel.get('Site area')).toContain('14.9 ac');
-    expect(byLabel.get('Towers')).toContain('8');
-    expect(byLabel.get('Tower height')).toBe('83.7 m');
-    expect(byLabel.get('Amenities')).toBe('31 Master Plan');
-    expect(byLabel.get('Plan-up faces')).toContain('8.9° N');
+    const impSpecs = buildCampusSpecs(campusCfg, campusSite, campusSite.calibration.planNorthArrowDeg);
+    const impByLabel = new Map(impSpecs.map((s) => [s.label, s.value]));
+    expect(impByLabel.get('Site area')).toContain('14.9 ac');
+    expect(impByLabel.get('Site area')).toContain('sq ft');
+    expect(impByLabel.get('Towers')).toContain('8');
+    expect(impByLabel.get('Tower height')).toBe('274.6 ft');
+    expect(impByLabel.get('Amenities')).toBe('31 Master Plan');
+    expect(impByLabel.get('Plan-up faces')).toContain('8.9° N');
+
+    const metSpecs = buildCampusSpecs(campusCfg, campusSite, campusSite.calibration.planNorthArrowDeg, 'metric');
+    const metByLabel = new Map(metSpecs.map((s) => [s.label, s.value]));
+    expect(metByLabel.get('Site area')).toContain('60,399');
+    expect(metByLabel.get('Tower height')).toBe('83.7 m');
   });
 });
 

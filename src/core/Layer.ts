@@ -4,6 +4,7 @@ import type { EventBus, AppEvents } from './EventBus';
 import type { Engine } from './Engine';
 import type { LayoutConfig } from '../config/layoutConfig';
 import type { InspectorUI } from '../ui/InspectorUI';
+import type { UnitSystem } from '../ui/units';
 
 /** A vertical obstacle on plan, occupying [yMin, yMax] above the unit's finished floor. */
 export interface Collider extends PlanRect {
@@ -85,6 +86,8 @@ export interface BaseLayerContext {
   layoutUrlFor: (targetLayoutId: string, relPath: string) => URL;
   /** Resolve a file inside public/shared/ */
   sharedUrl: (relPath: string) => URL;
+  /** Active measurement unit system (`imperial` by default, or `metric`). */
+  units: UnitSystem;
   /** Link back to the 3D Layouts hub page. */
   hubUrl: string;
 }

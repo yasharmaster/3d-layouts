@@ -1,10 +1,19 @@
 import * as THREE from 'three';
 import type { Layer, LayerContext } from '../core/Layer';
+import type { Room } from '../core/types';
+import { formatRoomDims, type UnitSystem } from '../ui/units';
 
-/** Room names and drawing dimensions painted on the floor (toggleable). */
+interface RoomLabelEntry {
+  room: Room;
+  canvas: HTMLCanvasElement;
+  tex: THREE.CanvasTexture;
+}
+
+/** Room names and drawing dimensions painted on the floor (toggleable, live-updating on Imperial/Metric switch). */
 export class LabelsLayer implements Layer {
   readonly id = 'labels';
   readonly group = new THREE.Group();
+  private entries: RoomLabelEntry[] = [];
 
   init(ctx: LayerContext): void {
     for (const r of ctx.data.rooms) {
@@ -14,18 +23,13 @@ export class LabelsLayer implements Layer {
       const canvas = document.createElement('canvas');
       canvas.width = 512;
       canvas.height = 256;
-      const g = canvas.getContext('2d')!;
-      g.fillStyle = 'rgba(0,0,0,0)';
-      g.fillRect(0, 0, 512, 256);
-      g.textAlign = 'center';
-      g.fillStyle = 'rgba(40,40,40,0.85)';
-      g.font = '600 54px system-ui, sans-serif';
-      g.fillText(r.name.toUpperCase(), 256, 110, 500);
-      g.font = '400 46px system-ui, sans-serif';
-      g.fillText(`${r.nominal[0].toFixed(2)} × ${r.nominal[1].toFixed(2)} m`, 256, 180, 500);
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       tex.anisotropy = 8;
+      const entry: RoomLabelEntry = { room: r, canvas, tex };
+      this.paintEntry(entry, ctx.units);
+      this.entries.push(entry);
+
       const mesh = new THREE.Mesh(
         new THREE.PlaneGeometry(size, size / 2).rotateX(-Math.PI / 2),
         new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }),
@@ -42,5 +46,23 @@ export class LabelsLayer implements Layer {
         this.group.visible = v;
       },
     });
+    ctx.bus.on('units:changed', ({ units }) => {
+      for (const entry of this.entries) {
+        this.paintEntry(entry, units);
+      }
+    });
+  }
+
+  private paintEntry(entry: RoomLabelEntry, units: UnitSystem): void {
+    const { room, canvas, tex } = entry;
+    const g = canvas.getContext('2d')!;
+    g.clearRect(0, 0, 512, 256);
+    g.textAlign = 'center';
+    g.fillStyle = 'rgba(40,40,40,0.85)';
+    g.font = '600 54px system-ui, sans-serif';
+    g.fillText(room.name.toUpperCase(), 256, 110, 500);
+    g.font = '400 46px system-ui, sans-serif';
+    g.fillText(formatRoomDims(room.nominal[0], room.nominal[1], units), 256, 180, 500);
+    tex.needsUpdate = true;
   }
 }

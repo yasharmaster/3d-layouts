@@ -14,6 +14,8 @@ import {
 } from '../sun/sunHours';
 import type { SunLayer } from './SunLayer';
 import { fmtIST } from './SunLayer';
+import type { ControlHandle } from '../ui/InspectorUI';
+import { formatArea, formatClearanceDistance, type UnitSystem } from '../ui/units';
 
 /** Colour ramp for hours of direct sun (0 → transparent, then blue → green → yellow → red). */
 function ramp(h: number, max: number): [number, number, number, number] {
@@ -52,6 +54,9 @@ export class SunHoursLayer implements Layer {
   private spaceProbes: SpaceProbe[] = [];
   private shadeCache: { key: string; reports: SpaceShadeReport[] } | null = null;
   private shadeListeners = new Set<(reports: SpaceShadeReport[]) => void>();
+  private gridSelectCtrl: ControlHandle<string> | null = null;
+  private heatmapBtn: HTMLButtonElement | null = null;
+  private lastTableMeta: { dateStr: string; ms: number; siteBoxCount: number } | null = null;
 
   init(ctx: LayerContext): void {
     this.ctx = ctx;
@@ -70,8 +75,8 @@ export class SunHoursLayer implements Layer {
       },
     });
 
-    ctx.ui.addButton('sun-actions', {
-      label: '10 cm floor heatmap',
+    this.heatmapBtn = ctx.ui.addButton('sun-actions', {
+      label: this.heatmapButtonLabel(ctx.units),
       variant: 'primary',
       onClick: () => this.run(),
     });
@@ -80,14 +85,9 @@ export class SunHoursLayer implements Layer {
       onClick: () => this.runAnnual(),
     });
 
-    ctx.ui.addSelect('sun-advanced', {
+    this.gridSelectCtrl = ctx.ui.addSelect('sun-advanced', {
       label: 'Grid size',
-      options: [
-        { label: '5 cm (fine)', value: '0.05' },
-        { label: '10 cm (default)', value: '0.1' },
-        { label: '20 cm (fast)', value: '0.2' },
-        { label: '25 cm (coarse)', value: '0.25' },
-      ],
+      options: this.gridSizeOptions(ctx.units),
       value: String(this.settings.cell),
       onChange: (v) => {
         this.settings.cell = Number(v);
@@ -132,9 +132,37 @@ export class SunHoursLayer implements Layer {
     ctx.bus.on('sun:changed', ({ date }) => {
       this.emitShadeUpdate(date);
     });
+    ctx.bus.on('units:changed', ({ units }) => {
+      if (this.heatmapBtn) this.heatmapBtn.textContent = this.heatmapButtonLabel(units);
+      this.gridSelectCtrl?.setOptions?.(this.gridSizeOptions(units));
+      this.gridSelectCtrl?.setValue(String(this.settings.cell));
+      if (this.last && this.lastTableMeta && this.resultsSlot.innerHTML.includes('Floor direct sun')) {
+        this.table(this.last, this.lastTableMeta.dateStr, this.lastTableMeta.ms, this.lastTableMeta.siteBoxCount);
+      }
+    });
 
     // Render initial live shade attribution cards immediately
     this.emitShadeUpdate();
+  }
+
+  private heatmapButtonLabel(units: UnitSystem): string {
+    return units === 'imperial' ? '4″ floor heatmap' : '10 cm floor heatmap';
+  }
+
+  private gridSizeOptions(units: UnitSystem): { label: string; value: string }[] {
+    return units === 'imperial'
+      ? [
+          { label: '2″ (fine)', value: '0.05' },
+          { label: '4″ (default)', value: '0.1' },
+          { label: '8″ (fast)', value: '0.2' },
+          { label: '10″ (coarse)', value: '0.25' },
+        ]
+      : [
+          { label: '5 cm (fine)', value: '0.05' },
+          { label: '10 cm (default)', value: '0.1' },
+          { label: '20 cm (fast)', value: '0.2' },
+          { label: '25 cm (coarse)', value: '0.25' },
+        ];
   }
 
   /** Subscribe to live shade-attribution updates (fires whenever sun time/date or site-shadow setting changes). */
@@ -254,8 +282,10 @@ export class SunHoursLayer implements Layer {
     const res = computeSunHours(sun.date, config.site, this.ctx.planUpAzimuth, this.samples, occluders, world.slabs, this.settings.step);
     const ms = performance.now() - t0;
     this.last = res;
+    const siteBoxCount = useSite ? world.siteOccluders.length : 0;
+    this.lastTableMeta = { dateStr: sun.dateStr, ms, siteBoxCount };
     this.paint(res);
-    this.table(res, sun.dateStr, ms, useSite ? world.siteOccluders.length : 0);
+    this.table(res, sun.dateStr, ms, siteBoxCount);
   }
 
   private paint(res: SunHoursResult): void {
@@ -311,12 +341,14 @@ export class SunHoursLayer implements Layer {
       return { r, n, avg: n ? sum / n : 0, litArea: lit * cellArea, max, first, last };
     });
     const half = (res.stepMinutes / 2) * 60000;
+    const units = this.ctx.units;
+    const gridLabel = units === 'imperial' ? formatClearanceDistance(this.grid.cell, 'imperial') : `${this.grid.cell} m`;
     const tr = rows
       .filter((x) => x.max > 0)
       .sort((a, b) => b.avg - a.avg)
       .map(
         (x) =>
-          `<tr><td>${escHtml(x.r.name)}</td><td>${x.max.toFixed(1)} h</td><td>${x.litArea.toFixed(1)} m²</td>` +
+          `<tr><td>${escHtml(x.r.name)}</td><td>${x.max.toFixed(1)} h</td><td>${formatArea(x.litArea, units)}</td>` +
           `<td>${fmtIST(new Date(x.first - half), utcOffset)}–${fmtIST(new Date(x.last + half), utcOffset)}</td></tr>`,
       )
       .join('');
@@ -327,11 +359,12 @@ export class SunHoursLayer implements Layer {
       `<div class="panel-title">Floor direct sun (${escHtml(dateStr)}) <button id="sunhours-close" type="button" title="Hide results">✕</button></div>` +
       `<div class="table-wrap"><table><thead><tr><th>Space</th><th>Max</th><th>Lit</th><th>Window</th></tr></thead><tbody>${tr}</tbody></table></div>` +
       (none.length ? `<div class="muted">No direct floor sun: ${escHtml(none.join(', '))}</div>` : '') +
-      `<div class="muted">${this.grid.cell} m grid · ${res.stepMinutes}-min steps · ${this.samples.length} pts (${ms.toFixed(0)} ms). ` +
+      `<div class="muted">${gridLabel} grid · ${res.stepMinutes}-min steps · ${this.samples.length} pts (${ms.toFixed(0)} ms). ` +
       (siteBoxCount > 0 ? `Includes ${escHtml(siteDesc)}.` : `Site/neighbour shadows excluded.`) +
       `</div></div>`;
     document.getElementById('sunhours-close')?.addEventListener('click', () => {
       this.resultsSlot.innerHTML = '';
+      this.lastTableMeta = null;
     });
   }
 
@@ -379,11 +412,12 @@ export class SunHoursLayer implements Layer {
       .join('');
 
     const siteDesc = config.siteOccludersNote ?? 'surrounding site shadows';
+    const gridLabel = this.ctx.units === 'imperial' ? formatClearanceDistance(cell, 'imperial') : `${cell} m`;
     this.resultsSlot.innerHTML =
       `<div class="sun-results-card">` +
       `<div class="panel-title">12-Month Direct Sun (${year}, 21st) <button id="sunhours-close" type="button" title="Hide results">✕</button></div>` +
       `<div class="table-wrap"><table><thead><tr><th>Space</th>${months.map((m) => `<th>${m}</th>`).join('')}<th>Avg</th></tr></thead><tbody>${tr}</tbody></table></div>` +
-      `<div class="muted">Max h/day (${cell} m grid, 20-min steps, ${ms.toFixed(0)} ms). ` +
+      `<div class="muted">Max h/day (${gridLabel} grid, 20-min steps, ${ms.toFixed(0)} ms). ` +
       (useSite ? `Includes ${escHtml(siteDesc)}.` : `Site/neighbour shadows excluded.`) +
       `</div></div>`;
     document.getElementById('sunhours-close')?.addEventListener('click', () => {

@@ -38,7 +38,10 @@ async function main(): Promise<void> {
   const engine = new Engine(document.getElementById('app')!, data, config, planUp, assets);
 
   // Populate architectural telemetry & accuracy transparency sections in the Inspector Drawer
-  engine.ui.renderSpecs(buildArchitecturalSpecs(config, data, planUp));
+  engine.ui.renderSpecs(buildArchitecturalSpecs(config, data, planUp, engine.getUnits()));
+  engine.bus.on('units:changed', ({ units }) => {
+    engine.ui.renderSpecs(buildArchitecturalSpecs(config, data, planUp, units));
+  });
   engine.ui.renderAccuracyCard({
     scaleSource: data.source.scaleSource,
     siteNote: config.siteOccludersNote,

@@ -18,6 +18,7 @@ import {
   computeTopViewFrame,
 } from '../ui/viewControlsMath';
 import { ViewControlsRail } from '../ui/ViewControlsRail';
+import { formatRoomDims, type UnitSystem } from '../ui/units';
 import type { SunLayer } from './SunLayer';
 
 const WALK_SPEED = 1.4; // m/s, normal walking pace
@@ -32,6 +33,10 @@ export interface Viewpoint {
   y?: number;
   /** heading on plan: 0 = plan-up (−z), 90 = plan-right (+x) */
   heading: number;
+  /** Optional nominal [w, d] in metres for circulation viewpoints whose display label adapts to Imperial/Metric. */
+  circulationDimsM?: [number, number];
+  /** Base room name when circulationDimsM is present. */
+  baseRoomName?: string;
 }
 
 export class WalkLayer implements Layer {
@@ -85,6 +90,8 @@ export class WalkLayer implements Layer {
       const [x, z] = rectCenter(r);
       this.viewpoints.push({
         name: `${r.name}${r.type === 'circulation' ? ` (${r.nominal.join('×')})` : ''}`,
+        baseRoomName: r.name,
+        circulationDimsM: r.type === 'circulation' ? r.nominal : undefined,
         x,
         z,
         heading: facing[r.id] ?? defaultHeading,
@@ -249,6 +256,7 @@ export class WalkLayer implements Layer {
       touchControls: 'auto',
     };
     this.buildViewpointList();
+    bus.on('units:changed', ({ units }) => this.refreshViewpointLabels(units));
 
     ctx.ui.addSelect('explore-extra', {
       label: 'On-screen joystick',
@@ -316,6 +324,22 @@ export class WalkLayer implements Layer {
     this.isCampusView = false;
   }
 
+  private formatViewpointLabel(v: Viewpoint, units: UnitSystem): string {
+    if (v.circulationDimsM && v.baseRoomName) {
+      return `${v.baseRoomName} (${formatRoomDims(v.circulationDimsM[0], v.circulationDimsM[1], units)})`;
+    }
+    return v.name;
+  }
+
+  private refreshViewpointLabels(units: UnitSystem): void {
+    for (const v of this.viewpoints) {
+      if (!v.circulationDimsM) continue;
+      const btn = this.vpButtons.get(v.name);
+      const labelSpan = btn?.querySelector('span');
+      if (labelSpan) labelSpan.textContent = this.formatViewpointLabel(v, units);
+    }
+  }
+
   private buildViewpointList(): void {
     const slot = this.ctx.ui.getSlot('explore-viewpoints');
     slot.innerHTML = '';
@@ -324,7 +348,8 @@ export class WalkLayer implements Layer {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `vp-item${v.name.startsWith('★') ? ' is-featured' : ''}`;
-      btn.innerHTML = `<span>${v.name.replace(/</g, '&lt;')}</span><span class="vp-arrow" aria-hidden="true">→</span>`;
+      const label = this.formatViewpointLabel(v, this.ctx.units);
+      btn.innerHTML = `<span>${label.replace(/</g, '&lt;')}</span><span class="vp-arrow" aria-hidden="true">→</span>`;
       btn.addEventListener('click', () => this.jumpToViewpoint(v));
       slot.appendChild(btn);
       this.vpButtons.set(v.name, btn);

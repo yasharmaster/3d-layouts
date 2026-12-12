@@ -1,5 +1,6 @@
 import type { ApartmentData, Opening, PlanRect, Wall } from '../core/types';
 import { pointInPolygon } from '../geometry/collision';
+import { formatClearanceDistance, type UnitSystem } from '../ui/units';
 import type { CatalogItem, ClearanceWarning, ModelKind, PlacedItem } from './types';
 
 /** Axis-aligned plan footprint (m) of a placed item, accounting for arbitrary rotation. */
@@ -216,6 +217,7 @@ export function checkClearances(
   items: PlacedItem[],
   catalogById: Map<string, CatalogItem>,
   apt: ApartmentData,
+  units: UnitSystem = 'metric',
 ): ClearanceWarning[] {
   const warnings: ClearanceWarning[] = [];
   const footprints = items.map((it) => itemFootprint(it));
@@ -328,7 +330,7 @@ export function checkClearances(
             code: 'bed-clearance',
             itemUid: it.uid,
             itemLabel: label,
-            message: `${label}: only ${Math.round(dist * 1000)} mm clearance at ${role} (< ${Math.round(minClear * 1000)} mm)`,
+            message: `${label}: only ${formatClearanceDistance(dist, units)} clearance at ${role} (< ${formatClearanceDistance(minClear, units)})`,
           });
         }
       }

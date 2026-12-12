@@ -34,6 +34,7 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
         <button id="vc-site-btn" class="vc-pill is-primary" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
         <div class="vc-quick-row">
           <button id="vc-top-btn" class="vc-chip" type="button" title="Top-down master plan view">Top</button>
+          <button id="vc-units-btn" class="vc-chip" type="button" title="Switch measurement units (Imperial / Metric)">ft·in</button>
         </div>
       </div>`
     : `
@@ -42,6 +43,7 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
         <div class="vc-quick-row">
           <button id="vc-top-btn" class="vc-chip" type="button" title="Top-down plan view">Top</button>
           <button id="vc-site-btn" class="vc-chip" type="button" title="${esc(exteriorTitle)}">${esc(exteriorBtn)}</button>
+          <button id="vc-units-btn" class="vc-chip" type="button" title="Switch measurement units (Imperial / Metric)">ft·in</button>
         </div>
       </div>`;
 
@@ -205,7 +207,13 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
       <header class="ins-head">
         <div class="ins-head-top">
           ${hubLinkHtml}
-          <button id="ins-close" type="button" title="Collapse inspector" aria-label="Collapse inspector">✕</button>
+          <div class="ins-head-actions">
+            <div id="ins-unit-toggle" class="ins-unit-seg" role="group" aria-label="Measurement units">
+              <button type="button" data-unit-btn="imperial" class="is-active" aria-pressed="true" title="Imperial (feet, inches &amp; sq ft)">ft·in</button>
+              <button type="button" data-unit-btn="metric" aria-pressed="false" title="Metric (metres, mm &amp; m²)">m</button>
+            </div>
+            <button id="ins-close" type="button" title="Collapse inspector" aria-label="Collapse inspector">✕</button>
+          </div>
         </div>
         <div>
           <h1 class="ins-title">${safeTitle}</h1>

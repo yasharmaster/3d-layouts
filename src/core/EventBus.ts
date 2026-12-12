@@ -1,3 +1,5 @@
+import type { UnitSystem } from '../ui/units';
+
 type Handler<T> = (payload: T) => void;
 
 /** Minimal typed pub/sub used for cross-layer communication. */
@@ -34,4 +36,6 @@ export type AppEvents = {
   'interaction:lock': { locked: boolean };
   /** Suppress click-to-re-lock Pointer Lock while a cursor-driven tool (e.g. interior editing or tape measure) is active. */
   'interaction:suppressPointerLock': { source: string; suppressed: boolean };
+  /** Measurement unit system toggled between Imperial (`ft·in` / `sq ft`) and Metric (`m` / `mm` / `m²`). */
+  'units:changed': { units: UnitSystem };
 };

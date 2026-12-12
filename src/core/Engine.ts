@@ -5,6 +5,7 @@ import { EventBus, type AppEvents } from './EventBus';
 import { isMobileGpu, recommendedPixelRatio } from '../ui/device';
 import type { AssetUrlResolvers, LayoutConfig } from '../config/layoutConfig';
 import { InspectorUI } from '../ui/InspectorUI';
+import { loadStoredUnitSystem, saveStoredUnitSystem, type UnitSystem } from '../ui/units';
 
 function polygonCenter(poly: [number, number][]): [number, number] {
   if (poly.length === 0) return [0, 0];
@@ -40,6 +41,7 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
   private clock = new THREE.Clock();
   private ctx!: TData extends ApartmentData ? LayerContext : BaseLayerContext;
   private planCenter: [number, number];
+  private units: UnitSystem = loadStoredUnitSystem();
 
   constructor(
     private container: HTMLElement,
@@ -66,6 +68,8 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
     this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 6000);
     const hasSiteOverview = config.hasSite !== false && config.siteMode !== 'context-only';
     this.ui = new InspectorUI({ hasSite: hasSiteOverview, viewerMode: config.viewerMode ?? 'unit' });
+    this.ui.syncUnits(this.units);
+    this.ui.onUnitsChange((next) => this.setUnits(next));
 
     const onResize = () => this.resize();
     window.addEventListener('resize', onResize);
@@ -90,6 +94,7 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
         layoutUrl: this.assets.layoutUrl,
         layoutUrlFor: this.assets.layoutUrlFor,
         sharedUrl: this.assets.sharedUrl,
+        units: this.units,
         hubUrl: this.assets.hubUrl,
       };
       this.ctx = base as TData extends ApartmentData ? LayerContext : BaseLayerContext;
@@ -101,6 +106,19 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
 
   get<T extends Layer<BaseLayerContext>>(id: string): T | undefined {
     return this.layers.find((l) => l.id === id) as T | undefined;
+  }
+
+  getUnits(): UnitSystem {
+    return this.units;
+  }
+
+  setUnits(next: UnitSystem): void {
+    if (next === this.units) return;
+    this.units = next;
+    if (this.ctx) this.ctx.units = next;
+    saveStoredUnitSystem(next);
+    this.ui.syncUnits(next);
+    this.bus.emit('units:changed', { units: next });
   }
 
   start(): void {

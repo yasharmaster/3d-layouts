@@ -30,7 +30,10 @@ async function main(): Promise<void> {
 
   const engine = new Engine(document.getElementById('app')!, null, config, planUp, assets, site.siteBoundary);
 
-  engine.ui.renderSpecs(buildCampusSpecs(config, site, planUp));
+  engine.ui.renderSpecs(buildCampusSpecs(config, site, planUp, engine.getUnits()));
+  engine.bus.on('units:changed', ({ units }) => {
+    engine.ui.renderSpecs(buildCampusSpecs(config, site, planUp, units));
+  });
   engine.ui.renderAccuracyCard({
     scaleSource: `Calibrated to Sanction Plan (${site.calibration.sanctionTotalSiteAreaM2.toLocaleString('en-US')} m² revenue boundary · Key Plan ${site.calibration.keyPlanScaleMPerPt} m/pt, Block Plan ${site.calibration.blockPlanScaleMPerPt} m/pt)`,
     siteNote: config.siteOccludersNote,

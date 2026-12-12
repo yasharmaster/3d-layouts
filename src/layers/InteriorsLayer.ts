@@ -13,6 +13,12 @@ import type {
   WallSide,
 } from '../interiors/types';
 import { checkClearances, itemColliderRects, itemFootprint, snapPosition } from '../interiors/placement';
+import {
+  editableDimToMetres,
+  formatRoomDims,
+  localizeCatalogItemName,
+  metresToEditableDim,
+} from '../ui/units';
 import { buildProceduralItem, disposeObjectTree } from '../interiors/builders';
 import { buildFinishesAndLighting, FLOOR_MATERIAL_LABELS } from '../interiors/finishes';
 import { loadNormalizedGlb } from '../interiors/gltfLoader';
@@ -129,6 +135,10 @@ export class InteriorsLayer implements Layer {
     ctx.bus.on('view:mode', ({ mode }) => {
       this.viewMode = mode;
       this.syncCeilingVisibility();
+    });
+    ctx.bus.on('units:changed', () => {
+      this.refreshClearances();
+      this.renderPanel();
     });
 
     this.setupGui();
@@ -617,7 +627,7 @@ export class InteriorsLayer implements Layer {
   }
 
   private refreshClearances(): void {
-    this.warnings = checkClearances(this.activeDesign.items, this.catalogById, this.ctx.data);
+    this.warnings = checkClearances(this.activeDesign.items, this.catalogById, this.ctx.data, this.ctx.units);
   }
 
   private rebuildHelpers(): void {
@@ -930,28 +940,41 @@ export class InteriorsLayer implements Layer {
   }
 
   private renderItemTab(): string {
+    const units = this.ctx.units;
+    const isImp = units === 'imperial';
+    const dimUnit = isImp ? 'ft' : 'm';
+    const dimStep = isImp ? '0.1' : '0.05';
+    const minW = isImp ? '0.6' : '0.2';
+    const maxW = isImp ? '16.5' : '5';
+    const minD = isImp ? '0.15' : '0.04';
+    const maxD = isImp ? '13.5' : '4';
+    const minH = isImp ? '0.3' : '0.1';
+    const maxH = isImp ? '9.2' : '2.8';
+    const nudgeHint = isImp ? '2″ (5 cm)' : '5 cm';
+    const snapText = isImp ? 'Snap 2″ grid &amp; walls' : 'Snap 5 cm grid &amp; walls';
+
     const catOpts = this.catalog
       .filter((c) => c.id !== 'custom-glb')
-      .map((c) => `<option value="${c.id}">${this.escape(c.name)}</option>`)
+      .map((c) => `<option value="${c.id}">${this.escape(localizeCatalogItemName(c.name, c.size, units))}</option>`)
       .join('');
 
     const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
     const selHtml = item
       ? `<div class="int-sel">` +
-        `<div class="int-row"><strong>${this.escape(item.label ?? item.catalogId)}</strong><span class="int-coords">(${item.x.toFixed(2)}, ${item.z.toFixed(2)}) · ${item.rotationDeg}°</span></div>` +
+        `<div class="int-row"><strong>${this.escape(item.label ?? item.catalogId)}</strong><span class="int-coords">${formatRoomDims(item.width, item.depth, units)} · ${item.rotationDeg}°</span></div>` +
         `<div class="int-row int-btn-row">` +
-        `<button type="button" data-nudge="-0.05,0" title="West 5 cm">←</button>` +
-        `<button type="button" data-nudge="0,-0.05" title="North 5 cm">↑</button>` +
-        `<button type="button" data-nudge="0,0.05" title="South 5 cm">↓</button>` +
-        `<button type="button" data-nudge="0.05,0" title="East 5 cm">→</button>` +
+        `<button type="button" data-nudge="-0.05,0" title="West ${nudgeHint}">←</button>` +
+        `<button type="button" data-nudge="0,-0.05" title="North ${nudgeHint}">↑</button>` +
+        `<button type="button" data-nudge="0,0.05" title="South ${nudgeHint}">↓</button>` +
+        `<button type="button" data-nudge="0.05,0" title="East ${nudgeHint}">→</button>` +
         `<button type="button" data-rot="-45">⟲ 45°</button>` +
         `<button type="button" data-rot="45">⟳ 45°</button>` +
         `<button type="button" data-rot="90">⟳ 90°</button>` +
         `</div>` +
         `<div class="int-grid3">` +
-        `<label>W (m)<input type="number" step="0.05" min="0.2" max="5" value="${item.width.toFixed(2)}" data-dim="width" /></label>` +
-        `<label>D (m)<input type="number" step="0.05" min="0.04" max="4" value="${item.depth.toFixed(2)}" data-dim="depth" /></label>` +
-        `<label>H (m)<input type="number" step="0.05" min="0.1" max="2.8" value="${item.height.toFixed(2)}" data-dim="height" /></label>` +
+        `<label>W (${dimUnit})<input type="number" step="${dimStep}" min="${minW}" max="${maxW}" value="${metresToEditableDim(item.width, units).toFixed(2)}" data-dim="width" /></label>` +
+        `<label>D (${dimUnit})<input type="number" step="${dimStep}" min="${minD}" max="${maxD}" value="${metresToEditableDim(item.depth, units).toFixed(2)}" data-dim="depth" /></label>` +
+        `<label>H (${dimUnit})<input type="number" step="${dimStep}" min="${minH}" max="${maxH}" value="${metresToEditableDim(item.height, units).toFixed(2)}" data-dim="height" /></label>` +
         `</div>` +
         `<div class="int-row">` +
         `<label class="int-color">Main <input type="color" value="${item.color}" data-col="color" /></label>` +
@@ -960,7 +983,7 @@ export class InteriorsLayer implements Layer {
         `<button type="button" class="danger" data-del>Delete</button>` +
         `</div>` +
         `</div>`
-      : `<div class="int-hint">Tap or click any furniture item in 3D to select, drag to move (5 cm grid + wall snap), or add an item above.</div>`;
+      : `<div class="int-hint">Tap or click any furniture item in 3D to select, drag to move (${nudgeHint} grid + wall snap), or add an item above.</div>`;
 
     return (
       `<div class="int-row">` +
@@ -968,7 +991,7 @@ export class InteriorsLayer implements Layer {
       `<button type="button" class="primary" data-add>+ Place</button>` +
       `<button type="button" data-glb title="Import local .glb or .gltf model">.glb</button>` +
       `</div>` +
-      `<div class="int-row"><label class="int-chk"><input type="checkbox" ${this.snapEnabled ? 'checked' : ''} data-snap /> Snap 5 cm grid &amp; walls</label></div>` +
+      `<div class="int-row"><label class="int-chk"><input type="checkbox" ${this.snapEnabled ? 'checked' : ''} data-snap /> ${snapText}</label></div>` +
       selHtml
     );
   }
@@ -1018,7 +1041,8 @@ export class InteriorsLayer implements Layer {
 
   private renderClearancesTab(): string {
     if (this.warnings.length === 0) {
-      return `<div class="int-ok">✓ All ${this.activeDesign.items.length} placed items pass wall, door-swing, and 600 mm bedside clearance checks.</div>`;
+      const clearLabel = this.ctx.units === 'imperial' ? '24″' : '600 mm';
+      return `<div class="int-ok">✓ All ${this.activeDesign.items.length} placed items pass wall, door-swing, and ${clearLabel} bedside clearance checks.</div>`;
     }
     return (
       `<div class="int-warn-list">` +
@@ -1066,7 +1090,9 @@ export class InteriorsLayer implements Layer {
         const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
         if (!item) return;
         const key = inp.dataset.dim as 'width' | 'depth' | 'height';
-        const val = Math.max(key === 'depth' ? 0.04 : 0.1, Number(inp.value) || item[key]);
+        const parsed = Number(inp.value);
+        const metres = Number.isFinite(parsed) && parsed > 0 ? editableDimToMetres(parsed, this.ctx.units) : item[key];
+        const val = Math.max(key === 'depth' ? 0.04 : 0.1, metres);
         item[key] = Number(val.toFixed(3));
         this.persistCurrentDesign();
         this.rebuildSingleItem(item.uid);

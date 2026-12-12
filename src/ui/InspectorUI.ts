@@ -1,4 +1,5 @@
 import { isCoarsePointer, isMobileViewport, isNarrowTabletViewport } from './device';
+import { DEFAULT_UNIT_SYSTEM, type UnitSystem } from './units';
 import {
   clampMobileSheetDragOffset,
   initialInspectorVisibility,
@@ -61,13 +62,17 @@ export class InspectorUI {
   private tabButtons = new Map<InspectorTab, HTMLButtonElement>();
   private tabPanels = new Map<InspectorTab, HTMLElement>();
   private slots = new Map<InspectorSlotName, HTMLElement>();
+  private unitButtons = new Map<UnitSystem, HTMLButtonElement>();
+  private vcUnitsBtn: HTMLButtonElement | null;
 
   private viewerMode: 'unit' | 'campus';
   private activeTab: InspectorTab = 'explore';
+  private units: UnitSystem = DEFAULT_UNIT_SYSTEM;
   private desktopOpen: boolean;
   private mobileSheet: SheetState;
   private callbacks: InspectorPrimaryCallbacks | null = null;
   private mobileSheetListeners = new Set<(state: SheetState) => void>();
+  private unitListeners = new Set<(units: UnitSystem) => void>();
   private suppressNextHandleClick = false;
 
   constructor(opts: { hasSite: boolean; viewerMode?: 'unit' | 'campus' }) {
@@ -79,6 +84,22 @@ export class InspectorUI {
     this.stepBtn = document.getElementById('ins-step-btn') as HTMLButtonElement | null;
     this.topBtn = document.getElementById('ins-top-btn') as HTMLButtonElement | null;
     this.siteBtn = document.getElementById('ins-site-btn') as HTMLButtonElement | null;
+    this.vcUnitsBtn = document.getElementById('vc-units-btn') as HTMLButtonElement | null;
+
+    this.root.querySelectorAll<HTMLButtonElement>('[data-unit-btn]').forEach((btn) => {
+      const u = btn.dataset.unitBtn as UnitSystem | undefined;
+      if (u === 'imperial' || u === 'metric') {
+        this.unitButtons.set(u, btn);
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.emitUnitSelection(u);
+        });
+      }
+    });
+    this.vcUnitsBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.emitUnitSelection(this.units === 'imperial' ? 'metric' : 'imperial');
+    });
 
     if (!opts.hasSite && this.siteBtn) {
       this.siteBtn.classList.add('hidden');
@@ -249,6 +270,33 @@ export class InspectorUI {
   onMobileSheetChange(fn: (state: SheetState) => void): () => void {
     this.mobileSheetListeners.add(fn);
     return () => this.mobileSheetListeners.delete(fn);
+  }
+
+  onUnitsChange(fn: (units: UnitSystem) => void): () => void {
+    this.unitListeners.add(fn);
+    return () => this.unitListeners.delete(fn);
+  }
+
+  syncUnits(units: UnitSystem): void {
+    this.units = units;
+    for (const [u, btn] of this.unitButtons) {
+      const active = u === units;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    if (this.vcUnitsBtn) {
+      this.vcUnitsBtn.textContent = units === 'imperial' ? 'ft·in' : 'm · m²';
+      this.vcUnitsBtn.title =
+        units === 'imperial'
+          ? 'Units: Imperial (ft·in, sq ft) · click for Metric'
+          : 'Units: Metric (m, mm, m²) · click for Imperial';
+    }
+  }
+
+  private emitUnitSelection(next: UnitSystem): void {
+    if (next === this.units) return;
+    this.syncUnits(next);
+    this.unitListeners.forEach((fn) => fn(next));
   }
 
   setDesktopOpen(open: boolean): void {

@@ -1,6 +1,16 @@
 import * as THREE from 'three';
 import type { Layer, LayerContext } from '../core/Layer';
 import type { ControlHandle } from '../ui/InspectorUI';
+import { formatMeasureDistance, formatMeasureReadout, type UnitSystem } from '../ui/units';
+
+interface MeasuredSegment {
+  distanceM: number;
+  dxM: number;
+  dyM: number;
+  dzM: number;
+  canvas: HTMLCanvasElement;
+  tex: THREE.CanvasTexture;
+}
 
 /**
  * Tape measure: press M (or use the panel) and click two points on any surface.
@@ -11,6 +21,7 @@ export class MeasureLayer implements Layer {
   active = false;
   private ctx!: LayerContext;
   private pts: THREE.Vector3[] = [];
+  private segments: MeasuredSegment[] = [];
   private group = new THREE.Group();
   private ray = new THREE.Raycaster();
   private readout!: HTMLElement;
@@ -54,12 +65,15 @@ export class MeasureLayer implements Layer {
       onClick: () => this.clear(),
     });
     window.addEventListener('keydown', (e) => {
-      if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
       if (e.code === 'KeyM') {
         this.active = !this.active;
         this.reset();
       }
     });
+
+    ctx.bus.on('units:changed', ({ units }) => this.refreshUnits(units));
 
     const dom = ctx.renderer.domElement;
     dom.addEventListener('pointerdown', (e) => {
@@ -94,12 +108,29 @@ export class MeasureLayer implements Layer {
     this.readout.classList.toggle('hidden', !this.active);
     document.body.classList.toggle('measuring', this.active);
     this.ctx.bus.emit('interaction:suppressPointerLock', { source: 'measure', suppressed: this.active });
-    if (this.active) this.readoutText.textContent = 'Tape measure: tap/click the first point';
+    if (this.active) {
+      const last = this.segments[this.segments.length - 1];
+      this.readoutText.textContent = last
+        ? formatMeasureReadout(last.distanceM, last.dxM, last.dyM, last.dzM, this.ctx.units)
+        : 'Tape measure: tap/click the first point';
+    }
   }
 
   private clear(): void {
     this.group.clear();
+    for (const seg of this.segments) seg.tex.dispose();
+    this.segments = [];
     this.reset();
+  }
+
+  private refreshUnits(units: UnitSystem): void {
+    for (const seg of this.segments) {
+      this.paintSpriteCanvas(seg.canvas, seg.tex, formatMeasureDistance(seg.distanceM, units));
+    }
+    if (this.active && this.pts.length === 0 && this.segments.length > 0) {
+      const last = this.segments[this.segments.length - 1];
+      this.readoutText.textContent = formatMeasureReadout(last.distanceM, last.dxM, last.dyM, last.dzM, units);
+    }
   }
 
   private pickAt(e: PointerEvent): void {
@@ -130,31 +161,45 @@ export class MeasureLayer implements Layer {
       const dx = Math.abs(b.x - a.x),
         dy = Math.abs(b.y - a.y),
         dz = Math.abs(b.z - a.z);
-      this.group.add(this.label(`${(d * 1000).toFixed(0)} mm`, a.clone().add(b).multiplyScalar(0.5)));
-      this.readoutText.textContent = `Distance ${(d * 1000).toFixed(0)} mm (Δx ${(dx * 1000).toFixed(0)}, Δz ${(dz * 1000).toFixed(0)}, Δy ${(dy * 1000).toFixed(0)} mm)`;
+      const { sprite, canvas, tex } = this.createLabelSprite(
+        formatMeasureDistance(d, this.ctx.units),
+        a.clone().add(b).multiplyScalar(0.5),
+      );
+      this.segments.push({ distanceM: d, dxM: dx, dyM: dy, dzM: dz, canvas, tex });
+      this.group.add(sprite);
+      this.readoutText.textContent = formatMeasureReadout(d, dx, dy, dz, this.ctx.units);
       this.pts = [];
     } else {
       this.readoutText.textContent = 'Tape measure: tap/click the second point';
     }
   }
 
-  private label(text: string, at: THREE.Vector3): THREE.Sprite {
-    const c = document.createElement('canvas');
-    c.width = 256;
-    c.height = 64;
+  private paintSpriteCanvas(c: HTMLCanvasElement, tex: THREE.CanvasTexture, text: string): void {
     const g = c.getContext('2d')!;
-    g.fillStyle = 'rgba(255,34,102,0.9)';
-    g.fillRect(0, 0, 256, 64);
+    g.clearRect(0, 0, c.width, c.height);
+    g.fillStyle = 'rgba(255,34,102,0.92)';
+    g.fillRect(0, 0, c.width, c.height);
     g.fillStyle = '#fff';
-    g.font = '600 36px system-ui, sans-serif';
+    g.font = '600 34px system-ui, sans-serif';
     g.textAlign = 'center';
-    g.fillText(text, 128, 45);
+    g.fillText(text, c.width / 2, 44, c.width - 16);
+    tex.needsUpdate = true;
+  }
+
+  private createLabelSprite(
+    text: string,
+    at: THREE.Vector3,
+  ): { sprite: THREE.Sprite; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture } {
+    const c = document.createElement('canvas');
+    c.width = 288;
+    c.height = 64;
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    this.paintSpriteCanvas(c, tex, text);
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false }));
-    s.scale.set(0.5, 0.125, 1);
+    s.scale.set(0.56, 0.125, 1);
     s.position.copy(at);
     s.renderOrder = 11;
-    return s;
+    return { sprite: s, canvas: c, tex };
   }
 }
