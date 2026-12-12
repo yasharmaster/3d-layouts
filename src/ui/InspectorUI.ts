@@ -1,7 +1,9 @@
 import { isCoarsePointer, isMobileViewport, isNarrowTabletViewport } from './device';
 import {
+  clampMobileSheetDragOffset,
   initialInspectorVisibility,
   nextMobileSheetState,
+  resolveMobileSheetSwipe,
   shouldCollapseInspectorOnNavigate,
   type ArchitecturalSpec,
   type InspectorTab,
@@ -66,6 +68,7 @@ export class InspectorUI {
   private mobileSheet: SheetState;
   private callbacks: InspectorPrimaryCallbacks | null = null;
   private mobileSheetListeners = new Set<(state: SheetState) => void>();
+  private suppressNextHandleClick = false;
 
   constructor(opts: { hasSite: boolean; viewerMode?: 'unit' | 'campus' }) {
     this.viewerMode = opts.viewerMode ?? 'unit';
@@ -113,8 +116,13 @@ export class InspectorUI {
     });
     this.sheetHandle?.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (this.suppressNextHandleClick) {
+        this.suppressNextHandleClick = false;
+        return;
+      }
       this.setMobileSheet(nextMobileSheetState(this.mobileSheet, 'toggle'));
     });
+    this.setupMobileSheetSwipe();
 
     this.stepBtn?.addEventListener('click', () => this.callbacks?.onStepToggle?.());
     this.topBtn?.addEventListener('click', () => this.callbacks?.onTopView());
@@ -122,6 +130,116 @@ export class InspectorUI {
 
     this.applyVisibility();
     this.applyTab();
+  }
+
+  private setupMobileSheetSwipe(): void {
+    const dragZones = [this.sheetHandle, this.root.querySelector<HTMLElement>('.ins-head')].filter(
+      (el): el is HTMLElement => el !== null,
+    );
+    if (dragZones.length === 0) return;
+
+    let active: {
+      zone: HTMLElement;
+      pointerId: number;
+      startY: number;
+      lastY: number;
+      lastTimeMs: number;
+      velocityPxPerMs: number;
+      dragged: boolean;
+    } | null = null;
+
+    const clearDragVisual = () => {
+      this.root.classList.remove('is-dragging');
+      this.root.style.transform = '';
+    };
+
+    for (const zone of dragZones) {
+      zone.addEventListener('pointerdown', (e: PointerEvent) => {
+        if (!isMobileViewport()) return;
+        if (e.pointerType !== 'touch' && e.button !== 0) return;
+        if (active !== null) return;
+
+        // Inside .ins-head, let links and buttons handle taps normally without starting a sheet drag
+        if (zone !== this.sheetHandle) {
+          const interactive = (e.target as HTMLElement | null)?.closest('a, button, input, select, textarea');
+          if (interactive) return;
+        }
+
+        const now = performance.now();
+        active = {
+          zone,
+          pointerId: e.pointerId,
+          startY: e.clientY,
+          lastY: e.clientY,
+          lastTimeMs: now,
+          velocityPxPerMs: 0,
+          dragged: false,
+        };
+        try {
+          zone.setPointerCapture(e.pointerId);
+        } catch {
+          // Synthetic events may omit pointer capture
+        }
+      });
+
+      zone.addEventListener('pointermove', (e: PointerEvent) => {
+        if (!active || active.zone !== zone || e.pointerId !== active.pointerId) return;
+        const dy = e.clientY - active.startY;
+        const now = performance.now();
+        const dt = now - active.lastTimeMs;
+        if (dt > 0) {
+          const instVel = (e.clientY - active.lastY) / dt;
+          active.velocityPxPerMs = active.dragged ? active.velocityPxPerMs * 0.4 + instVel * 0.6 : instVel;
+          active.lastY = e.clientY;
+          active.lastTimeMs = now;
+        }
+
+        if (!active.dragged && Math.abs(dy) > 8) {
+          active.dragged = true;
+          this.root.classList.add('is-dragging');
+        }
+
+        if (active.dragged) {
+          e.preventDefault();
+          e.stopPropagation();
+          const offset = clampMobileSheetDragOffset(this.mobileSheet, dy);
+          this.root.style.transform = `translate3d(0, ${offset.toFixed(1)}px, 0)`;
+        }
+      });
+
+      const finishGesture = (e: PointerEvent, commit: boolean) => {
+        if (!active || active.zone !== zone || e.pointerId !== active.pointerId) return;
+        const state = active;
+        active = null;
+        clearDragVisual();
+        try {
+          if (zone.hasPointerCapture?.(e.pointerId)) {
+            zone.releasePointerCapture(e.pointerId);
+          }
+        } catch {
+          // Ignore synthetic pointer capture errors
+        }
+
+        if (!state.dragged) return;
+
+        if (zone === this.sheetHandle) {
+          this.suppressNextHandleClick = true;
+          window.setTimeout(() => {
+            this.suppressNextHandleClick = false;
+          }, 80);
+        }
+
+        if (commit && isMobileViewport()) {
+          const dy = e.clientY - state.startY;
+          const next = resolveMobileSheetSwipe(this.mobileSheet, dy, state.velocityPxPerMs);
+          this.setMobileSheet(next);
+        }
+      };
+
+      zone.addEventListener('pointerup', (e: PointerEvent) => finishGesture(e, true));
+      zone.addEventListener('pointercancel', (e: PointerEvent) => finishGesture(e, false));
+      zone.addEventListener('lostpointercapture', (e: PointerEvent) => finishGesture(e, false));
+    }
   }
 
   setPrimaryActions(callbacks: InspectorPrimaryCallbacks): void {

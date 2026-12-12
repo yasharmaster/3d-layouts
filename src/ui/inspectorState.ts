@@ -128,3 +128,56 @@ export function nextMobileSheetState(
   if (current === 'half') return 'full';
   return 'collapsed';
 }
+
+const SHEET_SWIPE_DIST_PX = 36;
+const SHEET_LONG_SWIPE_DIST_PX = 180;
+const SHEET_SWIPE_VEL_PX_PER_MS = 0.35;
+const SHEET_FLICK_FULL_VEL_PX_PER_MS = 0.9;
+
+/**
+ * Resolve the destination mobile bottom-sheet snap state after a vertical drag/swipe gesture.
+ * `dyPx` and `velocityPxPerMs` follow screen coordinates (negative = swipe up, positive = swipe down).
+ */
+export function resolveMobileSheetSwipe(
+  current: SheetState,
+  dyPx: number,
+  velocityPxPerMs = 0,
+): SheetState {
+  const swipedUp = dyPx <= -SHEET_SWIPE_DIST_PX || velocityPxPerMs <= -SHEET_SWIPE_VEL_PX_PER_MS;
+  const swipedDown = dyPx >= SHEET_SWIPE_DIST_PX || velocityPxPerMs >= SHEET_SWIPE_VEL_PX_PER_MS;
+
+  if (swipedUp && !swipedDown) {
+    if (current === 'collapsed') {
+      const fastOrLong =
+        dyPx <= -SHEET_LONG_SWIPE_DIST_PX || velocityPxPerMs <= -SHEET_FLICK_FULL_VEL_PX_PER_MS;
+      return fastOrLong ? 'full' : 'half';
+    }
+    return 'full';
+  }
+
+  if (swipedDown && !swipedUp) {
+    if (current === 'full') {
+      const fastOrLong =
+        dyPx >= SHEET_LONG_SWIPE_DIST_PX || velocityPxPerMs >= SHEET_FLICK_FULL_VEL_PX_PER_MS;
+      return fastOrLong ? 'collapsed' : 'half';
+    }
+    return 'collapsed';
+  }
+
+  return current;
+}
+
+/**
+ * Compute a damped / rubber-banded live vertical `translateY` preview offset (in CSS px)
+ * while the user is actively dragging the mobile bottom sheet.
+ */
+export function clampMobileSheetDragOffset(current: SheetState, dyPx: number): number {
+  if (current === 'full') {
+    return dyPx < 0 ? Math.max(-24, dyPx * 0.18) : Math.min(480, dyPx);
+  }
+  if (current === 'half') {
+    return dyPx < 0 ? Math.max(-180, dyPx * 0.55) : Math.min(340, dyPx);
+  }
+  // collapsed
+  return dyPx < 0 ? Math.max(-140, dyPx * 0.55) : Math.min(16, dyPx * 0.18);
+}

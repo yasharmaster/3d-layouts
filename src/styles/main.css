@@ -665,8 +665,11 @@ body.hud-hidden .credit-banner {
   background: var(--surface-subtle);
   color: var(--ink);
   border-radius: 6px;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 #interior-panel .int-tabs {
@@ -858,15 +861,40 @@ body.hud-hidden .credit-banner {
   border: none;
   background: var(--surface-subtle);
   color: var(--ink-muted);
-  border-radius: 5px;
-  width: 20px;
-  height: 20px;
-  font-size: 10px;
+  border-radius: 6px;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
   line-height: 1;
   cursor: pointer;
 }
 #minimap-close:hover {
   background: var(--surface-hover);
+}
+
+/* Ensure comfortable WCAG 2.2 touch targets on coarse pointers */
+@media (pointer: coarse) {
+  #minimap-close,
+  #help-close,
+  #ins-close,
+  #sun-close,
+  #interior-panel .int-close,
+  .sun-results-card .panel-title button {
+    min-width: 34px;
+    min-height: 34px;
+  }
+}
+body.touch-device #minimap-close,
+body.touch-device #help-close,
+body.touch-device #ins-close,
+body.touch-device #sun-close,
+body.touch-device #interior-panel .int-close,
+body.touch-device .sun-results-card .panel-title button {
+  min-width: 34px;
+  min-height: 34px;
 }
 #minimap-canvas {
   width: 148px;

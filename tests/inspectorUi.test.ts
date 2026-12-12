@@ -7,9 +7,11 @@ import {
   bearingToCardinal,
   buildArchitecturalSpecs,
   buildCampusSpecs,
+  clampMobileSheetDragOffset,
   formatOrdinal,
   initialInspectorVisibility,
   nextMobileSheetState,
+  resolveMobileSheetSwipe,
   shouldCollapseInspectorOnNavigate,
 } from '../src/ui/inspectorState';
 
@@ -127,5 +129,46 @@ describe('Inspector desktop & mobile bottom-sheet state machine (Phase 4)', () =
     expect(nextMobileSheetState('full', 'openTab')).toBe('full');
     expect(nextMobileSheetState('half', 'expand')).toBe('full');
     expect(nextMobileSheetState('full', 'collapse')).toBe('collapsed');
+  });
+
+  it('resolves vertical touch-swipe gestures across collapsed, half, and full snap states', () => {
+    // Moderate swipe up expands one step; fast flick or long drag jumps collapsed -> full
+    expect(resolveMobileSheetSwipe('collapsed', -52, -0.15)).toBe('half');
+    expect(resolveMobileSheetSwipe('collapsed', -20, -0.45)).toBe('half');
+    expect(resolveMobileSheetSwipe('collapsed', -210, -0.3)).toBe('full');
+    expect(resolveMobileSheetSwipe('collapsed', -65, -1.1)).toBe('full');
+    expect(resolveMobileSheetSwipe('half', -48, -0.2)).toBe('full');
+    expect(resolveMobileSheetSwipe('full', -80, -0.5)).toBe('full');
+
+    // Moderate swipe down shrinks one step; fast flick or long drag collapses full -> collapsed
+    expect(resolveMobileSheetSwipe('full', 55, 0.15)).toBe('half');
+    expect(resolveMobileSheetSwipe('full', 20, 0.45)).toBe('half');
+    expect(resolveMobileSheetSwipe('full', 210, 0.3)).toBe('collapsed');
+    expect(resolveMobileSheetSwipe('full', 70, 1.05)).toBe('collapsed');
+    expect(resolveMobileSheetSwipe('half', 48, 0.2)).toBe('collapsed');
+    expect(resolveMobileSheetSwipe('collapsed', 60, 0.4)).toBe('collapsed');
+
+    // Small, slow micro-drags snap back to current state
+    expect(resolveMobileSheetSwipe('collapsed', -16, -0.05)).toBe('collapsed');
+    expect(resolveMobileSheetSwipe('half', 18, 0.08)).toBe('half');
+    expect(resolveMobileSheetSwipe('full', 22, 0.1)).toBe('full');
+  });
+
+  it('rubber-bands overscroll drag offsets smoothly at top and bottom bounds', () => {
+    expect(clampMobileSheetDragOffset('full', -200)).toBe(-24);
+    expect(clampMobileSheetDragOffset('full', 120)).toBe(120);
+    expect(clampMobileSheetDragOffset('collapsed', 200)).toBe(16);
+    expect(clampMobileSheetDragOffset('collapsed', -100)).toBeCloseTo(-55, 5);
+    expect(clampMobileSheetDragOffset('half', 90)).toBe(90);
+    expect(clampMobileSheetDragOffset('half', -100)).toBeCloseTo(-55, 5);
+  });
+
+  it('enforces WCAG 2.2 >= 24x24px close button targets and touch-action: none on mobile sheet drag handle', () => {
+    const mainCss = readFileSync(resolve(root, 'src/styles/main.css'), 'utf8');
+    const insCss = readFileSync(resolve(root, 'src/styles/inspector.css'), 'utf8');
+    expect(insCss).toContain('touch-action: none');
+    expect(insCss).toContain('.inspector.is-dragging');
+    expect(mainCss).not.toContain('width: 20px;\n  height: 20px;');
+    expect(mainCss).toContain('min-width: 34px');
   });
 });

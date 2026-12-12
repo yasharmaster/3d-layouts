@@ -526,8 +526,11 @@
   background: var(--surface-subtle);
   color: var(--ink);
   border-radius: 6px;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
 }
 .sun-results-card .table-wrap {
@@ -635,16 +638,26 @@ body.hud-hidden #inspector-open-btn {
     border-radius: 18px;
   }
 
+  .inspector.is-dragging {
+    transition: none !important;
+  }
+
+  .ins-head {
+    touch-action: none;
+  }
+
   .ins-grab {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 4px;
     width: 100%;
+    min-height: 44px;
     padding: 8px 12px 7px;
     border: none;
     background: transparent;
-    cursor: pointer;
+    cursor: grab;
+    touch-action: none;
     flex-shrink: 0;
   }
   .ins-grab-pill {
