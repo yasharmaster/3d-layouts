@@ -34,6 +34,12 @@ import {
   type QuatTuple,
   type Vec3Tuple,
 } from '../ui/cameraTween';
+import {
+  DoubleTapDetector,
+  computeOrbitEntryHeadingDeg,
+  resolveFloorTarget,
+  type ResolvedFloorTarget,
+} from '../ui/floorReticleMath';
 import { ViewControlsRail } from '../ui/ViewControlsRail';
 import { ceilingHeightM } from '../config/layoutConfig';
 import { formatRoomDims, type UnitSystem } from '../ui/units';
@@ -76,6 +82,11 @@ export class WalkLayer implements Layer {
   private orbitHintDismissed = false;
   private initialized = false;
   private tween = new CameraTweenRunner();
+  private floorRay = new THREE.Raycaster();
+  private reticleGroup = new THREE.Group();
+  private doubleTap = new DoubleTapDetector();
+  private touchTapDown: { id: number; x: number; y: number; timeMs: number } | null = null;
+  private reticlePulseUntilMs = 0;
   viewpoints: Viewpoint[] = [];
 
   private floorYAt(x: number, z: number): number {
@@ -122,6 +133,8 @@ export class WalkLayer implements Layer {
     }
 
     this.walkHintEl = document.getElementById('walk-hint');
+    this.buildReticleMesh();
+    ctx.scene.add(this.reticleGroup);
 
     // Dual-thumb touch joystick + multi-touch / drag-look camera handler
     const euler = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -164,24 +177,76 @@ export class WalkLayer implements Layer {
       { passive: true },
     );
 
-    // Click on the 3D canvas while unlocked in desktop Walk mode re-acquires Pointer Lock;
-    // dragging (> 6 px) glides via TouchControls without locking the pointer.
+    // Click on the 3D canvas while unlocked in desktop Walk mode glides to walkable floor ring
+    // (or re-acquires Pointer Lock when clicking walls/upper scene); double-click/tap in Orbit enters room.
     dom.addEventListener('pointerdown', (e) => {
       this.blurFocusedControl();
       this.lastInteractionWasTouch = e.pointerType === 'touch';
-      if (e.pointerType !== 'touch' && e.button === 0 && this.mode === 'walk' && document.pointerLockElement !== dom) {
+      if (e.pointerType === 'touch') {
+        this.touchTapDown = { id: e.pointerId, x: e.clientX, y: e.clientY, timeMs: performance.now() };
+        this.canvasDown = null;
+      } else if (e.button === 0 && this.mode === 'walk' && document.pointerLockElement !== dom) {
         this.canvasDown = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, pointerType: e.pointerType };
       } else {
         this.canvasDown = null;
       }
       this.syncWalkHint();
     });
+    dom.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || e.buttons !== 0) return;
+      this.updateHoverReticle(e.clientX, e.clientY);
+    });
+    dom.addEventListener('pointerleave', () => {
+      if (performance.now() >= this.reticlePulseUntilMs) {
+        this.setReticleVisible(false);
+      }
+    });
+    dom.addEventListener('pointerup', (e) => {
+      if (e.pointerType !== 'touch' || !this.touchTapDown || e.pointerId !== this.touchTapDown.id) return;
+      const down = this.touchTapDown;
+      this.touchTapDown = null;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      const elapsed = performance.now() - down.timeMs;
+      if (moved > 12 || elapsed > 400) return;
+      if (this.interactionLocked || this.pointerLockSuppressors.size > 0 || this.helpOpen) return;
+
+      if (this.mode === 'orbit') {
+        if (this.doubleTap.registerTap(e.clientX, e.clientY, performance.now())) {
+          this.tryEnterRoomFromOrbitAt(e.clientX, e.clientY);
+        }
+      } else if (this.mode === 'walk') {
+        const target = this.pickFloorTargetAtClient(e.clientX, e.clientY, 'walk');
+        if (target) this.glideWalkTo(target);
+      }
+    });
     dom.addEventListener('pointercancel', () => {
       this.canvasDown = null;
+      this.touchTapDown = null;
+    });
+    dom.addEventListener('dblclick', (e) => {
+      if (this.mode !== 'orbit') return;
+      if (this.interactionLocked || this.pointerLockSuppressors.size > 0 || this.helpOpen) return;
+      this.tryEnterRoomFromOrbitAt(e.clientX, e.clientY);
     });
     dom.addEventListener('click', (e) => {
       const down = this.canvasDown;
       this.canvasDown = null;
+      if (
+        down &&
+        down.pointerType !== 'touch' &&
+        this.mode === 'walk' &&
+        !this.plc.isLocked &&
+        !this.interactionLocked &&
+        this.pointerLockSuppressors.size === 0 &&
+        !this.helpOpen &&
+        Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 6
+      ) {
+        const floorTarget = this.pickFloorTargetAtClient(e.clientX, e.clientY, 'walk');
+        if (floorTarget) {
+          this.glideWalkTo(floorTarget);
+          return;
+        }
+      }
       if (
         shouldRequestPointerLockOnCanvasClick({
           mode: this.mode,
@@ -203,6 +268,7 @@ export class WalkLayer implements Layer {
 
     this.plc.addEventListener('lock', () => {
       this.cancelTween();
+      this.setReticleVisible(false);
       this.setHelpOpen(false);
       this.blurFocusedControl();
       this.clearCooldownNotice();
@@ -318,6 +384,7 @@ export class WalkLayer implements Layer {
     bus.on('interaction:suppressPointerLock', ({ source, suppressed }) => {
       if (suppressed) {
         this.pointerLockSuppressors.add(source);
+        this.setReticleVisible(false);
       } else {
         this.pointerLockSuppressors.delete(source);
       }
@@ -333,6 +400,185 @@ export class WalkLayer implements Layer {
     this.syncModeUi();
     this.syncWalkHint();
     this.initialized = true;
+  }
+
+  private buildReticleMesh(): void {
+    this.reticleGroup.name = 'walk:floor-reticle';
+    this.reticleGroup.visible = false;
+
+    const outerRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.165, 0.235, 36).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: 0x184e54,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    const innerDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(0.055, 24).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({
+        color: 0x0d9488,
+        transparent: true,
+        opacity: 0.52,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    outerRing.renderOrder = 9;
+    innerDisc.renderOrder = 9;
+    this.reticleGroup.add(outerRing, innerDisc);
+  }
+
+  private setReticleVisible(visible: boolean, x?: number, y?: number, z?: number): void {
+    const changed = this.reticleGroup.visible !== visible;
+    if (visible && x !== undefined && y !== undefined && z !== undefined) {
+      const moved =
+        Math.abs(this.reticleGroup.position.x - x) > 0.004 ||
+        Math.abs(this.reticleGroup.position.y - y) > 0.004 ||
+        Math.abs(this.reticleGroup.position.z - z) > 0.004;
+      this.reticleGroup.position.set(x, y, z);
+      this.reticleGroup.visible = true;
+      if (changed || moved) this.ctx.engine.invalidate(160);
+      return;
+    }
+    this.reticleGroup.visible = visible;
+    if (changed) this.ctx.engine.invalidate(160);
+  }
+
+  private pickFloorTargetAtClient(clientX: number, clientY: number, forMode: 'walk' | 'orbit'): ResolvedFloorTarget | null {
+    const dom = this.ctx.renderer.domElement;
+    const rect = dom.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.floorRay.setFromCamera(ndc, this.ctx.camera);
+
+    const candidates = this.ctx.world.pickable.filter((o) => {
+      let cur: THREE.Object3D | null = o;
+      while (cur) {
+        if (!cur.visible) return false;
+        cur = cur.parent;
+      }
+      return true;
+    });
+    const roofSlab = this.ctx.scene.getObjectByName('shell:slab-above');
+    if (roofSlab && roofSlab.visible && !candidates.includes(roofSlab)) {
+      candidates.push(roofSlab);
+    }
+
+    const hits = this.floorRay.intersectObjects(candidates, false);
+    if (hits.length === 0) return null;
+
+    // Inspect the nearest solid hit so walls/furniture occlude floors behind them;
+    // skip coplanar transparent overlay decals if needed.
+    const first = hits[0];
+    const worldNormal = first.face
+      ? first.face.normal.clone().transformDirection(first.object.matrixWorld)
+      : new THREE.Vector3(0, 1, 0);
+
+    return resolveFloorTarget({
+      hit: {
+        hitX: first.point.x,
+        hitY: first.point.y,
+        hitZ: first.point.z,
+        normalY: worldNormal.y,
+        meshName: first.object.name,
+      },
+      mode: forMode,
+      currentX: forMode === 'walk' ? this.ctx.camera.position.x : undefined,
+      currentZ: forMode === 'walk' ? this.ctx.camera.position.z : undefined,
+      currentFootY: forMode === 'walk' ? this.footY : undefined,
+      data: this.ctx.data,
+      building: this.ctx.config.building,
+      colliders: this.ctx.world.colliders,
+    });
+  }
+
+  private updateHoverReticle(clientX: number, clientY: number): void {
+    if (
+      this.mode !== 'walk' ||
+      this.plc.isLocked ||
+      this.interactionLocked ||
+      this.pointerLockSuppressors.size > 0 ||
+      this.helpOpen
+    ) {
+      if (performance.now() >= this.reticlePulseUntilMs) this.setReticleVisible(false);
+      return;
+    }
+    const target = this.pickFloorTargetAtClient(clientX, clientY, 'walk');
+    if (target) {
+      this.setReticleVisible(true, target.x, target.footY + 0.009, target.z);
+    } else if (performance.now() >= this.reticlePulseUntilMs) {
+      this.setReticleVisible(false);
+    }
+  }
+
+  private syncViewpointToRoomId(roomId?: string): void {
+    if (!roomId) return;
+    const room = this.ctx.data.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    const vp = this.viewpoints.find((v) => v.baseRoomName === room.name || v.name === room.name);
+    if (vp) {
+      this.state.viewpoint = vp.name;
+      this.syncActiveViewpointButton();
+    }
+  }
+
+  /** Smoothly glide to a clicked/tapped floor target while preserving the user's current look orientation. */
+  private glideWalkTo(target: ResolvedFloorTarget): void {
+    const cam = this.ctx.camera;
+    this.footY = target.footY;
+    const eyeY = this.eyeYForFoot(this.footY);
+    const fromPos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+    const toPos: Vec3Tuple = [target.x, eyeY, target.z];
+    const quat: QuatTuple = [cam.quaternion.x, cam.quaternion.y, cam.quaternion.z, cam.quaternion.w];
+    const dist = Math.hypot(toPos[0] - fromPos[0], toPos[2] - fromPos[2]);
+    const durationMs = Math.max(260, Math.min(680, Math.round(190 + dist * 75)));
+
+    this.reticlePulseUntilMs = performance.now() + durationMs;
+    this.setReticleVisible(true, target.x, target.footY + 0.009, target.z);
+    this.syncViewpointToRoomId(target.roomId);
+
+    const immediate = this.tween.start({
+      kind: 'walk',
+      durationMs,
+      fromPos,
+      toPos,
+      fromQuat: quat,
+      toQuat: quat,
+      fromFov: cam.fov,
+      toFov: DEFAULT_ORBIT_FOV_DEG,
+    });
+    if (immediate) {
+      this.applyTweenSample(immediate);
+      this.setReticleVisible(false);
+    }
+    this.ctx.engine.invalidate(durationMs + 220);
+  }
+
+  /** Enter Walk mode directly at the double-clicked / double-tapped Dollhouse floor location. */
+  private tryEnterRoomFromOrbitAt(clientX: number, clientY: number): void {
+    const target = this.pickFloorTargetAtClient(clientX, clientY, 'orbit');
+    if (!target) return;
+    this.orbitHintDismissed = true;
+    this.syncViewpointToRoomId(target.roomId);
+    const cam = this.ctx.camera;
+    const defaultHeading = this.ctx.config.startHeadingDeg ?? 0;
+    const heading = computeOrbitEntryHeadingDeg(
+      [cam.position.x, cam.position.y, cam.position.z],
+      target.x,
+      target.z,
+      defaultHeading,
+    );
+    this.reticlePulseUntilMs = performance.now() + DEFAULT_SWOOP_DURATION_MS;
+    this.setReticleVisible(true, target.x, target.footY + 0.009, target.z);
+    this.teleport(target.x, target.z, heading, target.footY, true);
+    this.ctx.ui.collapseAfterNavigation('walk', this.lastInteractionWasTouch);
   }
 
   private syncModeUi(): void {
@@ -678,8 +924,8 @@ export class WalkLayer implements Layer {
         return;
       }
       this.walkHintEl.textContent = this.lastInteractionWasTouch
-        ? 'Drag to orbit · pinch to zoom · tap Step inside to walk'
-        : 'Drag to orbit · scroll to zoom · click Step inside to walk · ? for help';
+        ? 'Drag to orbit · pinch to zoom · double-tap room or Step inside to walk'
+        : 'Drag to orbit · double-click room or click Step inside to walk · ? for help';
       this.walkHintEl.classList.remove('is-cooldown', 'hidden');
       return;
     }
@@ -701,7 +947,7 @@ export class WalkLayer implements Layer {
     this.walkHintEl.textContent =
       kind === 'cooldown'
         ? 'Browser pause after Esc — click scene again in a moment to lock mouse'
-        : 'Click scene for mouse-look · Drag to glance · WASD to walk';
+        : 'Click floor ring to walk · Drag to look · Click wall for mouse-lock · WASD';
     this.walkHintEl.classList.toggle('is-cooldown', kind === 'cooldown');
     this.walkHintEl.classList.remove('hidden');
   }
@@ -727,6 +973,8 @@ export class WalkLayer implements Layer {
     if (mode === 'orbit') {
       this.plc.unlock();
       document.body.classList.remove('pointer-locked');
+      this.reticlePulseUntilMs = 0;
+      this.setReticleVisible(false);
       this.applyDefaultOrbitCutaway(animate);
       this.syncModeUi();
       this.syncActiveViewpointButton();
@@ -996,7 +1244,12 @@ export class WalkLayer implements Layer {
         this.cancelTween();
       } else {
         const sample = this.tween.step(dt);
-        if (sample) this.applyTweenSample(sample);
+        if (sample) {
+          this.applyTweenSample(sample);
+          if (sample.done && performance.now() >= this.reticlePulseUntilMs - 32) {
+            this.setReticleVisible(false);
+          }
+        }
         this.rail.updateCompass(this.headingAzimuth());
         return;
       }

@@ -121,8 +121,8 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
         </ul>`
     : `
         <ul>
-          <li><b>3D cutaway:</b> drag to orbit · scroll to zoom · right-drag to pan · <b>Step inside</b> to walk</li>
-          <li><b>Walk mode:</b> click scene for mouse-look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows · <kbd>Shift</kbd> faster · click or <kbd>F</kbd> open/close door · <kbd>Esc</kbd> free cursor</li>
+          <li><b>3D cutaway:</b> drag to orbit · scroll to zoom · right-drag to pan · <b>double-click any room</b> or <b>Step inside</b> to walk</li>
+          <li><b>Walk mode:</b> click floor ring to glide · drag to glance (or click wall for mouse-look) · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows · <kbd>F</kbd> open/close door · <kbd>Esc</kbd> free cursor</li>
           <li><kbd>V</kbd> walk ↔ 3D · <kbd>E</kbd> edit interiors · <kbd>M</kbd> tape measure · <kbd>N</kbd> minimap · <kbd>P</kbd> screenshot · <kbd>H</kbd> hide UI · <kbd>?</kbd> help</li>
         </ul>`;
 
@@ -135,8 +135,8 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
         </ul>`
     : `
         <ul>
-          <li><b>3D cutaway:</b> one-finger rotate · two-finger pinch to zoom &amp; pan</li>
-          <li><b>Step inside:</b> left joystick to walk (outer ring faster) · drag screen to look · tap doors to open/close</li>
+          <li><b>3D cutaway:</b> one-finger rotate · two-finger pinch to zoom &amp; pan · <b>double-tap any room</b> to enter</li>
+          <li><b>Step inside:</b> tap floor to glide (or use left joystick) · drag screen to look · tap doors to open/close</li>
           <li><b>Bottom sheet:</b> tap or swipe bar to explore rooms, sun shade, interiors &amp; layers</li>
         </ul>`;
 
