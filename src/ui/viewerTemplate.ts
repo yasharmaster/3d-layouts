@@ -175,7 +175,8 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
         <button id="minimap-close" type="button" title="Hide minimap (N)">✕</button>
       </div>
       <canvas id="minimap-canvas"></canvas>
-    </div>`;
+    </div>
+    <div id="interior-item-bar" class="int-float-bar hidden" role="toolbar" aria-label="Selected furniture quick actions"></div>`;
 
   const grabLabel = isCampus ? 'Explore · Sun · Layers' : 'Explore · Sun · Interiors · Layers';
 

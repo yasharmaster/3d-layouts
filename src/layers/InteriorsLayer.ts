@@ -42,6 +42,11 @@ import {
   type StoredDesignsState,
 } from '../interiors/storage';
 import { DesignHistoryStack, designsAreEqual, matchHistoryShortcut } from '../interiors/history';
+import {
+  inferRoomIdAtPoint,
+  isEmptyClickDeselect,
+  projectAnchorToViewport,
+} from '../interiors/floatingToolbarMath';
 
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -87,6 +92,12 @@ export class InteriorsLayer implements Layer {
   private viewMode: 'walk' | 'orbit' = 'walk';
 
   private panel!: HTMLElement;
+  private floatingBar: HTMLElement | null = null;
+  private floatingBarSignature = '';
+  private floatingAnchorVec = new THREE.Vector3();
+  private lastFloatX = -9999;
+  private lastFloatY = -9999;
+  private emptyClickCandidate: { pointerId: number; x: number; y: number; startMs: number } | null = null;
   private designCtrl: ControlHandle<string> | null = null;
   private editToggleCtrl: ControlHandle<boolean> | null = null;
   private lightsToggleCtrl: ControlHandle<boolean> | null = null;
@@ -129,6 +140,8 @@ export class InteriorsLayer implements Layer {
     ctx.scene.add(this.rootGroup);
 
     this.panel = document.getElementById('interior-panel')!;
+    this.floatingBar = document.getElementById('interior-item-bar');
+    this.floatingBar?.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.createHiddenFileInputs();
 
     // Load shared furniture catalog & layout-specific preset designs (no-cache so deployed fixes load immediately)
@@ -267,6 +280,8 @@ export class InteriorsLayer implements Layer {
         this.visible = v;
         this.rootGroup.visible = v;
         this.syncColliders();
+        this.syncFloatingBar();
+        this.ctx.engine.invalidate();
       },
     });
 
@@ -601,6 +616,7 @@ export class InteriorsLayer implements Layer {
     document.body.classList.toggle('editing-interiors', on);
     this.ctx.bus.emit('interaction:suppressPointerLock', { source: 'interiors-edit', suppressed: on });
     if (on) {
+      this.syncRoomFromPoint(this.ctx.camera.position.x, this.ctx.camera.position.z);
       this.ctx.ui.setActiveTab('interiors', true);
     }
     if (on && document.pointerLockElement) {
@@ -612,6 +628,21 @@ export class InteriorsLayer implements Layer {
     }
     this.rebuildHelpers();
     this.renderPanel();
+    this.ctx.engine.invalidate();
+  }
+
+  private syncRoomFromPoint(x: number, z: number): void {
+    const rid = inferRoomIdAtPoint(x, z, this.ctx.data.rooms);
+    if (rid) this.selectedRoomId = rid;
+  }
+
+  deselectItem(): void {
+    if (!this.selectedUid) return;
+    this.selectedUid = null;
+    this.endDrag();
+    this.rebuildHelpers();
+    this.renderPanel();
+    this.ctx.engine.invalidate();
   }
 
   /** Snapshot current interior design state for URL sharing. */
@@ -826,7 +857,10 @@ export class InteriorsLayer implements Layer {
     this.wallGuideLine = null;
     this.liveSelectedFit = null;
 
-    if (!this.editing) return;
+    if (!this.editing) {
+      this.syncFloatingBar();
+      return;
+    }
 
     // Highlight selected item with a live fit-colored bounding box (green = clear, amber = tight/door, red = collision)
     if (this.selectedUid) {
@@ -882,6 +916,8 @@ export class InteriorsLayer implements Layer {
       line.renderOrder = 12;
       this.helpersGroup.add(line);
     }
+
+    this.syncFloatingBar();
   }
 
   private syncWallGuideGeometry(): void {
@@ -924,6 +960,102 @@ export class InteriorsLayer implements Layer {
     if (coordsEl && item) {
       coordsEl.textContent = `${formatRoomDims(item.width, item.depth, this.ctx.units)} · ${item.rotationDeg}°`;
     }
+    const floatDot = this.floatingBar?.querySelector<HTMLElement>('[data-float-dot]');
+    if (floatDot) {
+      floatDot.className = `int-float-dot is-${fit.status}`;
+    }
+    this.updateFloatingBarPosition();
+  }
+
+  private syncFloatingBar(): void {
+    const bar = this.floatingBar;
+    if (!bar) return;
+    if (!this.editing || !this.visible || !this.selectedUid) {
+      bar.classList.add('hidden');
+      this.floatingBarSignature = '';
+      this.lastFloatX = -9999;
+      this.lastFloatY = -9999;
+      return;
+    }
+
+    const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+    if (!item) {
+      bar.classList.add('hidden');
+      this.floatingBarSignature = '';
+      return;
+    }
+
+    const cat = this.catalogById.get(item.catalogId);
+    const isLSofa = cat?.model === 'l-sofa';
+    const labelText = item.label ?? stripCatalogBaseName(cat?.name ?? item.catalogId);
+    const fitStatus = this.liveSelectedFit?.status ?? 'ok';
+    const sig = `${item.uid}|${labelText}|${isLSofa ? item.chaiseSide ?? 'left' : ''}`;
+
+    if (this.floatingBarSignature !== sig) {
+      this.floatingBarSignature = sig;
+      const chaiseHtml = isLSofa
+        ? `<button type="button" class="int-float-btn" data-float-chaise title="Flip sectional chaise wing">⇄ L/R</button>`
+        : '';
+      bar.innerHTML =
+        `<span class="int-float-label" title="${this.escape(labelText)}">` +
+        `<span class="int-float-dot is-${fitStatus}" data-float-dot></span>` +
+        `${this.escape(labelText)}` +
+        `</span>` +
+        `<button type="button" class="int-float-btn" data-float-rot="-45" title="Rotate -45°">⟲ 45°</button>` +
+        `<button type="button" class="int-float-btn" data-float-rot="90" title="Rotate +90° (R)">⟳ 90°</button>` +
+        chaiseHtml +
+        `<button type="button" class="int-float-btn" data-float-dup title="Duplicate item">Copy</button>` +
+        `<button type="button" class="int-float-btn is-danger" data-float-del title="Delete item (Del)" aria-label="Delete item">🗑</button>` +
+        `<button type="button" class="int-float-btn is-muted" data-float-deselect title="Deselect (Esc)" aria-label="Deselect item">✕</button>`;
+
+      bar.querySelectorAll<HTMLButtonElement>('[data-float-rot]').forEach((b) =>
+        b.addEventListener('click', () => this.rotateSelected(Number(b.dataset.floatRot))),
+      );
+      bar.querySelector('[data-float-chaise]')?.addEventListener('click', () => this.flipSelectedChaise());
+      bar.querySelector('[data-float-dup]')?.addEventListener('click', () => this.duplicateSelected());
+      bar.querySelector('[data-float-del]')?.addEventListener('click', () => this.deleteSelected());
+      bar.querySelector('[data-float-deselect]')?.addEventListener('click', () => this.deselectItem());
+    } else {
+      const floatDot = bar.querySelector<HTMLElement>('[data-float-dot]');
+      if (floatDot) floatDot.className = `int-float-dot is-${fitStatus}`;
+    }
+
+    this.updateFloatingBarPosition();
+  }
+
+  private updateFloatingBarPosition(): void {
+    const bar = this.floatingBar;
+    if (!bar || !this.editing || !this.visible || !this.selectedUid) return;
+    const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+    if (!item) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    const cat = this.catalogById.get(item.catalogId);
+    const yBase = item.y ?? cat?.elevationM ?? 0;
+    this.floatingAnchorVec.set(item.x, yBase + item.height + 0.14, item.z);
+    this.floatingAnchorVec.project(this.ctx.camera);
+
+    const projected = projectAnchorToViewport(
+      this.floatingAnchorVec.x,
+      this.floatingAnchorVec.y,
+      this.floatingAnchorVec.z,
+      window.innerWidth,
+      window.innerHeight,
+    );
+
+    if (!projected.visible) {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    bar.classList.remove('hidden');
+    if (projected.x !== this.lastFloatX || projected.y !== this.lastFloatY) {
+      this.lastFloatX = projected.x;
+      this.lastFloatY = projected.y;
+      bar.style.transform = `translate3d(${projected.x}px, ${projected.y}px, 0) translate(-50%, -100%)`;
+    }
   }
 
   // ------------------------------------------------------------------ Interactive Editing (Mouse & Touch)
@@ -950,7 +1082,13 @@ export class InteriorsLayer implements Layer {
       this.ray.setFromCamera(getNdc(e), this.ctx.camera);
       const roots = Array.from(this.itemGroups.values());
       const hits = this.ray.intersectObjects(roots, true);
-      if (hits.length === 0) return;
+      if (hits.length === 0) {
+        this.emptyClickCandidate = this.selectedUid
+          ? { pointerId: e.pointerId, x: e.clientX, y: e.clientY, startMs: performance.now() }
+          : null;
+        return;
+      }
+      this.emptyClickCandidate = null;
 
       const uid = hits[0].object.userData.interiorUid as string | undefined;
       if (!uid) return;
@@ -958,9 +1096,11 @@ export class InteriorsLayer implements Layer {
       if (!item) return;
 
       this.selectedUid = uid;
+      this.syncRoomFromPoint(item.x, item.z);
       this.activeTab = 'item';
       this.rebuildHelpers();
       this.renderPanel();
+      this.ctx.engine.invalidate();
 
       const floorPt = rayToFloor(e);
       if (floorPt) {
@@ -1009,11 +1149,21 @@ export class InteriorsLayer implements Layer {
     });
 
     const onUp = (e: PointerEvent) => {
+      if (this.emptyClickCandidate && e.pointerId === this.emptyClickCandidate.pointerId) {
+        const cand = this.emptyClickCandidate;
+        this.emptyClickCandidate = null;
+        if (isEmptyClickDeselect(cand.x, cand.y, e.clientX, e.clientY, performance.now() - cand.startMs)) {
+          this.deselectItem();
+        }
+      }
       if (!this.dragState || e.pointerId !== this.dragState.pointerId) return;
       const moved = this.dragState.moved;
+      const draggedUid = this.dragState.uid;
       const beforeDesign = this.dragState.beforeDesign;
       this.endDrag();
       if (moved) {
+        const movedItem = this.activeDesign.items.find((i) => i.uid === draggedUid);
+        if (movedItem) this.syncRoomFromPoint(movedItem.x, movedItem.z);
         this.history.commitGesture(beforeDesign, this.activeDesign);
         this.syncHistoryButtons();
         this.persistCurrentDesign();
@@ -1024,7 +1174,10 @@ export class InteriorsLayer implements Layer {
       }
     };
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', (e) => {
+      this.emptyClickCandidate = null;
+      onUp(e);
+    });
   }
 
   private endDrag(): void {
@@ -1051,6 +1204,8 @@ export class InteriorsLayer implements Layer {
 
       if (e.code === 'KeyE' && !e.ctrlKey && !e.metaKey) {
         this.setEditing(!this.editing);
+      } else if (this.editing && this.selectedUid && e.key === 'Escape' && !document.pointerLockElement) {
+        this.deselectItem();
       } else if (this.editing && this.selectedUid && e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) {
         this.rotateSelected(45);
       } else if (this.editing && this.selectedUid && (e.code === 'Delete' || e.code === 'Backspace')) {
@@ -1096,6 +1251,7 @@ export class InteriorsLayer implements Layer {
     };
     this.activeDesign.items.push(item);
     this.selectedUid = uid;
+    this.syncRoomFromPoint(item.x, item.z);
     this.activeTab = 'item';
     this.spawnItemMesh(item);
     this.persistCurrentDesign();
@@ -1135,6 +1291,18 @@ export class InteriorsLayer implements Layer {
     this.refreshClearances();
     this.rebuildHelpers();
     this.renderPanel();
+    this.ctx.engine.invalidate();
+  }
+
+  private flipSelectedChaise(): void {
+    const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+    if (!item) return;
+    this.recordUndoBeforeMutation();
+    item.chaiseSide = item.chaiseSide === 'right' ? 'left' : 'right';
+    this.persistCurrentDesign();
+    this.rebuildSingleItem(item.uid);
+    this.renderPanel();
+    this.ctx.engine.invalidate();
   }
 
   private duplicateSelected(): void {
@@ -1554,11 +1722,20 @@ export class InteriorsLayer implements Layer {
     this.panel.querySelectorAll<HTMLButtonElement>('[data-select-uid]').forEach((b) =>
       b.addEventListener('click', () => {
         this.selectedUid = b.dataset.selectUid ?? null;
+        const picked = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+        if (picked) this.syncRoomFromPoint(picked.x, picked.z);
         this.activeTab = 'item';
         this.rebuildHelpers();
         this.renderPanel();
+        this.ctx.engine.invalidate();
       }),
     );
+  }
+
+  update(): void {
+    if (this.editing && this.visible && this.selectedUid) {
+      this.updateFloatingBarPosition();
+    }
   }
 
   private escape(s: string): string {

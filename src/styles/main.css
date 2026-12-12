@@ -1822,3 +1822,100 @@ body.hud-hidden .campus-hover-tip {
     width: auto;
   }
 }
+
+/* ---- Floating 3D On-Item Quick-Action Toolbar (#interior-item-bar) ---- */
+.int-float-bar {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 8;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 7px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.94);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.2);
+  color: var(--ink-strong);
+  font-size: 11.5px;
+  will-change: transform;
+  user-select: none;
+}
+body.hud-hidden .int-float-bar {
+  display: none !important;
+}
+.int-float-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  font-size: 11.5px;
+  max-width: 118px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 4px 0 3px;
+}
+.int-float-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #16a34a;
+}
+.int-float-dot.is-warning {
+  background: #d97706;
+}
+.int-float-dot.is-error {
+  background: #ef4444;
+}
+.int-float-btn {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  background: #ffffff;
+  color: var(--ink-strong);
+  border-radius: 999px;
+  padding: 3px 8px;
+  min-height: 26px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+.int-float-btn:hover {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+.int-float-btn.is-danger {
+  color: #b91c1c;
+  border-color: rgba(220, 38, 38, 0.25);
+  background: rgba(254, 242, 242, 0.9);
+}
+.int-float-btn.is-danger:hover {
+  background: rgba(220, 38, 38, 0.16);
+  border-color: rgba(220, 38, 38, 0.45);
+}
+.int-float-btn.is-muted {
+  border-color: transparent;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 3px 6px;
+}
+.int-float-btn.is-muted:hover {
+  background: var(--surface-hover);
+  color: var(--ink-strong);
+}
+@media (pointer: coarse) {
+  .int-float-btn {
+    min-height: 32px;
+    padding: 4px 9px;
+  }
+}

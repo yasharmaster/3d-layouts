@@ -743,6 +743,7 @@ body.hud-hidden #inspector-open-btn {
   body[data-sheet='full'] #sun-heatmap-legend,
   body[data-sheet='half'] #campus-info-card,
   body[data-sheet='full'] #campus-info-card,
+  body[data-sheet='full'] #interior-item-bar,
   body[data-sheet='half'] #walk-hint,
   body[data-sheet='full'] #walk-hint {
     opacity: 0;
