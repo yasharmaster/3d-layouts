@@ -11,6 +11,7 @@ import {
   type ShellBox,
 } from '../geometry/shell';
 import { buildExteriorFaceStrips } from '../geometry/exteriorFaces';
+import { buildArchitecturalTrim, type TrimKind } from '../geometry/architecturalTrim';
 import { ceilingHeightM, openingHeightsFor, unitFflM, type ExteriorPaletteConfig } from '../config/layoutConfig';
 
 interface OpenableDoor {
@@ -44,22 +45,58 @@ function createShellMaterials(palette?: ExteriorPaletteConfig): Record<Exclude<B
       roughness: 0.42,
       metalness: 0.55,
     }),
-    'door-leaf': new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.6 }),
-    glass: new THREE.MeshStandardMaterial({
-      color: palette ? palette.glassHighlight : 0x9fc6dd,
+    'door-leaf': new THREE.MeshStandardMaterial({ color: 0x825534, roughness: 0.52, metalness: 0.04 }),
+    glass: new THREE.MeshPhysicalMaterial({
+      color: palette ? palette.glassHighlight : 0xb4d6ea,
       transparent: true,
-      opacity: palette ? 0.2 : 0.18,
-      roughness: 0.05,
+      opacity: palette ? 0.24 : 0.22,
+      roughness: 0.04,
+      metalness: 0.04,
+      ior: 1.52,
+      reflectivity: 0.92,
+      envMapIntensity: 1.35,
       depthWrite: false,
     }),
-    'rail-glass': new THREE.MeshStandardMaterial({
-      color: palette ? palette.glassHighlight : 0x9fc6dd,
+    'rail-glass': new THREE.MeshPhysicalMaterial({
+      color: palette ? palette.glassHighlight : 0xb0d3e8,
       transparent: true,
-      opacity: palette ? 0.28 : 0.22,
+      opacity: palette ? 0.3 : 0.26,
       roughness: 0.05,
+      metalness: 0.05,
+      ior: 1.52,
+      reflectivity: 0.95,
+      envMapIntensity: 1.4,
       depthWrite: false,
     }),
-    frosted: new THREE.MeshStandardMaterial({ color: 0xe8eef2, transparent: true, opacity: 0.6, roughness: 0.6, depthWrite: false }),
+    frosted: new THREE.MeshPhysicalMaterial({
+      color: 0xeaf0f4,
+      transparent: true,
+      opacity: 0.68,
+      roughness: 0.52,
+      ior: 1.48,
+      reflectivity: 0.45,
+      envMapIntensity: 0.85,
+      depthWrite: false,
+    }),
+  };
+}
+
+function createTrimMaterials(palette?: ExteriorPaletteConfig): Record<TrimKind, THREE.Material> {
+  return {
+    skirting: new THREE.MeshStandardMaterial({ color: 0xe4ded3, roughness: 0.68, metalness: 0.02 }),
+    'door-frame': new THREE.MeshStandardMaterial({ color: 0x6e472b, roughness: 0.52, metalness: 0.05 }),
+    'door-panel': new THREE.MeshStandardMaterial({ color: 0x764c2e, roughness: 0.48, metalness: 0.05 }),
+    'door-hardware': new THREE.MeshStandardMaterial({ color: 0xc9beab, roughness: 0.26, metalness: 0.88 }),
+    'window-frame': new THREE.MeshStandardMaterial({
+      color: palette ? palette.trimDark : 0x34383d,
+      roughness: 0.36,
+      metalness: 0.68,
+    }),
+    'rail-clamp': new THREE.MeshStandardMaterial({
+      color: palette ? palette.trimDark : 0x484d53,
+      roughness: 0.34,
+      metalness: 0.75,
+    }),
   };
 }
 
@@ -157,6 +194,25 @@ export class ShellLayer implements Layer {
       else world.pickable.push(mesh);
       if (kind === 'parapet') world.hideInOrbit.push(mesh);
       this.group.add(mesh);
+    }
+
+    // ---- architectural trim: 80 mm skirting boards, timber door architraves, aluminium window/slider mullions & railing clamps
+    const trimBoxes = buildArchitecturalTrim(data, b, this.boxes);
+    if (trimBoxes.length > 0) {
+      const trimMats = createTrimMaterials(palette);
+      const trimByKind = new Map<TrimKind, THREE.BufferGeometry[]>();
+      for (const tb of trimBoxes) {
+        const tg = new THREE.BoxGeometry(tb.max[0] - tb.min[0], tb.max[1] - tb.min[1], tb.max[2] - tb.min[2]);
+        tg.translate((tb.min[0] + tb.max[0]) / 2, (tb.min[1] + tb.max[1]) / 2, (tb.min[2] + tb.max[2]) / 2);
+        (trimByKind.get(tb.kind) ?? trimByKind.set(tb.kind, []).get(tb.kind)!).push(tg);
+      }
+      for (const [kind, geos] of trimByKind) {
+        const tm = new THREE.Mesh(mergeGeometries(geos), trimMats[kind]);
+        tm.name = `shell:trim:${kind}`;
+        tm.castShadow = kind !== 'skirting';
+        tm.receiveShadow = true;
+        this.group.add(tm);
+      }
     }
 
     // ---- exterior paint cladding on exposed outer / balcony wall faces (keeps indoor room walls unchanged)
@@ -351,20 +407,32 @@ export class ShellLayer implements Layer {
     pivot.name = `shell:door-pivot:${id}`;
 
     const leafMat = this.materials['door-leaf'];
-    const handleMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.3, metalness: 0.85 });
+    const panelReliefMat = new THREE.MeshStandardMaterial({ color: 0x744a2d, roughness: 0.5, metalness: 0.04 });
+    const handleMat = new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.28, metalness: 0.88 });
 
     let leafMesh: THREE.Mesh;
+    const padSpan = Math.min(0.11, leafW * 0.16);
     if (alongX) {
       const hingeX = hingeSide === 'min' ? rect.x0 + 0.01 : rect.x1 - 0.01;
       const hingeZ = (rect.z0 + rect.z1) / 2;
       pivot.position.set(hingeX, y0, hingeZ);
       leafMesh = new THREE.Mesh(new THREE.BoxGeometry(leafW, heightM, leafT), leafMat);
       leafMesh.position.set((dir * leafW) / 2, heightM / 2, 0);
-      // Lever handles on both faces
+      // Recessed/proud panel molding + escutcheon & lever handles on both faces
+      if (leafW > 0.45 && heightM > 1.6) {
+        const pw = leafW - padSpan * 2;
+        const topPanel = new THREE.Mesh(new THREE.BoxGeometry(pw, heightM - 1.24, leafT + 0.008), panelReliefMat);
+        topPanel.position.set((dir * leafW) / 2, 1.1 + (heightM - 1.24) / 2, 0);
+        const botPanel = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.78, leafT + 0.008), panelReliefMat);
+        botPanel.position.set((dir * leafW) / 2, 0.18 + 0.39, 0);
+        pivot.add(topPanel, botPanel);
+      }
       for (const sz of [-1, 1]) {
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.045), handleMat);
-        handle.position.set(dir * (leafW - 0.12), Math.min(1.0, heightM * 0.48), sz * (leafT / 2 + 0.022));
-        pivot.add(handle);
+        const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.012, 14).rotateX(Math.PI / 2), handleMat);
+        rose.position.set(dir * (leafW - 0.095), Math.min(1.0, heightM * 0.48), sz * (leafT / 2 + 0.006));
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.022, 0.042), handleMat);
+        handle.position.set(dir * (leafW - 0.135), Math.min(1.0, heightM * 0.48), sz * (leafT / 2 + 0.024));
+        pivot.add(rose, handle);
       }
     } else {
       const hingeX = (rect.x0 + rect.x1) / 2;
@@ -372,10 +440,20 @@ export class ShellLayer implements Layer {
       pivot.position.set(hingeX, y0, hingeZ);
       leafMesh = new THREE.Mesh(new THREE.BoxGeometry(leafT, heightM, leafW), leafMat);
       leafMesh.position.set(0, heightM / 2, (dir * leafW) / 2);
+      if (leafW > 0.45 && heightM > 1.6) {
+        const pw = leafW - padSpan * 2;
+        const topPanel = new THREE.Mesh(new THREE.BoxGeometry(leafT + 0.008, heightM - 1.24, pw), panelReliefMat);
+        topPanel.position.set(0, 1.1 + (heightM - 1.24) / 2, (dir * leafW) / 2);
+        const botPanel = new THREE.Mesh(new THREE.BoxGeometry(leafT + 0.008, 0.78, pw), panelReliefMat);
+        botPanel.position.set(0, 0.18 + 0.39, (dir * leafW) / 2);
+        pivot.add(topPanel, botPanel);
+      }
       for (const sx of [-1, 1]) {
-        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.025, 0.11), handleMat);
-        handle.position.set(sx * (leafT / 2 + 0.022), Math.min(1.0, heightM * 0.48), dir * (leafW - 0.12));
-        pivot.add(handle);
+        const rose = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.012, 14).rotateZ(Math.PI / 2), handleMat);
+        rose.position.set(sx * (leafT / 2 + 0.006), Math.min(1.0, heightM * 0.48), dir * (leafW - 0.095));
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.022, 0.115), handleMat);
+        handle.position.set(sx * (leafT / 2 + 0.024), Math.min(1.0, heightM * 0.48), dir * (leafW - 0.135));
+        pivot.add(rose, handle);
       }
     }
 
