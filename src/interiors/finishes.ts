@@ -6,7 +6,8 @@ import {
   type LayoutBuildingConfig,
 } from '../config/layoutConfig';
 import { pointInPolygon } from '../geometry/collision';
-import type { FloorMaterialId, InteriorLighting, RoomFinish, WallSide } from './types';
+import { isMobileGpu } from '../ui/device';
+import type { FloorMaterialId, InteriorLighting, LightFixture, RoomFinish, WallSide } from './types';
 import { cctToHex, rectsOverlap } from './placement';
 
 export const FLOOR_MATERIAL_LABELS: Record<FloorMaterialId, string> = {
@@ -278,6 +279,70 @@ export function ceilingSurfaceYAt(
   return inSoffit ? ceilH - drop : ceilH;
 }
 
+export interface FixtureSelectionResult {
+  activeUids: Set<string>;
+  shadowUids: Set<string>;
+}
+
+/**
+ * Pure room-balanced selector choosing which interior fixtures spawn real WebGL `PointLight`s
+ * and which hero fixtures cast soft evening point-light shadows on desktop GPUs.
+ * Guarantees at least 1 active light per fixture-equipped room before allocating secondary downlights.
+ */
+export function selectActiveLightFixtures(
+  fixtures: LightFixture[],
+  opts: { mobileGpu?: boolean } = {},
+): FixtureSelectionResult {
+  const mobile = opts.mobileGpu ?? false;
+  const maxActive = mobile ? 6 : 14;
+  const maxShadows = mobile ? 0 : 2;
+
+  const activeUids = new Set<string>();
+  const shadowUids = new Set<string>();
+  if (fixtures.length === 0 || maxActive <= 0) {
+    return { activeUids, shadowUids };
+  }
+
+  const scoreFixture = (fx: LightFixture) => (fx.kind === 'pendant' ? 10000 : 0) + fx.lumens;
+  const sorted = [...fixtures].sort((a, b) => scoreFixture(b) - scoreFixture(a));
+
+  // Pass 1: guarantee 1 hero fixture per distinct room first
+  const coveredRooms = new Set<string>();
+  for (const fx of sorted) {
+    if (activeUids.size >= maxActive) break;
+    if (!coveredRooms.has(fx.roomId)) {
+      coveredRooms.add(fx.roomId);
+      activeUids.add(fx.uid);
+    }
+  }
+
+  // Pass 2: fill remaining budget with highest-output secondary fixtures
+  for (const fx of sorted) {
+    if (activeUids.size >= maxActive) break;
+    if (!activeUids.has(fx.uid)) {
+      activeUids.add(fx.uid);
+    }
+  }
+
+  // Hero shadow-casting selection on desktop GPUs (prioritise dining pendants & main living/master rooms)
+  if (maxShadows > 0) {
+    const heroRooms = new Set(['DIN', 'LIV', 'MBR']);
+    const shadowCandidates = sorted
+      .filter((fx) => activeUids.has(fx.uid))
+      .sort((a, b) => {
+        const aScore = (a.kind === 'pendant' ? 20000 : 0) + (heroRooms.has(a.roomId) ? 5000 : 0) + a.lumens;
+        const bScore = (b.kind === 'pendant' ? 20000 : 0) + (heroRooms.has(b.roomId) ? 5000 : 0) + b.lumens;
+        return bScore - aScore;
+      });
+    for (const fx of shadowCandidates) {
+      if (shadowUids.size >= maxShadows) break;
+      shadowUids.add(fx.uid);
+    }
+  }
+
+  return { activeUids, shadowUids };
+}
+
 /**
  * Build all per-room floor finishes, wall paint / accent walls, dropped gypsum false ceilings
  * with optional warm cove strips, and interior light fixtures.
@@ -287,7 +352,9 @@ export function buildFinishesAndLighting(
   finishes: Record<string, RoomFinish>,
   lighting: InteriorLighting,
   b: LayoutBuildingConfig = DEFAULT_BUILDING_CONFIG,
+  opts: { mobileGpu?: boolean } = {},
 ): FinishesBuildResult {
+  const mobile = opts.mobileGpu ?? isMobileGpu();
   const ceilH = ceilingHeightM(b);
   const group = new THREE.Group();
   group.name = 'interiors:finishes';
@@ -416,14 +483,18 @@ export function buildFinishesAndLighting(
     }
   }
 
-  // 4. Interior light fixtures (downlights, dining pendants + mobile-friendly PointLights)
+  // 4. Interior light fixtures (downlights, dining pendants + room-balanced PointLights & desktop hero shadows)
   const fixturesGroup = new THREE.Group();
   fixturesGroup.name = 'interiors:lighting';
   const bezelMat = new THREE.MeshStandardMaterial({ color: 0xe8e6e1, roughness: 0.5 });
   const brassMat = new THREE.MeshStandardMaterial({ color: 0xb89a64, roughness: 0.3, metalness: 0.78 });
   const cordMat = new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.8 });
 
+  const selection = lighting.enabled
+    ? selectActiveLightFixtures(lighting.fixtures, { mobileGpu: mobile })
+    : { activeUids: new Set<string>(), shadowUids: new Set<string>() };
   let activePointLights = 0;
+
   for (const fx of lighting.fixtures) {
     const room = roomById.get(fx.roomId);
     const fin = finishes[fx.roomId];
@@ -463,12 +534,43 @@ export function buildFinishesAndLighting(
     fixturesGroup.add(fixtureObj);
     ceilingObjects.push(fixtureObj);
 
-    if (lighting.enabled && activePointLights < 6) {
+    if (lighting.enabled && selection.activeUids.has(fx.uid)) {
       const strength = Math.max(0.2, (fx.lumens / 750) * lighting.intensity * 1.45);
-      const pl = new THREE.PointLight(hex, strength, 7.5, 1.5);
+      const pl = new THREE.PointLight(hex, strength, 8.2, 1.5);
       pl.position.set(fx.x, lightY, fx.z);
-      pl.castShadow = false; // keep mobile WebGL fast; sun directional light provides shadows
+      if (selection.shadowUids.has(fx.uid)) {
+        pl.castShadow = true;
+        pl.shadow.mapSize.set(512, 512);
+        pl.shadow.bias = -0.0015;
+        pl.shadow.normalBias = 0.025;
+        pl.shadow.radius = 2.4;
+        pl.shadow.camera.near = 0.12;
+        pl.shadow.camera.far = 8.5;
+      } else {
+        pl.castShadow = false;
+      }
       fixturesGroup.add(pl);
+      activePointLights++;
+    }
+  }
+
+  // Subtle indirect ceiling cove bounce lights on desktop GPUs for rooms with lit false-ceiling LED coves
+  if (lighting.enabled && !mobile) {
+    const maxTotalPointLights = 16;
+    for (const r of apt.rooms) {
+      if (activePointLights >= maxTotalPointLights) break;
+      const fin = finishes[r.id];
+      if (!fin?.falseCeiling?.cove || fin.falseCeiling.dropM < 0.04) continue;
+      const coveColor = new THREE.Color(fin.falseCeiling.coveColor ?? '#ffd99e');
+      const coveBounce = new THREE.PointLight(
+        coveColor.getHex(),
+        0.42 * lighting.intensity,
+        Math.max(4.5, Math.hypot(r.x1 - r.x0, r.z1 - r.z0) * 0.9),
+        1.6,
+      );
+      coveBounce.position.set((r.x0 + r.x1) / 2, ceilH - fin.falseCeiling.dropM * 0.5, (r.z0 + r.z1) / 2);
+      coveBounce.castShadow = false;
+      fixturesGroup.add(coveBounce);
       activePointLights++;
     }
   }
