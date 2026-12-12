@@ -30,6 +30,7 @@ import {
   saveStoredDesigns,
   type StoredDesignsState,
 } from '../interiors/storage';
+import { DesignHistoryStack, designsAreEqual, matchHistoryShortcut } from '../interiors/history';
 
 const FLOOR_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
@@ -77,6 +78,12 @@ export class InteriorsLayer implements Layer {
   private cctSliderCtrl: ControlHandle<number> | null = null;
   private intensitySliderCtrl: ControlHandle<number> | null = null;
   private moodButtons: { id: 'day' | 'evening' | 'night'; el: HTMLButtonElement }[] = [];
+  private history = new DesignHistoryStack(30);
+  private presetUndoBtn: HTMLButtonElement | null = null;
+  private presetRedoBtn: HTMLButtonElement | null = null;
+  private inlineDialogHost: HTMLElement | null = null;
+  private inlineNoticeHost: HTMLElement | null = null;
+  private colorGestureBefore: InteriorDesign | null = null;
   private guiState = {
     designId: 'bare-shell',
     editing: false,
@@ -87,7 +94,14 @@ export class InteriorsLayer implements Layer {
 
   // Floor-plane dragging state
   private ray = new THREE.Raycaster();
-  private dragState: { uid: string; pointerId: number; offsetX: number; offsetZ: number; moved: boolean } | null = null;
+  private dragState: {
+    uid: string;
+    pointerId: number;
+    offsetX: number;
+    offsetZ: number;
+    moved: boolean;
+    beforeDesign: InteriorDesign;
+  } | null = null;
   private fileInputJson!: HTMLInputElement;
   private fileInputGlb!: HTMLInputElement;
 
@@ -166,8 +180,12 @@ export class InteriorsLayer implements Layer {
         saveStoredDesigns(this.stored, this.ctx.config.storageKey);
         this.loadDesignById(design.id, true);
         this.rebuildDesignDropdown();
+        this.showInlineNotice(`Imported "${design.name}".`, 'ok');
       } catch (err) {
-        alert(`Could not import design JSON: ${err instanceof Error ? err.message : String(err)}`);
+        this.showInlineNotice(
+          `Could not import design JSON: ${err instanceof Error ? err.message : String(err)}`,
+          'error',
+        );
       }
     });
 
@@ -198,6 +216,9 @@ export class InteriorsLayer implements Layer {
     const builtin = this.builtins.get(id);
     const source = saved ?? builtin ?? this.builtins.get('bare-shell')!;
     this.activeDesign = cloneDesign(source);
+    this.history.clear();
+    this.colorGestureBefore = null;
+    this.clearInlineDialog();
     this.selectedUid = null;
     this.guiState.designId = this.activeDesign.id;
     this.guiState.lightsOn = this.activeDesign.lighting.enabled;
@@ -212,6 +233,7 @@ export class InteriorsLayer implements Layer {
       saveStoredDesigns(this.stored, this.ctx.config.storageKey);
     }
     this.rebuildScene();
+    this.syncHistoryButtons();
     this.renderPanel();
   }
 
@@ -246,13 +268,27 @@ export class InteriorsLayer implements Layer {
       return b;
     };
     presetActions.append(
+      makeAction('↶ Undo', () => this.performUndo()),
+      makeAction('↷ Redo', () => this.performRedo()),
       makeAction('Save as…', () => this.saveAsNewDesign()),
       makeAction('Reset', () => this.resetCurrentDesign()),
       makeAction('Export', () => this.exportDesignJson()),
       makeAction('Import', () => this.fileInputJson.click()),
       makeAction('+ .glb', () => this.fileInputGlb.click()),
     );
-    ui.getSlot('interiors-design').appendChild(presetActions);
+    this.presetUndoBtn = presetActions.children[0] as HTMLButtonElement;
+    this.presetRedoBtn = presetActions.children[1] as HTMLButtonElement;
+    this.presetUndoBtn.title = 'Undo interior change (Ctrl+Z)';
+    this.presetRedoBtn.title = 'Redo interior change (Ctrl+Y)';
+
+    this.inlineDialogHost = document.createElement('div');
+    this.inlineDialogHost.className = 'hidden';
+    this.inlineNoticeHost = document.createElement('div');
+    this.inlineNoticeHost.className = 'hidden';
+
+    const designSlot = ui.getSlot('interiors-design');
+    designSlot.append(presetActions, this.inlineDialogHost, this.inlineNoticeHost);
+    this.syncHistoryButtons();
 
     // Day / Evening / Night lighting mood segmented control
     const moodTitle = document.createElement('h2');
@@ -286,6 +322,7 @@ export class InteriorsLayer implements Layer {
       label: 'Interior lights',
       value: this.guiState.lightsOn,
       onChange: (v) => {
+        this.recordUndoBeforeMutation();
         this.guiState.lightsOn = v;
         this.activeDesign.lighting.enabled = v;
         this.persistCurrentDesign();
@@ -369,34 +406,167 @@ export class InteriorsLayer implements Layer {
     this.renderPanel();
   }
 
+  private recordUndoBeforeMutation(): void {
+    this.history.pushBeforeState(this.activeDesign);
+    this.syncHistoryButtons();
+  }
+
+  private syncHistoryButtons(): void {
+    const canU = this.history.canUndo();
+    const canR = this.history.canRedo();
+    if (this.presetUndoBtn) {
+      this.presetUndoBtn.disabled = !canU;
+      this.presetUndoBtn.title = canU ? `Undo (${this.history.undoCount()}) · Ctrl+Z` : 'Nothing to undo';
+    }
+    if (this.presetRedoBtn) {
+      this.presetRedoBtn.disabled = !canR;
+      this.presetRedoBtn.title = canR ? `Redo (${this.history.redoCount()}) · Ctrl+Y` : 'Nothing to redo';
+    }
+  }
+
+  private applyRestoredDesign(restored: InteriorDesign): void {
+    this.activeDesign = restored;
+    if (this.selectedUid && !this.activeDesign.items.some((i) => i.uid === this.selectedUid)) {
+      this.selectedUid = null;
+    }
+    this.guiState.lightsOn = this.activeDesign.lighting.enabled;
+    this.guiState.cctK = this.activeDesign.lighting.cctK;
+    this.guiState.intensity = this.activeDesign.lighting.intensity;
+    this.lightsToggleCtrl?.setValue(this.guiState.lightsOn);
+    this.cctSliderCtrl?.setValue(this.guiState.cctK);
+    this.intensitySliderCtrl?.setValue(this.guiState.intensity);
+    this.persistCurrentDesign();
+    this.rebuildScene();
+    this.syncHistoryButtons();
+    this.renderPanel();
+    this.ctx.engine.invalidate();
+  }
+
+  performUndo(): boolean {
+    const prev = this.history.undo(this.activeDesign);
+    if (!prev) return false;
+    this.applyRestoredDesign(prev);
+    return true;
+  }
+
+  performRedo(): boolean {
+    const next = this.history.redo(this.activeDesign);
+    if (!next) return false;
+    this.applyRestoredDesign(next);
+    return true;
+  }
+
+  private clearInlineDialog(): void {
+    if (!this.inlineDialogHost) return;
+    this.inlineDialogHost.innerHTML = '';
+    this.inlineDialogHost.className = 'hidden';
+  }
+
+  private showInlineNotice(message: string, kind: 'ok' | 'error'): void {
+    if (!this.inlineNoticeHost) return;
+    this.inlineNoticeHost.className = `int-inline-notice ${kind === 'error' ? 'is-error' : 'is-ok'}`;
+    this.inlineNoticeHost.innerHTML =
+      `<span>${this.escape(message)}</span>` +
+      `<button type="button" aria-label="Dismiss message" title="Dismiss">✕</button>`;
+    this.inlineNoticeHost.querySelector('button')?.addEventListener('click', () => {
+      if (this.inlineNoticeHost) {
+        this.inlineNoticeHost.innerHTML = '';
+        this.inlineNoticeHost.className = 'hidden';
+      }
+    });
+  }
+
   private saveAsNewDesign(): void {
-    const name = window.prompt('Name for the new interior design:', `${this.activeDesign.name} (copy)`);
-    if (!name || !name.trim()) return;
-    const id = `custom-${Date.now().toString(36)}`;
-    const copy = cloneDesign(this.activeDesign);
-    copy.id = id;
-    copy.name = name.trim();
-    copy.builtin = false;
-    this.stored.designs[id] = copy;
-    this.stored.activeId = id;
-    saveStoredDesigns(this.stored, this.ctx.config.storageKey);
-    this.loadDesignById(id, true);
-    this.rebuildDesignDropdown();
+    if (!this.inlineDialogHost) return;
+    const defaultName = `${this.activeDesign.name} (copy)`;
+    this.inlineDialogHost.className = 'int-inline-dialog';
+    this.inlineDialogHost.innerHTML =
+      `<div>Save current layout as a new preset:</div>` +
+      `<div class="int-inline-dialog-row">` +
+      `<input type="text" data-save-as-input value="${this.escape(defaultName)}" aria-label="New interior design name" />` +
+      `<button type="button" class="ins-btn is-primary" data-save-as-confirm>Save</button>` +
+      `<button type="button" class="ins-btn is-subtle" data-save-as-cancel>Cancel</button>` +
+      `</div>`;
+
+    const input = this.inlineDialogHost.querySelector<HTMLInputElement>('[data-save-as-input]');
+    const commit = () => {
+      const name = input?.value.trim();
+      if (!name) return;
+      const id = `custom-${Date.now().toString(36)}`;
+      const copy = cloneDesign(this.activeDesign);
+      copy.id = id;
+      copy.name = name;
+      copy.builtin = false;
+      this.stored.designs[id] = copy;
+      this.stored.activeId = id;
+      saveStoredDesigns(this.stored, this.ctx.config.storageKey);
+      this.clearInlineDialog();
+      this.loadDesignById(id, true);
+      this.rebuildDesignDropdown();
+      this.showInlineNotice(`Saved "${name}".`, 'ok');
+    };
+
+    this.inlineDialogHost.querySelector('[data-save-as-confirm]')?.addEventListener('click', commit);
+    this.inlineDialogHost.querySelector('[data-save-as-cancel]')?.addEventListener('click', () => this.clearInlineDialog());
+    input?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        this.clearInlineDialog();
+      }
+    });
+    input?.focus();
+    input?.select();
   }
 
   private resetCurrentDesign(): void {
     const builtin = this.builtins.get(this.activeDesign.id);
     if (builtin) {
-      delete this.stored.designs[this.activeDesign.id];
-      saveStoredDesigns(this.stored, this.ctx.config.storageKey);
-      this.loadDesignById(this.activeDesign.id, true);
-    } else if (window.confirm(`Delete custom design "${this.activeDesign.name}"?`)) {
+      if (designsAreEqual(this.activeDesign, builtin)) {
+        this.showInlineNotice(`"${builtin.name}" is already at factory defaults.`, 'ok');
+        return;
+      }
+      if (!this.inlineDialogHost) return;
+      this.inlineDialogHost.className = 'int-inline-dialog';
+      this.inlineDialogHost.innerHTML =
+        `<div>Reset <strong>${this.escape(builtin.name)}</strong> to factory preset? (You can Undo)</div>` +
+        `<div class="int-inline-dialog-row">` +
+        `<button type="button" class="ins-btn is-primary" data-reset-confirm>Reset preset</button>` +
+        `<button type="button" class="ins-btn is-subtle" data-reset-cancel>Cancel</button>` +
+        `</div>`;
+      this.inlineDialogHost.querySelector('[data-reset-confirm]')?.addEventListener('click', () => {
+        this.recordUndoBeforeMutation();
+        delete this.stored.designs[this.activeDesign.id];
+        saveStoredDesigns(this.stored, this.ctx.config.storageKey);
+        this.clearInlineDialog();
+        this.applyRestoredDesign(cloneDesign(builtin));
+        this.showInlineNotice(`Reset "${builtin.name}" (press Undo to restore).`, 'ok');
+      });
+      this.inlineDialogHost.querySelector('[data-reset-cancel]')?.addEventListener('click', () => this.clearInlineDialog());
+      return;
+    }
+
+    if (!this.inlineDialogHost) return;
+    const customName = this.activeDesign.name;
+    this.inlineDialogHost.className = 'int-inline-dialog is-danger';
+    this.inlineDialogHost.innerHTML =
+      `<div>Delete custom design <strong>${this.escape(customName)}</strong>?</div>` +
+      `<div class="int-inline-dialog-row">` +
+      `<button type="button" class="ins-btn is-primary" data-del-design-confirm>Delete</button>` +
+      `<button type="button" class="ins-btn is-subtle" data-del-design-cancel>Cancel</button>` +
+      `</div>`;
+    this.inlineDialogHost.querySelector('[data-del-design-confirm]')?.addEventListener('click', () => {
       delete this.stored.designs[this.activeDesign.id];
       this.stored.activeId = 'bare-shell';
       saveStoredDesigns(this.stored, this.ctx.config.storageKey);
+      this.clearInlineDialog();
       this.loadDesignById('bare-shell', true);
       this.rebuildDesignDropdown();
-    }
+      this.showInlineNotice(`Deleted "${customName}".`, 'ok');
+    });
+    this.inlineDialogHost.querySelector('[data-del-design-cancel]')?.addEventListener('click', () => this.clearInlineDialog());
   }
 
   private exportDesignJson(): void {
@@ -720,6 +890,7 @@ export class InteriorsLayer implements Layer {
           offsetX: item.x - floorPt.x,
           offsetZ: item.z - floorPt.z,
           moved: false,
+          beforeDesign: cloneDesign(this.activeDesign),
         };
         this.ctx.bus.emit('interaction:lock', { locked: true });
       }
@@ -758,8 +929,11 @@ export class InteriorsLayer implements Layer {
     const onUp = (e: PointerEvent) => {
       if (!this.dragState || e.pointerId !== this.dragState.pointerId) return;
       const moved = this.dragState.moved;
+      const beforeDesign = this.dragState.beforeDesign;
       this.endDrag();
       if (moved) {
+        this.history.commitGesture(beforeDesign, this.activeDesign);
+        this.syncHistoryButtons();
         this.persistCurrentDesign();
         this.syncColliders();
         this.refreshClearances();
@@ -781,9 +955,21 @@ export class InteriorsLayer implements Layer {
     window.addEventListener('keydown', (e) => {
       const tag = (e.target as HTMLElement)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      if (e.code === 'KeyE') {
+
+      const histAction = matchHistoryShortcut(e);
+      if (histAction && this.visible) {
+        const panelOpen = Boolean(document.querySelector('[data-ins-panel="interiors"]:not(.hidden)'));
+        if (this.editing || panelOpen) {
+          e.preventDefault();
+          if (histAction === 'undo') this.performUndo();
+          else this.performRedo();
+          return;
+        }
+      }
+
+      if (e.code === 'KeyE' && !e.ctrlKey && !e.metaKey) {
         this.setEditing(!this.editing);
-      } else if (this.editing && this.selectedUid && e.code === 'KeyR') {
+      } else if (this.editing && this.selectedUid && e.code === 'KeyR' && !e.ctrlKey && !e.metaKey) {
         this.rotateSelected(45);
       } else if (this.editing && this.selectedUid && (e.code === 'Delete' || e.code === 'Backspace')) {
         this.deleteSelected();
@@ -808,6 +994,7 @@ export class InteriorsLayer implements Layer {
   private addCatalogItem(catalogId: string, customLabel?: string, glbUrl?: string): void {
     const cat = this.catalogById.get(catalogId);
     if (!cat) return;
+    this.recordUndoBeforeMutation();
     const pos = this.findRoomForCamera();
     const uid = `it-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
     const item: PlacedItem = {
@@ -839,6 +1026,7 @@ export class InteriorsLayer implements Layer {
   private nudgeSelected(dx: number, dz: number): void {
     const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
     if (!item) return;
+    this.recordUndoBeforeMutation();
     item.x = Number((item.x + dx).toFixed(3));
     item.z = Number((item.z + dz).toFixed(3));
     const grp = this.itemGroups.get(item.uid);
@@ -856,6 +1044,7 @@ export class InteriorsLayer implements Layer {
   private rotateSelected(deltaDeg: number): void {
     const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
     if (!item) return;
+    this.recordUndoBeforeMutation();
     item.rotationDeg = (((item.rotationDeg + deltaDeg) % 360) + 360) % 360;
     const grp = this.itemGroups.get(item.uid);
     if (grp) grp.rotation.y = -THREE.MathUtils.degToRad(item.rotationDeg);
@@ -869,6 +1058,7 @@ export class InteriorsLayer implements Layer {
   private duplicateSelected(): void {
     const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
     if (!item) return;
+    this.recordUndoBeforeMutation();
     const copy: PlacedItem = {
       ...item,
       uid: `it-${Date.now().toString(36)}`,
@@ -889,6 +1079,7 @@ export class InteriorsLayer implements Layer {
     if (!this.selectedUid) return;
     const idx = this.activeDesign.items.findIndex((i) => i.uid === this.selectedUid);
     if (idx < 0) return;
+    this.recordUndoBeforeMutation();
     const [removed] = this.activeDesign.items.splice(idx, 1);
     const old = this.itemGroups.get(removed.uid);
     if (old) {
@@ -924,9 +1115,18 @@ export class InteriorsLayer implements Layer {
           ? this.renderFinishesTab()
           : this.renderClearancesTab();
 
+    const canU = this.history.canUndo();
+    const canR = this.history.canRedo();
+    const undoTitle = canU ? `Undo (${this.history.undoCount()}) · Ctrl+Z` : 'Nothing to undo';
+    const redoTitle = canR ? `Redo (${this.history.redoCount()}) · Ctrl+Y` : 'Nothing to redo';
+
     this.panel.innerHTML =
       `<div class="int-head">` +
       `<span class="int-title">${this.escape(this.activeDesign.name)}</span>` +
+      `<span class="int-hist-group">` +
+      `<button type="button" class="int-hist-btn" data-int-undo ${canU ? '' : 'disabled'} title="${undoTitle}" aria-label="Undo">↶</button>` +
+      `<button type="button" class="int-hist-btn" data-int-redo ${canR ? '' : 'disabled'} title="${redoTitle}" aria-label="Redo">↷</button>` +
+      `</span>` +
       `<button type="button" class="int-badge ${badgeClass}" data-tab="clearances">${badgeText}</button>` +
       `<button type="button" class="int-close" data-int-close title="Close editor">✕</button>` +
       `</div>` +
@@ -1061,6 +1261,8 @@ export class InteriorsLayer implements Layer {
 
   private wirePanelEvents(): void {
     this.panel.querySelector('[data-int-close]')?.addEventListener('click', () => this.setEditing(false));
+    this.panel.querySelector('[data-int-undo]')?.addEventListener('click', () => this.performUndo());
+    this.panel.querySelector('[data-int-redo]')?.addEventListener('click', () => this.performRedo());
     this.panel.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) =>
       b.addEventListener('click', () => {
         this.activeTab = b.dataset.tab as 'item' | 'finishes' | 'clearances';
@@ -1094,22 +1296,39 @@ export class InteriorsLayer implements Layer {
         const parsed = Number(inp.value);
         const metres = Number.isFinite(parsed) && parsed > 0 ? editableDimToMetres(parsed, this.ctx.units) : item[key];
         const val = Math.max(key === 'depth' ? 0.04 : 0.1, metres);
+        this.recordUndoBeforeMutation();
         item[key] = Number(val.toFixed(3));
         this.persistCurrentDesign();
         this.rebuildSingleItem(item.uid);
         this.renderPanel();
       }),
     );
-    this.panel.querySelectorAll<HTMLInputElement>('[data-col]').forEach((inp) =>
+    const bindColorUndo = (inp: HTMLInputElement, applyValue: (val: string) => void) => {
       inp.addEventListener('input', () => {
+        if (!this.colorGestureBefore) {
+          this.colorGestureBefore = cloneDesign(this.activeDesign);
+        }
+        applyValue(inp.value);
+      });
+      inp.addEventListener('change', () => {
+        if (this.colorGestureBefore) {
+          this.history.commitGesture(this.colorGestureBefore, this.activeDesign);
+          this.colorGestureBefore = null;
+          this.syncHistoryButtons();
+          this.renderPanel();
+        }
+      });
+    };
+    this.panel.querySelectorAll<HTMLInputElement>('[data-col]').forEach((inp) => {
+      bindColorUndo(inp, (val) => {
         const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
         if (!item) return;
         const key = inp.dataset.col as 'color' | 'secondaryColor';
-        item[key] = inp.value;
+        item[key] = val;
         this.persistCurrentDesign();
         this.rebuildSingleItem(item.uid);
-      }),
-    );
+      });
+    });
     this.panel.querySelector('[data-dup]')?.addEventListener('click', () => this.duplicateSelected());
     this.panel.querySelector('[data-del]')?.addEventListener('click', () => this.deleteSelected());
 
@@ -1127,33 +1346,45 @@ export class InteriorsLayer implements Layer {
       this.renderPanel();
     });
     this.panel.querySelector<HTMLSelectElement>('[data-fin-floor]')?.addEventListener('change', (e) => {
+      this.recordUndoBeforeMutation();
       ensureRoomFinish().floor = (e.target as HTMLSelectElement).value as FloorMaterialId;
       commitFinish();
+      this.renderPanel();
     });
-    this.panel.querySelector<HTMLInputElement>('[data-fin-wall]')?.addEventListener('input', (e) => {
-      ensureRoomFinish().wallColor = (e.target as HTMLInputElement).value;
-      commitFinish();
-    });
+    const wallInp = this.panel.querySelector<HTMLInputElement>('[data-fin-wall]');
+    if (wallInp) {
+      bindColorUndo(wallInp, (val) => {
+        ensureRoomFinish().wallColor = val;
+        commitFinish();
+      });
+    }
     this.panel.querySelector('[data-fin-wall-reset]')?.addEventListener('click', () => {
+      this.recordUndoBeforeMutation();
       delete ensureRoomFinish().wallColor;
       commitFinish();
       this.renderPanel();
     });
     this.panel.querySelector<HTMLSelectElement>('[data-fin-accent-side]')?.addEventListener('change', (e) => {
+      this.recordUndoBeforeMutation();
       const side = (e.target as HTMLSelectElement).value as WallSide | '';
       const fin = ensureRoomFinish();
       if (!side) delete fin.accentWall;
       else fin.accentWall = { side, color: fin.accentWall?.color ?? '#8e9e8b' };
       commitFinish();
+      this.renderPanel();
     });
-    this.panel.querySelector<HTMLInputElement>('[data-fin-accent-col]')?.addEventListener('input', (e) => {
-      const fin = ensureRoomFinish();
-      if (fin.accentWall) {
-        fin.accentWall.color = (e.target as HTMLInputElement).value;
-        commitFinish();
-      }
-    });
+    const accentColInp = this.panel.querySelector<HTMLInputElement>('[data-fin-accent-col]');
+    if (accentColInp) {
+      bindColorUndo(accentColInp, (val) => {
+        const fin = ensureRoomFinish();
+        if (fin.accentWall) {
+          fin.accentWall.color = val;
+          commitFinish();
+        }
+      });
+    }
     this.panel.querySelector<HTMLInputElement>('[data-fin-fc]')?.addEventListener('change', (e) => {
+      this.recordUndoBeforeMutation();
       const fin = ensureRoomFinish();
       if ((e.target as HTMLInputElement).checked) {
         fin.falseCeiling = { dropM: 0.14, cove: false, coveColor: '#ffdca8' };
@@ -1164,20 +1395,25 @@ export class InteriorsLayer implements Layer {
       this.renderPanel();
     });
     this.panel.querySelector<HTMLInputElement>('[data-fin-cove]')?.addEventListener('change', (e) => {
+      this.recordUndoBeforeMutation();
       const fin = ensureRoomFinish();
       fin.falseCeiling ??= { dropM: 0.14, cove: false, coveColor: '#ffdca8' };
       fin.falseCeiling.cove = (e.target as HTMLInputElement).checked;
       commitFinish();
       this.renderPanel();
     });
-    this.panel.querySelector<HTMLInputElement>('[data-fin-cove-col]')?.addEventListener('input', (e) => {
-      const fin = ensureRoomFinish();
-      if (fin.falseCeiling) {
-        fin.falseCeiling.coveColor = (e.target as HTMLInputElement).value;
-        commitFinish();
-      }
-    });
+    const coveColInp = this.panel.querySelector<HTMLInputElement>('[data-fin-cove-col]');
+    if (coveColInp) {
+      bindColorUndo(coveColInp, (val) => {
+        const fin = ensureRoomFinish();
+        if (fin.falseCeiling) {
+          fin.falseCeiling.coveColor = val;
+          commitFinish();
+        }
+      });
+    }
     this.panel.querySelector<HTMLInputElement>('[data-lit-on]')?.addEventListener('change', (e) => {
+      this.recordUndoBeforeMutation();
       const on = (e.target as HTMLInputElement).checked;
       this.activeDesign.lighting.enabled = on;
       this.guiState.lightsOn = on;
@@ -1186,6 +1422,7 @@ export class InteriorsLayer implements Layer {
         if (sch) this.activeDesign.lighting.fixtures = cloneDesign(sch).lighting.fixtures;
       }
       commitFinish();
+      this.renderPanel();
     });
     this.panel.querySelectorAll<HTMLButtonElement>('[data-time]').forEach((b) =>
       b.addEventListener('click', () => {
