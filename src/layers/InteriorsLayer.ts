@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Layer, LayerContext } from '../core/Layer';
 import type { ControlHandle } from '../ui/InspectorUI';
-import { rectCenter } from '../core/types';
+import type { Room } from '../core/types';
 import type {
   CatalogItem,
   ClearanceWarning,
@@ -16,9 +16,20 @@ import { checkClearances, itemColliderRects, itemFootprint, snapPosition } from 
 import {
   editableDimToMetres,
   formatRoomDims,
-  localizeCatalogItemName,
   metresToEditableDim,
 } from '../ui/units';
+import {
+  CATALOG_FILTER_TABS,
+  FIT_COLOR_OK,
+  evaluateItemLiveFit,
+  filterCatalogItems,
+  findSmartSpawnPosition,
+  formatCatalogCardDims,
+  renderCatalogItemSvg,
+  stripCatalogBaseName,
+  type CatalogFilterKey,
+  type LiveFitEvaluation,
+} from '../interiors/catalogUi';
 import { buildProceduralItem, disposeObjectTree } from '../interiors/builders';
 import { buildFinishesAndLighting, FLOOR_MATERIAL_LABELS } from '../interiors/finishes';
 import { loadNormalizedGlb } from '../interiors/gltfLoader';
@@ -51,6 +62,9 @@ export class InteriorsLayer implements Layer {
   private finishesGroup: THREE.Group | null = null;
   private helpersGroup = new THREE.Group();
   private selectionBox: THREE.BoxHelper | null = null;
+  private wallGuideLine: THREE.Line | null = null;
+  private liveSelectedFit: LiveFitEvaluation | null = null;
+  private lastLiveFitEvalMs = 0;
 
   private catalog: CatalogItem[] = [];
   private catalogById = new Map<string, CatalogItem>();
@@ -68,6 +82,7 @@ export class InteriorsLayer implements Layer {
   private snapEnabled = true;
   private selectedUid: string | null = null;
   private selectedRoomId = 'LIV';
+  private catalogFilter: CatalogFilterKey = 'all';
   private activeTab: 'item' | 'finishes' | 'clearances' = 'item';
   private viewMode: 'walk' | 'orbit' = 'walk';
 
@@ -808,15 +823,38 @@ export class InteriorsLayer implements Layer {
       disposeObjectTree(ch);
     }
     this.selectionBox = null;
+    this.wallGuideLine = null;
+    this.liveSelectedFit = null;
 
     if (!this.editing) return;
 
-    // Highlight selected item with an amber bounding box
+    // Highlight selected item with a live fit-colored bounding box (green = clear, amber = tight/door, red = collision)
     if (this.selectedUid) {
       const grp = this.itemGroups.get(this.selectedUid);
       if (grp) {
-        this.selectionBox = new THREE.BoxHelper(grp, 0xf59e0b);
+        this.liveSelectedFit = evaluateItemLiveFit(
+          this.selectedUid,
+          this.activeDesign.items,
+          this.catalogById,
+          this.ctx.data,
+          this.ctx.units,
+        );
+        const boxColor = this.liveSelectedFit?.boxHex ?? FIT_COLOR_OK;
+        this.selectionBox = new THREE.BoxHelper(grp, boxColor);
         this.helpersGroup.add(this.selectionBox);
+
+        const guideGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(0, 0.03, 0),
+          new THREE.Vector3(0, 0.03, 0),
+        ]);
+        this.wallGuideLine = new THREE.Line(
+          guideGeo,
+          new THREE.LineBasicMaterial({ color: boxColor, depthTest: false }),
+        );
+        this.wallGuideLine.renderOrder = 13;
+        this.wallGuideLine.visible = false;
+        this.helpersGroup.add(this.wallGuideLine);
+        this.syncWallGuideGeometry();
       }
     }
 
@@ -843,6 +881,48 @@ export class InteriorsLayer implements Layer {
       );
       line.renderOrder = 12;
       this.helpersGroup.add(line);
+    }
+  }
+
+  private syncWallGuideGeometry(): void {
+    if (!this.wallGuideLine) return;
+    const guide = this.liveSelectedFit?.wallGuide;
+    if (!guide || guide.distanceM <= 0.03) {
+      this.wallGuideLine.visible = false;
+      return;
+    }
+    const pos = this.wallGuideLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+    pos.setXYZ(0, guide.from[0], 0.03, guide.from[1]);
+    pos.setXYZ(1, guide.to[0], 0.03, guide.to[1]);
+    pos.needsUpdate = true;
+    const mat = this.wallGuideLine.material as THREE.LineBasicMaterial;
+    mat.color.setHex(this.liveSelectedFit?.boxHex ?? FIT_COLOR_OK);
+    this.wallGuideLine.visible = true;
+  }
+
+  private updateLiveDragFeedback(uid: string): void {
+    const now = performance.now();
+    if (now - this.lastLiveFitEvalMs < 32) return;
+    this.lastLiveFitEvalMs = now;
+
+    const fit = evaluateItemLiveFit(uid, this.activeDesign.items, this.catalogById, this.ctx.data, this.ctx.units);
+    this.liveSelectedFit = fit;
+    if (!fit) return;
+
+    if (this.selectionBox) {
+      (this.selectionBox.material as THREE.LineBasicMaterial).color.setHex(fit.boxHex);
+    }
+    this.syncWallGuideGeometry();
+
+    const pill = this.panel.querySelector<HTMLElement>('[data-live-fit-pill]');
+    if (pill) {
+      pill.className = `int-live-fit is-${fit.status}`;
+      pill.textContent = fit.summary;
+    }
+    const coordsEl = this.panel.querySelector<HTMLElement>('[data-selected-dims]');
+    const item = this.activeDesign.items.find((i) => i.uid === uid);
+    if (coordsEl && item) {
+      coordsEl.textContent = `${formatRoomDims(item.width, item.depth, this.ctx.units)} · ${item.rotationDeg}°`;
     }
   }
 
@@ -923,6 +1003,8 @@ export class InteriorsLayer implements Layer {
           grp.position.z = nz;
           this.selectionBox?.update();
         }
+        this.updateLiveDragFeedback(item.uid);
+        this.ctx.engine.invalidate();
       }
     });
 
@@ -979,28 +1061,28 @@ export class InteriorsLayer implements Layer {
 
   // ------------------------------------------------------------------ Item Mutations
 
-  private findRoomForCamera(): { x: number; z: number } {
+  private findTargetRoomForPlacement(): Room {
     const cam = this.ctx.camera.position;
-    const room = this.ctx.data.rooms.find((r) => cam.x >= r.x0 && cam.x <= r.x1 && cam.z >= r.z0 && cam.z <= r.z1);
-    if (room) {
-      const [cx, cz] = rectCenter(room);
-      return { x: Number(cx.toFixed(2)), z: Number(cz.toFixed(2)) };
-    }
-    const fallback = this.ctx.data.rooms.find((r) => r.id === this.selectedRoomId) ?? this.ctx.data.rooms.find((r) => r.id === 'LIV')!;
-    const [cx, cz] = rectCenter(fallback);
-    return { x: Number(cx.toFixed(2)), z: Number(cz.toFixed(2)) };
+    const camRoom = this.ctx.data.rooms.find((r) => cam.x >= r.x0 && cam.x <= r.x1 && cam.z >= r.z0 && cam.z <= r.z1);
+    if (camRoom) return camRoom;
+    return (
+      this.ctx.data.rooms.find((r) => r.id === this.selectedRoomId) ??
+      this.ctx.data.rooms.find((r) => r.id === 'LIV') ??
+      this.ctx.data.rooms[0]
+    );
   }
 
   private addCatalogItem(catalogId: string, customLabel?: string, glbUrl?: string): void {
     const cat = this.catalogById.get(catalogId);
     if (!cat) return;
     this.recordUndoBeforeMutation();
-    const pos = this.findRoomForCamera();
+    const room = this.findTargetRoomForPlacement();
+    const pos = findSmartSpawnPosition(cat, room, this.activeDesign.items, this.catalogById, this.ctx.data);
     const uid = `it-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`;
     const item: PlacedItem = {
       uid,
       catalogId: cat.id,
-      label: customLabel ?? cat.name.replace(/\s*\(.*\)$/, ''),
+      label: customLabel ?? stripCatalogBaseName(cat.name),
       x: pos.x,
       z: pos.z,
       y: cat.elevationM,
@@ -1154,15 +1236,48 @@ export class InteriorsLayer implements Layer {
     const nudgeHint = isImp ? '2″ (5 cm)' : '5 cm';
     const snapText = isImp ? 'Snap 2″ grid &amp; walls' : 'Snap 5 cm grid &amp; walls';
 
-    const catOpts = this.catalog
-      .filter((c) => c.id !== 'custom-glb')
-      .map((c) => `<option value="${c.id}">${this.escape(localizeCatalogItemName(c.name, c.size, units))}</option>`)
-      .join('');
+    const totalStandard = filterCatalogItems(this.catalog, 'all').length;
+    const catPillsHtml =
+      `<div class="int-cat-pills" role="group" aria-label="Furniture categories">` +
+      CATALOG_FILTER_TABS.map((t) => {
+        const active = this.catalogFilter === t.key;
+        const lbl = t.key === 'all' ? `All (${totalStandard})` : t.label;
+        return `<button type="button" class="int-cat-pill${active ? ' is-active' : ''}" data-cat-filter="${t.key}" aria-pressed="${active}">${this.escape(lbl)}</button>`;
+      }).join('') +
+      `<button type="button" class="int-cat-pill" data-glb title="Import local .glb or .gltf model">+ .glb</button>` +
+      `</div>`;
+
+    const visibleCatalog = filterCatalogItems(this.catalog, this.catalogFilter);
+    const catGridHtml =
+      `<div class="int-cat-grid" role="list" aria-label="Furniture catalog">` +
+      visibleCatalog
+        .map((c) => {
+          const shortName = stripCatalogBaseName(c.name);
+          const dims = formatCatalogCardDims(c, units);
+          return (
+            `<button type="button" class="int-cat-card" role="listitem" data-add-cat="${c.id}" title="Place ${this.escape(shortName)} (${this.escape(dims)})">` +
+            `<span class="int-cat-svg">${renderCatalogItemSvg(c)}</span>` +
+            `<span class="int-cat-name">${this.escape(shortName)}</span>` +
+            `<span class="int-cat-dims">${this.escape(dims)}</span>` +
+            `</button>`
+          );
+        })
+        .join('') +
+      `</div>`;
 
     const item = this.activeDesign.items.find((i) => i.uid === this.selectedUid);
+    const fit =
+      item &&
+      (this.liveSelectedFit ??
+        evaluateItemLiveFit(item.uid, this.activeDesign.items, this.catalogById, this.ctx.data, units));
+    const fitHtml = fit
+      ? `<div class="int-live-fit is-${fit.status}" data-live-fit-pill>${this.escape(fit.summary)}</div>`
+      : '';
+
     const selHtml = item
       ? `<div class="int-sel">` +
-        `<div class="int-row"><strong>${this.escape(item.label ?? item.catalogId)}</strong><span class="int-coords">${formatRoomDims(item.width, item.depth, units)} · ${item.rotationDeg}°</span></div>` +
+        `<div class="int-row"><strong>${this.escape(item.label ?? item.catalogId)}</strong><span class="int-coords" data-selected-dims>${formatRoomDims(item.width, item.depth, units)} · ${item.rotationDeg}°</span></div>` +
+        fitHtml +
         `<div class="int-row int-btn-row">` +
         `<button type="button" data-nudge="-0.05,0" title="West ${nudgeHint}">←</button>` +
         `<button type="button" data-nudge="0,-0.05" title="North ${nudgeHint}">↑</button>` +
@@ -1184,14 +1299,11 @@ export class InteriorsLayer implements Layer {
         `<button type="button" class="danger" data-del>Delete</button>` +
         `</div>` +
         `</div>`
-      : `<div class="int-hint">Tap or click any furniture item in 3D to select, drag to move (${nudgeHint} grid + wall snap), or add an item above.</div>`;
+      : `<div class="int-hint">Tap a card above to place furniture, or tap any item in 3D to drag (${nudgeHint} grid + live fit highlight).</div>`;
 
     return (
-      `<div class="int-row">` +
-      `<select id="int-add-sel">${catOpts}</select>` +
-      `<button type="button" class="primary" data-add>+ Place</button>` +
-      `<button type="button" data-glb title="Import local .glb or .gltf model">.glb</button>` +
-      `</div>` +
+      catPillsHtml +
+      catGridHtml +
       `<div class="int-row"><label class="int-chk"><input type="checkbox" ${this.snapEnabled ? 'checked' : ''} data-snap /> ${snapText}</label></div>` +
       selHtml
     );
@@ -1270,11 +1382,18 @@ export class InteriorsLayer implements Layer {
       }),
     );
 
-    // Item tab actions
-    this.panel.querySelector('[data-add]')?.addEventListener('click', () => {
-      const sel = this.panel.querySelector<HTMLSelectElement>('#int-add-sel');
-      if (sel) this.addCatalogItem(sel.value);
-    });
+    // Item tab actions: visual category pills & 1-click catalog cards
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-cat-filter]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.catalogFilter = (b.dataset.catFilter as CatalogFilterKey) || 'all';
+        this.renderPanel();
+      }),
+    );
+    this.panel.querySelectorAll<HTMLButtonElement>('[data-add-cat]').forEach((b) =>
+      b.addEventListener('click', () => {
+        if (b.dataset.addCat) this.addCatalogItem(b.dataset.addCat);
+      }),
+    );
     this.panel.querySelector('[data-glb]')?.addEventListener('click', () => this.fileInputGlb.click());
     this.panel.querySelector<HTMLInputElement>('[data-snap]')?.addEventListener('change', (e) => {
       this.snapEnabled = (e.target as HTMLInputElement).checked;
