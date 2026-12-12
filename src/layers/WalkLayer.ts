@@ -12,10 +12,16 @@ import {
   type CanvasPointerDown,
 } from '../ui/walkLookState';
 import {
+  DEFAULT_ORBIT_FOV_DEG,
   clampOrbitDistance,
   computeCompassSnap,
   computeDefaultOrbitFrame,
+  computeTelephotoTopFrame,
   computeTopViewFrame,
+  dollyZoomScale,
+  effectivePerspectiveDistance,
+  isOverheadTopPose,
+  rescaleCameraOffsetForFov,
 } from '../ui/viewControlsMath';
 import {
   CameraTweenRunner,
@@ -148,10 +154,6 @@ export class WalkLayer implements Layer {
       if (!this.orbitHintDismissed) {
         this.orbitHintDismissed = true;
         this.syncWalkHint();
-      }
-      if (this.isTopView) {
-        this.isTopView = false;
-        this.syncModeUi();
       }
     });
     dom.addEventListener(
@@ -305,7 +307,7 @@ export class WalkLayer implements Layer {
         this.switchToOrbitStateOnly();
       }
       this.isCampusView = true;
-      this.transitionOrbitTo(position, target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized);
+      this.transitionOrbitTo(position, target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized, DEFAULT_ORBIT_FOV_DEG);
       this.syncModeUi();
     });
     bus.on('interaction:lock', ({ locked }) => {
@@ -344,11 +346,37 @@ export class WalkLayer implements Layer {
     });
   }
 
+  private syncOrbitDistanceBounds(fovDeg: number): void {
+    const s = Math.max(1, dollyZoomScale(DEFAULT_ORBIT_FOV_DEG, fovDeg));
+    this.orbit.minDistance = 1.5 * s;
+    this.orbit.maxDistance = 900 * s;
+  }
+
+  private exitTopViewOnTiltIfNeeded(): void {
+    if (!this.isTopView || this.mode !== 'orbit' || this.tween.isActive()) return;
+    const cam = this.ctx.camera;
+    const pos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+    const tgt: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    if (isOverheadTopPose(pos, tgt)) return;
+
+    this.isTopView = false;
+    if (Math.abs(cam.fov - DEFAULT_ORBIT_FOV_DEG) > 0.5) {
+      const rescaled = rescaleCameraOffsetForFov(pos, tgt, cam.fov, DEFAULT_ORBIT_FOV_DEG);
+      cam.position.set(...rescaled);
+      cam.fov = DEFAULT_ORBIT_FOV_DEG;
+      cam.updateProjectionMatrix();
+    }
+    this.syncOrbitDistanceBounds(DEFAULT_ORBIT_FOV_DEG);
+    this.orbit.update();
+    this.syncModeUi();
+  }
+
   private cancelTween(): void {
     if (!this.tween.isActive()) return;
     this.tween.cancel();
     this.syncHideInOrbitVisibility(this.mode === 'walk');
     if (this.mode === 'orbit') {
+      this.syncOrbitDistanceBounds(this.ctx.camera.fov);
       this.orbit.update();
     }
   }
@@ -370,6 +398,8 @@ export class WalkLayer implements Layer {
     const fromTarget = this.currentOrbitTargetForTransition();
     this.syncHideInOrbitVisibility(false);
     this.orbit.enabled = !this.interactionLocked;
+    // Accommodate the wider distance scale across both start and destination FOVs during motion
+    this.syncOrbitDistanceBounds(Math.min(cam.fov, targetFov));
 
     if (!animate) {
       this.tween.cancel();
@@ -377,12 +407,14 @@ export class WalkLayer implements Layer {
         cam.fov = targetFov;
         cam.updateProjectionMatrix();
       }
+      this.syncOrbitDistanceBounds(targetFov);
       this.orbit.target.set(...toTarget);
       cam.position.set(...toPos);
       this.orbit.update();
       return;
     }
 
+    const fovChanging = Math.abs(cam.fov - targetFov) > 0.5;
     const immediate = this.tween.start({
       kind: 'orbit',
       durationMs,
@@ -392,7 +424,7 @@ export class WalkLayer implements Layer {
       toTarget,
       fromFov: cam.fov,
       toFov: targetFov,
-      arcLiftM: computeFlightArcLift(fromPos, toPos, 24),
+      arcLiftM: fovChanging ? 0 : computeFlightArcLift(fromPos, toPos, 24),
     });
     if (immediate) {
       this.applyTweenSample(immediate);
@@ -410,7 +442,10 @@ export class WalkLayer implements Layer {
       this.orbit.target.set(...sample.target);
       cam.position.set(...sample.position);
       cam.lookAt(...sample.target);
-      if (sample.done) this.orbit.update();
+      if (sample.done) {
+        this.syncOrbitDistanceBounds(sample.fov);
+        this.orbit.update();
+      }
     } else {
       cam.position.set(...sample.position);
       cam.quaternion.set(...sample.quaternion);
@@ -435,7 +470,7 @@ export class WalkLayer implements Layer {
     const frame = computeDefaultOrbitFrame(this.ctx.data.outline);
     this.isTopView = false;
     this.isCampusView = false;
-    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_SWOOP_DURATION_MS, animate);
+    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_SWOOP_DURATION_MS, animate, DEFAULT_ORBIT_FOV_DEG);
   }
 
   private formatViewpointLabel(v: Viewpoint, units: UnitSystem): string {
@@ -503,8 +538,9 @@ export class WalkLayer implements Layer {
   zoomBy(factor: number): void {
     if (this.mode !== 'orbit') return;
     const cam = this.ctx.camera;
+    const fovScale = Math.max(1, dollyZoomScale(DEFAULT_ORBIT_FOV_DEG, cam.fov));
     const offset = cam.position.clone().sub(this.orbit.target);
-    const nextDist = clampOrbitDistance(offset.length(), factor);
+    const nextDist = clampOrbitDistance(offset.length(), factor, 3.5 * fovScale, 450 * fovScale);
     if (offset.lengthSq() < 1e-6) offset.set(0, 1, 0.01);
     offset.setLength(nextDist);
     const toPos: Vec3Tuple = [
@@ -513,7 +549,7 @@ export class WalkLayer implements Layer {
       this.orbit.target.z + offset.z,
     ];
     const toTarget: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
-    this.transitionOrbitTo(toPos, toTarget, DEFAULT_ZOOM_STEP_DURATION_MS, this.initialized);
+    this.transitionOrbitTo(toPos, toTarget, DEFAULT_ZOOM_STEP_DURATION_MS, this.initialized, cam.fov);
   }
 
   /** Snap heading cleanly to True North (or toggle back to Plan-Up when already aligned North). */
@@ -710,12 +746,13 @@ export class WalkLayer implements Layer {
   }
 
   topView(): void {
-    const frame = computeTopViewFrame(this.ctx.data.outline);
+    const baseFrame = computeTopViewFrame(this.ctx.data.outline);
+    const { frame, fov } = computeTelephotoTopFrame(baseFrame);
     this.orbitHintDismissed = true;
     if (this.mode !== 'orbit') this.switchToOrbitStateOnly();
     this.isTopView = true;
     this.isCampusView = false;
-    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized);
+    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized, fov);
     this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
     this.syncModeUi();
     this.syncWalkHint();
@@ -744,6 +781,10 @@ export class WalkLayer implements Layer {
 
     if (!animate || this.plc.isLocked) {
       this.tween.cancel();
+      if (Math.abs(cam.fov - DEFAULT_ORBIT_FOV_DEG) > 1e-4) {
+        cam.fov = DEFAULT_ORBIT_FOV_DEG;
+        cam.updateProjectionMatrix();
+      }
       this.syncHideInOrbitVisibility(true);
       cam.position.set(x, eyeY, z);
       cam.quaternion.copy(targetQuatObj);
@@ -822,7 +863,11 @@ export class WalkLayer implements Layer {
   } {
     const active = this.tween.getActiveSpec();
     if (active?.kind === 'orbit') {
-      const [px, py, pz] = active.toPos;
+      const normPos =
+        Math.abs(active.toFov - DEFAULT_ORBIT_FOV_DEG) > 0.5
+          ? rescaleCameraOffsetForFov(active.toPos, active.toTarget, active.toFov, DEFAULT_ORBIT_FOV_DEG)
+          : active.toPos;
+      const [px, py, pz] = normPos;
       const [tx, ty, tz] = active.toTarget;
       const d = new THREE.Vector3(tx - px, ty - py, tz - pz).normalize();
       const h = (((THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) % 360) + 360) % 360);
@@ -845,14 +890,20 @@ export class WalkLayer implements Layer {
     const h = (((THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) % 360) + 360) % 360);
     const p = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
     const t = this.orbit.target;
+    const rawPos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+    const tgt: Vec3Tuple = [t.x, t.y, t.z];
+    const exportPos =
+      this.mode === 'orbit' && Math.abs(cam.fov - DEFAULT_ORBIT_FOV_DEG) > 0.5
+        ? rescaleCameraOffsetForFov(rawPos, tgt, cam.fov, DEFAULT_ORBIT_FOV_DEG)
+        : rawPos;
     return {
       mode: this.mode,
-      x: cam.position.x,
-      z: cam.position.z,
+      x: exportPos[0],
+      z: exportPos[2],
       h,
       p,
-      cam: [cam.position.x, cam.position.y, cam.position.z],
-      target: [t.x, t.y, t.z],
+      cam: exportPos,
+      target: tgt,
     };
   }
 
@@ -869,20 +920,44 @@ export class WalkLayer implements Layer {
     this.tween.cancel();
     this.orbitHintDismissed = true;
     this.setHelpOpen(false);
+    const cam = this.ctx.camera;
     if (pose.mode === 'orbit') {
       if (this.mode !== 'orbit') this.setMode('orbit', false);
-      if (pose.target) this.orbit.target.set(...pose.target);
-      if (pose.cam) this.ctx.camera.position.set(...pose.cam);
+      const tgt: Vec3Tuple = pose.target ?? [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+      const rawCam: Vec3Tuple = pose.cam ?? [cam.position.x, cam.position.y, cam.position.z];
+      const overhead = isOverheadTopPose(rawCam, tgt);
+      if (overhead) {
+        const tele = computeTelephotoTopFrame({ target: tgt, position: rawCam });
+        this.syncOrbitDistanceBounds(tele.fov);
+        cam.fov = tele.fov;
+        cam.updateProjectionMatrix();
+        this.orbit.target.set(...tele.frame.target);
+        cam.position.set(...tele.frame.position);
+        this.isTopView = true;
+        this.isCampusView = false;
+      } else {
+        this.syncOrbitDistanceBounds(DEFAULT_ORBIT_FOV_DEG);
+        if (Math.abs(cam.fov - DEFAULT_ORBIT_FOV_DEG) > 1e-4) {
+          cam.fov = DEFAULT_ORBIT_FOV_DEG;
+          cam.updateProjectionMatrix();
+        }
+        this.orbit.target.set(...tgt);
+        cam.position.set(...rawCam);
+        this.isTopView = false;
+        const dist = effectivePerspectiveDistance(
+          cam.position.distanceTo(new THREE.Vector3(this.ctx.planCenter[0], 0, this.ctx.planCenter[1])),
+          cam.fov,
+        );
+        this.isCampusView = dist >= 48;
+      }
       this.orbit.update();
-      this.isTopView = false;
-      const dist = this.ctx.camera.position.distanceTo(
-        new THREE.Vector3(this.ctx.planCenter[0], 0, this.ctx.planCenter[1]),
-      );
-      this.isCampusView = dist >= 48;
       this.syncModeUi();
     } else {
-      const cam = this.ctx.camera;
       if (this.mode !== 'walk') this.setMode('walk', false);
+      if (Math.abs(cam.fov - DEFAULT_ORBIT_FOV_DEG) > 1e-4) {
+        cam.fov = DEFAULT_ORBIT_FOV_DEG;
+        cam.updateProjectionMatrix();
+      }
       this.syncHideInOrbitVisibility(true);
       this.isCampusView = false;
       const x = pose.x ?? cam.position.x;
@@ -929,6 +1004,7 @@ export class WalkLayer implements Layer {
 
     if (this.mode === 'orbit') {
       this.orbit.update();
+      this.exitTopViewOnTiltIfNeeded();
     } else if (!this.helpOpen && (this.plc.isLocked || this.hasDismissedIntro || this.touch.isMoveActive())) {
       const kFwd = (this.keys.has('KeyW') || this.keys.has('ArrowUp') ? 1 : 0) - (this.keys.has('KeyS') || this.keys.has('ArrowDown') ? 1 : 0);
       const kRight = (this.keys.has('KeyD') || this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('KeyA') || this.keys.has('ArrowLeft') ? 1 : 0);

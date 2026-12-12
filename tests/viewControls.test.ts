@@ -3,12 +3,19 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ApartmentData } from '../src/core/types';
 import {
+  DEFAULT_ORBIT_FOV_DEG,
+  TOP_PLAN_FOV_DEG,
   clampOrbitDistance,
   computeCompassSnap,
   computeDefaultOrbitFrame,
+  computeTelephotoTopFrame,
   computeTopViewFrame,
   computeViewCaption,
+  dollyZoomScale,
+  effectivePerspectiveDistance,
   formatRailClock,
+  isOverheadTopPose,
+  rescaleCameraOffsetForFov,
 } from '../src/ui/viewControlsMath';
 
 const root = resolve(import.meta.dirname, '..');
@@ -66,5 +73,41 @@ describe('3D Orbit cutaway framing & View Controls math (Phase 3)', () => {
     expect(formatRailClock(9 * 60)).toBe('09:00');
     expect(formatRailClock(17 * 60 + 45)).toBe('17:45');
     expect(formatRailClock(-30)).toBe('23:30');
+  });
+
+  it('computes zero-parallax telephoto dolly-zoom Top Plan frames with invariant viewport framing and cutaway distance', () => {
+    for (const apt of [bgsanApt, jaipurApt]) {
+      const baseTop = computeTopViewFrame(apt.outline);
+      const tele = computeTelephotoTopFrame(baseTop);
+      expect(tele.fov).toBe(TOP_PLAN_FOV_DEG);
+      expect(tele.frame.target).toEqual(baseTop.target);
+
+      // Pinhole framing invariant: height * tan(fov / 2) is identical before and after dolly-zoom
+      const baseExtent = (baseTop.position[1] - baseTop.target[1]) * Math.tan((DEFAULT_ORBIT_FOV_DEG * Math.PI) / 360);
+      const teleExtent = (tele.frame.position[1] - tele.frame.target[1]) * Math.tan((tele.fov * Math.PI) / 360);
+      expect(teleExtent).toBeCloseTo(baseExtent, 6);
+
+      // Effective perspective distance matches the base 70° height (< 48 m so unit cutaway stays open!)
+      const rawDist = Math.hypot(
+        tele.frame.position[0] - tele.frame.target[0],
+        tele.frame.position[1] - tele.frame.target[1],
+        tele.frame.position[2] - tele.frame.target[2],
+      );
+      const effDist = effectivePerspectiveDistance(rawDist, tele.fov);
+      expect(effDist).toBeCloseTo(baseTop.position[1] - baseTop.target[1], 4);
+      expect(effDist).toBeLessThan(48);
+
+      // Round-tripping back to 70° (for URL share export or exiting Top view on 3D tilt) restores exact base position
+      const roundTrip = rescaleCameraOffsetForFov(tele.frame.position, tele.frame.target, tele.fov, DEFAULT_ORBIT_FOV_DEG);
+      expect(roundTrip[0]).toBeCloseTo(baseTop.position[0], 5);
+      expect(roundTrip[1]).toBeCloseTo(baseTop.position[1], 5);
+      expect(roundTrip[2]).toBeCloseTo(baseTop.position[2], 5);
+
+      // Overhead detection distinguishes pure pan/zoom Top Plan from oblique 3D cutaway
+      expect(isOverheadTopPose(tele.frame.position, tele.frame.target)).toBe(true);
+      const oblique = computeDefaultOrbitFrame(apt.outline);
+      expect(isOverheadTopPose(oblique.position, oblique.target)).toBe(false);
+    }
+    expect(dollyZoomScale(70, 12)).toBeGreaterThan(6.5);
   });
 });

@@ -4,6 +4,7 @@ import type { BaseLayerContext, Layer } from '../core/Layer';
 import { unitFflM } from '../config/layoutConfig';
 import { localMidnight, solarPosition, sunDirectionPlan, sunTimes } from '../sun/solarPosition';
 import { isMobileGpu, recommendedShadowMapSize } from '../ui/device';
+import { effectivePerspectiveDistance } from '../ui/viewControlsMath';
 import { computeCampusShadowBounds } from './site/amenities/amenityMath';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -253,7 +254,11 @@ export class SunLayer implements Layer<BaseLayerContext> {
 
   private updateShadowFrustum(force = false): void {
     const isCampusOnly = this.ctx.config.viewerMode === 'campus';
-    const wide = isCampusOnly || this.ctx.camera.position.distanceTo(this.center) >= 48;
+    const effDist = effectivePerspectiveDistance(
+      this.ctx.camera.position.distanceTo(this.center),
+      this.ctx.camera.fov,
+    );
+    const wide = isCampusOnly || effDist >= 48;
     if (!force && wide === this.wideShadow) return;
     this.wideShadow = wide;
     const isHighRise = this.ctx.config.building.totalFloors >= 10;

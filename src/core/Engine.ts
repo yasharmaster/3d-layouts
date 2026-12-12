@@ -7,6 +7,7 @@ import { isMobileGpu, recommendedPixelRatio } from '../ui/device';
 import type { AssetUrlResolvers, LayoutConfig } from '../config/layoutConfig';
 import { InspectorUI } from '../ui/InspectorUI';
 import { loadStoredUnitSystem, saveStoredUnitSystem, type UnitSystem } from '../ui/units';
+import { DEFAULT_ORBIT_FOV_DEG, dollyZoomScale } from '../ui/viewControlsMath';
 
 function polygonCenter(poly: [number, number][]): [number, number] {
   if (poly.length === 0) return [0, 0];
@@ -44,6 +45,8 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
   private ctx!: TData extends ApartmentData ? LayerContext : BaseLayerContext;
   private planCenter: [number, number];
   private units: UnitSystem = loadStoredUnitSystem();
+  private lastFogObject: THREE.FogExp2 | null = null;
+  private baseFogDensity: number | null = null;
 
   constructor(
     private container: HTMLElement,
@@ -160,6 +163,7 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
           continuousActive,
         })
       ) {
+        this.syncTelephotoFogDensity();
         this.renderer.render(this.scene, this.camera);
       } else {
         // Keep clock delta fresh while sleeping so the first frame after wake never jumps
@@ -199,6 +203,18 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
       },
       { passive: true },
     );
+  }
+
+  /** Keep atmospheric FogExp2 attenuation invariant when narrow-FOV telephoto Top Plan pulls the camera higher. */
+  private syncTelephotoFogDensity(): void {
+    const fog = this.scene.fog as THREE.FogExp2 | null;
+    if (!fog || typeof fog.density !== 'number') return;
+    if (this.lastFogObject !== fog || this.baseFogDensity === null) {
+      this.lastFogObject = fog;
+      this.baseFogDensity = fog.density;
+    }
+    const fovScale = Math.max(1, dollyZoomScale(DEFAULT_ORBIT_FOV_DEG, this.camera.fov));
+    fog.density = this.baseFogDensity / fovScale;
   }
 
   private resize(): void {

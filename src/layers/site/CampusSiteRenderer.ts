@@ -14,6 +14,7 @@ import {
   resolveWorldCameraFrame,
   shouldShowAmenityPins,
 } from '../../ui/campusExplorerState';
+import { DEFAULT_ORBIT_FOV_DEG, dollyZoomScale, effectivePerspectiveDistance } from '../../ui/viewControlsMath';
 
 export interface SiteRendererHandle {
   group: THREE.Group;
@@ -998,7 +999,7 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
         amenityPinsGroup.visible = false;
         return;
       }
-      const dist = ctx.camera.position.distanceTo(aptCenter);
+      const dist = effectivePerspectiveDistance(ctx.camera.position.distanceTo(aptCenter), ctx.camera.fov);
       amenityPinsGroup.visible = shouldShowAmenityPins({
         pinsEnabled,
         mode,
@@ -1009,7 +1010,8 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
     update: () => {
       const cam = ctx.camera;
       if (isCampusOnly) {
-        const desiredNear = 0.6;
+        const fovScale = Math.max(1, dollyZoomScale(DEFAULT_ORBIT_FOV_DEG, cam.fov));
+        const desiredNear = 0.6 * fovScale;
         if (Math.abs(cam.near - desiredNear) > 1e-4) {
           cam.near = desiredNear;
           cam.updateProjectionMatrix();
@@ -1023,9 +1025,10 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
         return;
       }
 
-      const dist = cam.position.distanceTo(aptCenter);
+      const dist = effectivePerspectiveDistance(cam.position.distanceTo(aptCenter), cam.fov);
+      const fovScale = Math.max(1, dollyZoomScale(DEFAULT_ORBIT_FOV_DEG, cam.fov));
       const farOrbit = mode === 'orbit' && dist >= 48;
-      const desiredNear = farOrbit ? 0.6 : 0.08;
+      const desiredNear = (farOrbit ? 0.6 : 0.08) * fovScale;
       if (Math.abs(cam.near - desiredNear) > 1e-4) {
         cam.near = desiredNear;
         cam.updateProjectionMatrix();

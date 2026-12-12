@@ -8,6 +8,74 @@ export interface OrbitFrame {
   position: [number, number, number];
 }
 
+export const DEFAULT_ORBIT_FOV_DEG = 70;
+export const TOP_PLAN_FOV_DEG = 12;
+/** Polar angle threshold (rad from straight overhead) beyond which rotating exits zero-parallax Top view. */
+export const TOP_VIEW_MAX_TILT_RAD = 0.14;
+
+/**
+ * Exact pinhole dolly-zoom distance multiplier required when changing vertical FOV from `fromFovDeg`
+ * to `toFovDeg` while keeping the framed subject the identical size in the viewport.
+ */
+export function dollyZoomScale(fromFovDeg: number, toFovDeg: number): number {
+  const safeFrom = Math.max(1, Math.min(150, fromFovDeg));
+  const safeTo = Math.max(1, Math.min(150, toFovDeg));
+  return Math.tan((safeFrom * Math.PI) / 360) / Math.tan((safeTo * Math.PI) / 360);
+}
+
+/**
+ * Convert raw world camera distance at `currentFovDeg` back into its `baseFovDeg` (70°) perceptual equivalent
+ * so cutaway / shadow-frustum thresholds behave identically during telephoto Top Plan views.
+ */
+export function effectivePerspectiveDistance(
+  rawDistanceM: number,
+  currentFovDeg: number,
+  baseFovDeg = DEFAULT_ORBIT_FOV_DEG,
+): number {
+  return rawDistanceM / Math.max(1e-4, dollyZoomScale(baseFovDeg, currentFovDeg));
+}
+
+/** Rescale `position` around `target` when changing camera FOV so apparent viewport framing stays constant. */
+export function rescaleCameraOffsetForFov(
+  position: [number, number, number],
+  target: [number, number, number],
+  fromFovDeg: number,
+  toFovDeg: number,
+): [number, number, number] {
+  const s = dollyZoomScale(fromFovDeg, toFovDeg);
+  return [
+    target[0] + (position[0] - target[0]) * s,
+    target[1] + (position[1] - target[1]) * s,
+    target[2] + (position[2] - target[2]) * s,
+  ];
+}
+
+/** Convert a 70° overhead `OrbitFrame` into a near-orthographic telephoto dolly-zoom `Top` plan frame. */
+export function computeTelephotoTopFrame(
+  baseTopFrame: OrbitFrame,
+  baseFovDeg = DEFAULT_ORBIT_FOV_DEG,
+  topFovDeg = TOP_PLAN_FOV_DEG,
+): { frame: OrbitFrame; fov: number } {
+  return {
+    fov: topFovDeg,
+    frame: {
+      target: [...baseTopFrame.target],
+      position: rescaleCameraOffsetForFov(baseTopFrame.position, baseTopFrame.target, baseFovDeg, topFovDeg),
+    },
+  };
+}
+
+/** True when an orbit camera pose sits nearly straight overhead (`tilt <= TOP_VIEW_MAX_TILT_RAD`). */
+export function isOverheadTopPose(
+  position: [number, number, number],
+  target: [number, number, number],
+): boolean {
+  const dy = position[1] - target[1];
+  if (dy <= 8) return false;
+  const horiz = Math.hypot(position[0] - target[0], position[2] - target[2]);
+  return Math.atan2(horiz, dy) <= TOP_VIEW_MAX_TILT_RAD;
+}
+
 function outlineBounds(outline: [number, number][]): {
   minX: number;
   maxX: number;

@@ -3,9 +3,14 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { BaseLayerContext, CameraPose, CameraPoseLayer } from '../core/Layer';
 import { unitFflM } from '../config/layoutConfig';
 import {
+  DEFAULT_ORBIT_FOV_DEG,
   clampOrbitDistance,
   computeCampusTopViewFrame,
   computeCompassSnap,
+  computeTelephotoTopFrame,
+  dollyZoomScale,
+  isOverheadTopPose,
+  rescaleCameraOffsetForFov,
 } from '../ui/viewControlsMath';
 import {
   CameraTweenRunner,
@@ -68,11 +73,6 @@ export class CampusOrbitLayer implements CameraPoseLayer {
         this.orbitHintDismissed = true;
         this.syncHint();
       }
-      if (this.isTopView) {
-        this.isTopView = false;
-        this.isCampusView = true;
-        this.syncModeUi();
-      }
     });
     dom.addEventListener(
       'wheel',
@@ -126,7 +126,7 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     bus.on('orbit:frame', ({ target, position }) => {
       this.isTopView = false;
       this.isCampusView = true;
-      this.transitionOrbitTo(position, target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized);
+      this.transitionOrbitTo(position, target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized, DEFAULT_ORBIT_FOV_DEG);
       this.syncModeUi();
     });
 
@@ -142,21 +142,50 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     this.initialized = true;
   }
 
+  private syncOrbitDistanceBounds(fovDeg: number): void {
+    const s = Math.max(1, dollyZoomScale(DEFAULT_ORBIT_FOV_DEG, fovDeg));
+    this.orbit.minDistance = 12 * s;
+    this.orbit.maxDistance = Math.min(5400, 900 * s);
+  }
+
+  private exitTopViewOnTiltIfNeeded(): void {
+    if (!this.isTopView || this.tween.isActive()) return;
+    const cam = this.ctx.camera;
+    const pos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+    const tgt: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    if (isOverheadTopPose(pos, tgt)) return;
+
+    this.isTopView = false;
+    this.isCampusView = true;
+    if (Math.abs(cam.fov - DEFAULT_ORBIT_FOV_DEG) > 0.5) {
+      const rescaled = rescaleCameraOffsetForFov(pos, tgt, cam.fov, DEFAULT_ORBIT_FOV_DEG);
+      cam.position.set(...rescaled);
+      cam.fov = DEFAULT_ORBIT_FOV_DEG;
+      cam.updateProjectionMatrix();
+    }
+    this.syncOrbitDistanceBounds(DEFAULT_ORBIT_FOV_DEG);
+    this.orbit.update();
+    this.syncModeUi();
+  }
+
   private cancelTween(): void {
     if (!this.tween.isActive()) return;
     this.tween.cancel();
+    this.syncOrbitDistanceBounds(this.ctx.camera.fov);
     this.orbit.update();
   }
 
   private transitionOrbitTo(toPos: Vec3Tuple, toTarget: Vec3Tuple, durationMs: number, animate = true, toFov?: number): void {
     const cam = this.ctx.camera;
     const targetFov = toFov ?? cam.fov;
+    this.syncOrbitDistanceBounds(Math.min(cam.fov, targetFov));
     if (!animate) {
       this.tween.cancel();
       if (Math.abs(cam.fov - targetFov) > 1e-4) {
         cam.fov = targetFov;
         cam.updateProjectionMatrix();
       }
+      this.syncOrbitDistanceBounds(targetFov);
       this.orbit.target.set(...toTarget);
       cam.position.set(...toPos);
       this.orbit.update();
@@ -165,6 +194,7 @@ export class CampusOrbitLayer implements CameraPoseLayer {
 
     const fromPos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
     const fromTarget: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    const fovChanging = Math.abs(cam.fov - targetFov) > 0.5;
     const immediate = this.tween.start({
       kind: 'orbit',
       durationMs,
@@ -174,7 +204,7 @@ export class CampusOrbitLayer implements CameraPoseLayer {
       toTarget,
       fromFov: cam.fov,
       toFov: targetFov,
-      arcLiftM: computeFlightArcLift(fromPos, toPos, 28),
+      arcLiftM: fovChanging ? 0 : computeFlightArcLift(fromPos, toPos, 28),
     });
     if (immediate) this.applyTweenSample(immediate);
     this.ctx.engine.invalidate(durationMs + 250);
@@ -190,7 +220,10 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     this.orbit.target.set(...sample.target);
     cam.position.set(...sample.position);
     cam.lookAt(...sample.target);
-    if (sample.done) this.orbit.update();
+    if (sample.done) {
+      this.syncOrbitDistanceBounds(sample.fov);
+      this.orbit.update();
+    }
   }
 
   private syncModeUi(): void {
@@ -212,11 +245,12 @@ export class CampusOrbitLayer implements CameraPoseLayer {
 
   topView(): void {
     const yGnd = -unitFflM(this.ctx.config.building);
-    const frame = computeCampusTopViewFrame(this.siteBoundary, yGnd);
+    const baseFrame = computeCampusTopViewFrame(this.siteBoundary, yGnd);
+    const { frame, fov } = computeTelephotoTopFrame(baseFrame);
     this.orbitHintDismissed = true;
     this.isTopView = true;
     this.isCampusView = false;
-    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized);
+    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized, fov);
     this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
     this.syncModeUi();
     this.syncHint();
@@ -229,8 +263,9 @@ export class CampusOrbitLayer implements CameraPoseLayer {
 
   zoomBy(factor: number): void {
     const cam = this.ctx.camera;
+    const fovScale = Math.max(1, dollyZoomScale(DEFAULT_ORBIT_FOV_DEG, cam.fov));
     const offset = cam.position.clone().sub(this.orbit.target);
-    const nextDist = clampOrbitDistance(offset.length(), factor, 12, 750);
+    const nextDist = clampOrbitDistance(offset.length(), factor, 12 * fovScale, Math.min(5400, 750 * fovScale));
     if (offset.lengthSq() < 1e-6) offset.set(0, 1, 0.01);
     offset.setLength(nextDist);
     const toPos: Vec3Tuple = [
@@ -239,7 +274,7 @@ export class CampusOrbitLayer implements CameraPoseLayer {
       this.orbit.target.z + offset.z,
     ];
     const toTarget: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
-    this.transitionOrbitTo(toPos, toTarget, DEFAULT_ZOOM_STEP_DURATION_MS, this.initialized);
+    this.transitionOrbitTo(toPos, toTarget, DEFAULT_ZOOM_STEP_DURATION_MS, this.initialized, cam.fov);
   }
 
   snapNorth(): 'True North' | 'Plan-Up' {
@@ -275,18 +310,28 @@ export class CampusOrbitLayer implements CameraPoseLayer {
   getCameraPose(): CameraPose {
     const active = this.tween.getActiveSpec();
     if (active?.kind === 'orbit') {
+      const normPos =
+        Math.abs(active.toFov - DEFAULT_ORBIT_FOV_DEG) > 0.5
+          ? rescaleCameraOffsetForFov(active.toPos, active.toTarget, active.toFov, DEFAULT_ORBIT_FOV_DEG)
+          : active.toPos;
       return {
         mode: 'orbit',
-        cam: [...active.toPos],
+        cam: [...normPos],
         target: [...active.toTarget],
       };
     }
     const cam = this.ctx.camera;
     const t = this.orbit.target;
+    const rawPos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+    const tgt: Vec3Tuple = [t.x, t.y, t.z];
+    const exportPos =
+      Math.abs(cam.fov - DEFAULT_ORBIT_FOV_DEG) > 0.5
+        ? rescaleCameraOffsetForFov(rawPos, tgt, cam.fov, DEFAULT_ORBIT_FOV_DEG)
+        : rawPos;
     return {
       mode: 'orbit',
-      cam: [cam.position.x, cam.position.y, cam.position.z],
-      target: [t.x, t.y, t.z],
+      cam: exportPos,
+      target: tgt,
     };
   }
 
@@ -294,11 +339,30 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     this.tween.cancel();
     this.orbitHintDismissed = true;
     if (this.helpOpen) this.toggleHelp();
-    if (pose.target) this.orbit.target.set(...pose.target);
-    if (pose.cam) this.ctx.camera.position.set(...pose.cam);
+    const cam = this.ctx.camera;
+    const tgt: Vec3Tuple = pose.target ?? [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    const rawCam: Vec3Tuple = pose.cam ?? [cam.position.x, cam.position.y, cam.position.z];
+    if (isOverheadTopPose(rawCam, tgt)) {
+      const tele = computeTelephotoTopFrame({ target: tgt, position: rawCam });
+      this.syncOrbitDistanceBounds(tele.fov);
+      cam.fov = tele.fov;
+      cam.updateProjectionMatrix();
+      this.orbit.target.set(...tele.frame.target);
+      cam.position.set(...tele.frame.position);
+      this.isTopView = true;
+      this.isCampusView = false;
+    } else {
+      this.syncOrbitDistanceBounds(DEFAULT_ORBIT_FOV_DEG);
+      if (Math.abs(cam.fov - DEFAULT_ORBIT_FOV_DEG) > 1e-4) {
+        cam.fov = DEFAULT_ORBIT_FOV_DEG;
+        cam.updateProjectionMatrix();
+      }
+      this.orbit.target.set(...tgt);
+      cam.position.set(...rawCam);
+      this.isTopView = false;
+      this.isCampusView = true;
+    }
     this.orbit.update();
-    this.isTopView = false;
-    this.isCampusView = true;
     this.syncModeUi();
     this.syncHint();
   }
@@ -315,6 +379,7 @@ export class CampusOrbitLayer implements CameraPoseLayer {
       return;
     }
     this.orbit.update();
+    this.exitTopViewOnTiltIfNeeded();
     this.rail.updateCompass(this.headingAzimuth());
   }
 }
