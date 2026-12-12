@@ -23,9 +23,6 @@ export interface LightingEnvironmentParams {
   envIntensity: number;
   /** Y-axis rotation (rad) aligning the environment's primary window softbox with the sun vector. */
   envRotationY: number;
-  /** Soft Reinhard sky luminance multiplier + shoulder ceiling so windows never show blinding white horizon glare. */
-  skyScale: number;
-  skyMaxLum: number;
   /** Gentle extra hemisphere fill indoors so room walls stay readable without cranking global exposure. */
   indoorHemiBoost: number;
 }
@@ -105,13 +102,7 @@ export function computeLightingEnvironmentParams(input: LightingEnvironmentInput
 
   const [dx, , dz] = sunPlanDirection;
   const envRotationY = Math.hypot(dx, dz) > 1e-5 ? Math.atan2(dx, dz) : 0;
-
-  // Compress Preetham Sky dome horizon/Mie radiance especially when walking indoors looking out through windows,
-  // turning harsh 95%-white sky glare into a calm, restful ~58% architectural pastel sky-blue.
-  const walkingIndoors = viewMode === 'walk' && isIndoors;
-  const skyScale = walkingIndoors ? 0.25 : 0.45;
-  const skyMaxLum = walkingIndoors ? 0.42 : 0.8;
-  const indoorHemiBoost = walkingIndoors ? 0.24 * day : 0;
+  const indoorHemiBoost = viewMode === 'walk' && isIndoors ? 0.2 * day : 0;
 
   return {
     outdoorExposure,
@@ -120,8 +111,6 @@ export function computeLightingEnvironmentParams(input: LightingEnvironmentInput
     envVariant,
     envIntensity,
     envRotationY,
-    skyScale,
-    skyMaxLum,
     indoorHemiBoost,
   };
 }

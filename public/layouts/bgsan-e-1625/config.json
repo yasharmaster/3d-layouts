@@ -70,7 +70,7 @@
   "hostTowerOverlay": "host-tower.json",
   "siteOccludersNote": "Tower E self-massing, neighbouring towers A–H & Clubhouse",
   "groundColor": "#6c8256",
-  "fogColor": "#9ab3ca",
+  "fogColor": "#cbd9e6",
   "fogDensity": 0.00018,
   "exteriorPalette": {
     "wallPrimary": "#e5d9c9",

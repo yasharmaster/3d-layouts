@@ -62,29 +62,10 @@ export class SunLayer implements Layer<BaseLayerContext> {
     this.sky.scale.setScalar(10000);
     this.sky.userData.excludeFromAo = true;
     const u = this.sky.material.uniforms;
-    u.turbidity.value = 4.2;
-    u.rayleigh.value = 1.6;
-    u.mieCoefficient.value = 0.002;
-    u.mieDirectionalG.value = 0.65;
-    if (u.showSunDisc) u.showSunDisc.value = 0;
-    if (u.cloudCoverage) u.cloudCoverage.value = 0;
-
-    // Add soft Reinhard luminance compression to SkyShader so horizon / Mie forward scattering
-    // stays a calm pastel sky-blue outside 16th-floor windows instead of glaring white
-    u.uSkyScale = { value: 0.48 };
-    u.uSkyMaxLum = { value: 0.85 };
-    this.sky.material.fragmentShader =
-      `uniform float uSkyScale;\nuniform float uSkyMaxLum;\n` +
-      this.sky.material.fragmentShader.replace(
-        'gl_FragColor = vec4( texColor, 1.0 );',
-        `float skyPeak = max( texColor.r, max( texColor.g, texColor.b ) );
-        if ( skyPeak > 0.0001 ) {
-          float compressed = ( skyPeak * uSkyScale ) / ( 1.0 + ( skyPeak * uSkyScale ) / max( uSkyMaxLum, 0.05 ) );
-          texColor *= compressed / skyPeak;
-        }
-        gl_FragColor = vec4( texColor, 1.0 );`,
-      );
-    this.sky.material.needsUpdate = true;
+    u.turbidity.value = 3.4;
+    u.rayleigh.value = 1.35;
+    u.mieCoefficient.value = 0.0028;
+    u.mieDirectionalG.value = 0.74;
     scene.add(this.sky);
     scene.add(this.hemi);
 
@@ -349,10 +330,6 @@ export class SunLayer implements Layer<BaseLayerContext> {
     }
     this.ctx.renderer.toneMappingExposure = this.outdoorExposure + this.currentIndoorBoost;
     this.hemi.intensity = this.baseHemiIntensity + params.indoorHemiBoost;
-
-    const skyUniforms = this.sky.material.uniforms;
-    if (skyUniforms.uSkyScale) skyUniforms.uSkyScale.value = params.skyScale;
-    if (skyUniforms.uSkyMaxLum) skyUniforms.uSkyMaxLum.value = params.skyMaxLum;
 
     if (this.envs) {
       const nextTex = params.envVariant === 'day' ? this.envs.dayTexture : this.envs.eveningTexture;
