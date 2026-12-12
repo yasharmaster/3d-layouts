@@ -75,7 +75,7 @@ describe('Dynamic IBL environment & indoor auto-exposure (Phase 1A)', () => {
     expect(orbitDay.indoorExposureBoost).toBe(0);
     expect(orbitDay.targetExposure).toBeCloseTo(0.6, 5);
     expect(orbitDay.envVariant).toBe('day');
-    expect(orbitDay.envIntensity).toBeCloseTo(0.6, 5);
+    expect(orbitDay.envIntensity).toBeCloseTo(0.45, 5);
 
     const walkIndoorsDay = computeLightingEnvironmentParams({
       sunElevationDeg: 42,
@@ -84,7 +84,8 @@ describe('Dynamic IBL environment & indoor auto-exposure (Phase 1A)', () => {
       isIndoors: true,
       interiorLightsOn: false,
     });
-    expect(walkIndoorsDay.targetExposure).toBeGreaterThan(orbitDay.targetExposure + 0.12);
+    expect(walkIndoorsDay.targetExposure).toBeGreaterThan(orbitDay.targetExposure + 0.02);
+    expect(walkIndoorsDay.targetExposure).toBeLessThanOrEqual(0.65); // glare-free window & sky ceiling
     expect(walkIndoorsDay.envIntensity).toBeLessThan(orbitDay.envIntensity);
     expect(walkIndoorsDay.envRotationY).toBeCloseTo(Math.atan2(0.7, 0.3), 6);
 

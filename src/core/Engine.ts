@@ -7,6 +7,7 @@ import {
   PostProcessingPipeline,
   loadStoredGraphicsQuality,
   saveStoredGraphicsQuality,
+  shouldEnableEveningBloom,
   type GraphicsQuality,
 } from './postProcessing';
 import { isMobileGpu, recommendedPixelRatio } from '../ui/device';
@@ -54,6 +55,8 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
   private quality: GraphicsQuality;
   private postFx: PostProcessingPipeline;
   private qualityControlBound = false;
+  private latestSunElevationDeg = 40;
+  private latestInteriorLightsOn = false;
   private lastFogObject: THREE.FogExp2 | null = null;
   private baseFogDensity: number | null = null;
 
@@ -92,6 +95,14 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
       height: container.clientHeight,
       pixelRatio: this.renderer.getPixelRatio(),
       mobileGpu: mobile,
+    });
+    this.bus.on('sun:changed', ({ elevation }) => {
+      this.latestSunElevationDeg = elevation;
+      this.syncEveningBloom();
+    });
+    this.bus.on('lighting:interior', ({ enabled }) => {
+      this.latestInteriorLightsOn = enabled;
+      this.syncEveningBloom();
     });
     const hasSiteOverview = config.hasSite !== false && config.siteMode !== 'context-only';
     this.ui = new InspectorUI({ hasSite: hasSiteOverview, viewerMode: config.viewerMode ?? 'unit' });
@@ -185,9 +196,11 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
   start(): void {
     if (!this.qualityControlBound) {
       this.qualityControlBound = true;
+      this.latestInteriorLightsOn = this.world.interiorLightsOn === true;
+      this.syncEveningBloom();
       this.ui.addToggle('layers-toggles', {
         label: 'Realistic HD (AO & bloom)',
-        hint: 'Corner contact shadows & warm light glow',
+        hint: 'Corner contact shadows & evening lamp glow',
         value: this.quality === 'hd',
         onChange: (on) => this.setGraphicsQuality(on ? 'hd' : 'balanced'),
       });
@@ -252,6 +265,12 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
         }
       },
       { passive: true },
+    );
+  }
+
+  private syncEveningBloom(): void {
+    this.postFx.setEveningBloomEnabled(
+      shouldEnableEveningBloom(this.latestSunElevationDeg, this.latestInteriorLightsOn),
     );
   }
 

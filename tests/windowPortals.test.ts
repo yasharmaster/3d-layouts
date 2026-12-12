@@ -53,8 +53,9 @@ describe('Window sky-portal daylight lights & evening interior lighting (Phase 1
     // Deep night (-22 deg)
     const deepNight = computePortalPhotometry(livSlider, -22, [-0.5, -0.37, 0.1]);
 
-    expect(morningEast.intensity).toBeGreaterThan(afternoonWest.intensity + 0.8);
-    expect(afternoonWest.intensity).toBeGreaterThan(0.8);
+    expect(morningEast.intensity).toBeGreaterThan(afternoonWest.intensity + 0.22);
+    expect(morningEast.intensity).toBeLessThan(0.85); // gentle fill without window-edge glare
+    expect(afternoonWest.intensity).toBeGreaterThan(0.22);
     expect(deepNight.intensity).toBe(0);
   });
 

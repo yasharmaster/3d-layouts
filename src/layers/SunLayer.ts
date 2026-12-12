@@ -67,10 +67,10 @@ export class SunLayer implements Layer<BaseLayerContext> {
     this.sky.scale.setScalar(10000);
     this.sky.userData.excludeFromAo = true;
     const u = this.sky.material.uniforms;
-    u.turbidity.value = 6;
-    u.rayleigh.value = 1.5;
-    u.mieCoefficient.value = 0.005;
-    u.mieDirectionalG.value = 0.8;
+    u.turbidity.value = 3.4;
+    u.rayleigh.value = 1.35;
+    u.mieCoefficient.value = 0.0028;
+    u.mieDirectionalG.value = 0.74;
     scene.add(this.sky);
     scene.add(this.hemi);
 

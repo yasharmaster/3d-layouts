@@ -209,8 +209,8 @@ export function synthesizeFloorPbrBuffers(kind: PbrFloorKind, size: number): Raw
         const g = groutG + (tileG - groutG) * tileMask;
         const b = groutB + (tileB - groutB) * tileMask;
 
-        // Polished porcelain face (0.18..0.24) vs matte recessed cement grout (0.88)
-        const tileRough = 0.18 + vein * 0.06 + (cloud + 0.5) * 0.03;
+        // Satin-polished porcelain face (0.26..0.32 — realistic sheen without harsh sky glare) vs matte cement grout (0.88)
+        const tileRough = 0.26 + vein * 0.05 + (cloud + 0.5) * 0.03;
         const roughVal = 0.88 + (tileRough - 0.88) * tileMask;
 
         const i = y * size + x;
@@ -475,12 +475,12 @@ export function getFloorPbrTextures(kind: PbrFloorKind, mobileGpu = false): PbrT
         : 0.32;
   const envMapIntensity =
     kind === 'vitrified-ivory' || kind === 'vitrified-grey'
-      ? 1.18
+      ? 0.68
       : kind === 'terrazzo'
-        ? 0.95
+        ? 0.62
         : kind === 'oak-wood' || kind === 'walnut-wood'
-          ? 0.85
-          : 0.55;
+          ? 0.58
+          : 0.45;
 
   const set: PbrTextureSet = {
     albedoMap: makeDataTexture(bufs.albedo, sizePx, true),

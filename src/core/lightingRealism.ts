@@ -81,9 +81,10 @@ export function computeLightingEnvironmentParams(input: LightingEnvironmentInput
 
   let indoorExposureBoost = 0;
   if (viewMode === 'walk' && isIndoors) {
-    // Daylight eye adaptation opens up shaded indoor rooms; warm interior lamps lift evening/night exposure
-    const dayBoost = 0.16 * day;
-    const nightLitBoost = interiorLightsOn ? 0.16 * (1 - day) : 0.03 * (1 - day);
+    // Keep daytime indoor exposure gentle (+0.035) so windows & sky stay crisp and glare-free;
+    // lift exposure more noticeably (+0.15) after dark when warm interior lamps are switched on.
+    const dayBoost = 0.035 * day;
+    const nightLitBoost = interiorLightsOn ? 0.15 * (1 - day) : 0.03 * (1 - day);
     indoorExposureBoost = dayBoost + nightLitBoost;
   }
 
@@ -92,9 +93,9 @@ export function computeLightingEnvironmentParams(input: LightingEnvironmentInput
 
   let envIntensity: number;
   if (envVariant === 'day') {
-    envIntensity = viewMode === 'walk' && isIndoors ? 0.2 + 0.28 * day : 0.24 + 0.36 * day;
+    envIntensity = viewMode === 'walk' && isIndoors ? 0.15 + 0.18 * day : 0.2 + 0.25 * day;
   } else {
-    envIntensity = interiorLightsOn && (isIndoors || viewMode === 'orbit') ? 0.34 : 0.15;
+    envIntensity = interiorLightsOn && (isIndoors || viewMode === 'orbit') ? 0.3 : 0.14;
   }
 
   const [dx, , dz] = sunPlanDirection;
@@ -169,18 +170,18 @@ export function createArchitecturalEnvironments(renderer: THREE.WebGLRenderer): 
     };
 
     if (variant === 'day') {
-      // Neutral warm-plaster room enclosure
-      addPanel(16, 10, 16, 0, 0, 0, 0xd8d2c7, 0.42, true);
+      // Neutral warm-plaster room enclosure (balanced dynamic range so reflections stay crisp without milky glare)
+      addPanel(16, 10, 16, 0, 0, 0, 0xd8d2c7, 0.38, true);
       // Zenith sky ceiling bounce
-      addPanel(15.6, 0.2, 15.6, 0, 4.85, 0, 0xd9e9ff, 1.35);
+      addPanel(15.6, 0.2, 15.6, 0, 4.85, 0, 0xd2e4ff, 0.92);
       // Warm travertine / oak floor bounce
-      addPanel(15.6, 0.2, 15.6, 0, -4.85, 0, 0xc9b9a3, 0.55);
+      addPanel(15.6, 0.2, 15.6, 0, -4.85, 0, 0xc9b9a3, 0.48);
       // Primary sunlit balcony/window softbox along +Z (rotated to match solar azimuth)
-      addPanel(6.5, 4.6, 0.2, 0, 0.6, 7.75, 0xfff5e4, 5.2);
-      // Secondary sky-lit side windows for crisp multi-angle Fresnel reflections on glass & tiles
-      addPanel(0.2, 3.8, 5.2, 7.75, 0.5, -1.0, 0xcfe3ff, 2.2);
-      addPanel(0.2, 3.4, 4.6, -7.75, 0.5, 1.2, 0xd8e6fa, 1.6);
-      addPanel(5.0, 3.2, 0.2, 0, 0.4, -7.75, 0xe6dfd3, 0.9);
+      addPanel(6.2, 4.4, 0.2, 0, 0.6, 7.75, 0xfff5e4, 1.85);
+      // Secondary sky-lit side windows for clean Fresnel reflections on glass & tiles
+      addPanel(0.2, 3.6, 5.0, 7.75, 0.5, -1.0, 0xcfe3ff, 1.05);
+      addPanel(0.2, 3.4, 4.6, -7.75, 0.5, 1.2, 0xd8e6fa, 0.85);
+      addPanel(5.0, 3.2, 0.2, 0, 0.4, -7.75, 0xe6dfd3, 0.65);
     } else {
       // Warm evening walnut/ivory interior enclosure
       addPanel(16, 10, 16, 0, 0, 0, 0x3b322a, 0.35, true);

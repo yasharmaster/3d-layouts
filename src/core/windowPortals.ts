@@ -123,7 +123,7 @@ function tryBuildPortalForOpening(
     0,
     -inwardNormal[2] || 0,
   ];
-  const insetFromCenter = wallT / 2 + 0.035;
+  const insetFromCenter = wallT / 2 + 0.075;
 
   return {
     id: o.id,
@@ -180,9 +180,10 @@ export function computePortalPhotometry(
   );
   const sunBounce = facadeDot * smoothstep(sunElevationDeg, -0.5, 16);
 
-  const skyLuminance = 1.25 * day;
-  const bounceLuminance = 1.65 * sunBounce;
-  const twilightLuminance = 0.26 * twilight;
+  // Gentle indirect room fill so shaded walls opposite windows open up without casting white window-edge glare
+  const skyLuminance = 0.36 * day;
+  const bounceLuminance = 0.44 * sunBounce;
+  const twilightLuminance = 0.14 * twilight;
 
   const rawIntensity = (skyLuminance + bounceLuminance + twilightLuminance) * portal.exposureWeight;
   if (rawIntensity <= 0.005) {

@@ -72,7 +72,7 @@ describe('Procedural 1024px PBR floor & plaster maps (Phase 2B)', () => {
     const slate = synthesizeFloorPbrBuffers('antiskid-slate', 64);
     const ivoryCenterRough = ivory.roughness[(16 * 64 + 16) * 4 + 1] / 255;
     const slateCenterRough = slate.roughness[(16 * 64 + 16) * 4 + 1] / 255;
-    expect(ivoryCenterRough).toBeLessThan(0.28);
+    expect(ivoryCenterRough).toBeLessThan(0.36);
     expect(slateCenterRough).toBeGreaterThan(0.68);
   });
 

@@ -83,6 +83,15 @@ export function shouldExcludeFromAmbientOcclusion(obj: AoCandidateObject): boole
   return isMaterialExcludedFromAo(obj.material);
 }
 
+/**
+ * Pure predicate ensuring HDR bloom NEVER runs during daylight (where Preetham `Sky` outputs
+ * 15..60,800 linear HDR radiance and would bleed fuzzy sky glare across window frames and rooms).
+ * Bloom activates strictly after sunset (`sunElevationDeg <= 1°`) when interior lights are turned on.
+ */
+export function shouldEnableEveningBloom(sunElevationDeg: number, interiorLightsOn: boolean): boolean {
+  return interiorLightsOn && sunElevationDeg <= 1.0;
+}
+
 export interface AoClipConfig {
   min: [number, number, number];
   max: [number, number, number];
@@ -189,6 +198,7 @@ export class PostProcessingPipeline {
   private gtaoPass: FilteredGTAOPass | null = null;
   private bloomPass: UnrealBloomPass | null = null;
   private msaaTarget: THREE.WebGLRenderTarget | null = null;
+  private eveningBloomEnabled = false;
   private width: number;
   private height: number;
   private pixelRatio: number;
@@ -246,8 +256,15 @@ export class PostProcessingPipeline {
     });
     composer.addPass(gtao);
 
-    // High-threshold HDR bloom so ONLY warm LED coves, downlights, pendants, and bright sun specular glints glow
-    const bloom = new UnrealBloomPass(new THREE.Vector2(effW, effH), 0.2, 0.42, 1.05);
+    // Subtle, energy-clamped HDR bloom enabled ONLY in Evening/Night mode for warm 3000K lamps & coves
+    // (strictly disabled in daylight so bright outdoor sky never bleeds fuzzy glare into rooms)
+    const bloom = new UnrealBloomPass(new THREE.Vector2(effW, effH), 0.1, 0.25, 1.15);
+    bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace(
+      'gl_FragColor = mix( outputColor, texel, alpha );',
+      'vec4 clampedTexel = vec4( texel.rgb * min( 1.0, 2.4 / max( v, 1e-4 ) ), texel.a );\n\t\t\tgl_FragColor = mix( outputColor, clampedTexel, alpha );',
+    );
+    bloom.materialHighPassFilter.needsUpdate = true;
+    bloom.enabled = this.eveningBloomEnabled;
     composer.addPass(bloom);
 
     const outputPass = new OutputPass();
@@ -257,6 +274,13 @@ export class PostProcessingPipeline {
     this.gtaoPass = gtao;
     this.bloomPass = bloom;
     return composer;
+  }
+
+  setEveningBloomEnabled(enabled: boolean): void {
+    this.eveningBloomEnabled = enabled;
+    if (this.bloomPass) {
+      this.bloomPass.enabled = enabled;
+    }
   }
 
   setSize(width: number, height: number, pixelRatio: number): void {

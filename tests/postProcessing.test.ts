@@ -9,6 +9,7 @@ import {
   loadStoredGraphicsQuality,
   recommendedGraphicsQuality,
   saveStoredGraphicsQuality,
+  shouldEnableEveningBloom,
   shouldExcludeFromAmbientOcclusion,
 } from '../src/core/postProcessing';
 
@@ -98,5 +99,13 @@ describe('Realistic HD post-processing quality & GTAO filtering (Phase 1B)', () 
     expect(campusAo.radiusM).toBeGreaterThan(1.0);
     expect(campusAo.max[1]).toBeGreaterThanOrEqual(90);
     expect(campusAo.max[0] - campusAo.min[0]).toBeGreaterThan(200);
+  });
+
+  it('disables HDR bloom during daylight to prevent fuzzy sky glare and enables it strictly after sunset with lights on', () => {
+    expect(shouldEnableEveningBloom(42, false)).toBe(false);
+    expect(shouldEnableEveningBloom(42, true)).toBe(false);
+    expect(shouldEnableEveningBloom(5, true)).toBe(false);
+    expect(shouldEnableEveningBloom(-6, false)).toBe(false);
+    expect(shouldEnableEveningBloom(-6, true)).toBe(true);
   });
 });
