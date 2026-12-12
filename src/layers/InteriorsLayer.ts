@@ -550,6 +550,7 @@ export class InteriorsLayer implements Layer {
           });
           current.add(glbGroup);
           if (this.selectedUid === item.uid) this.rebuildHelpers();
+          this.ctx.engine.invalidate();
         })
         .catch((err) => console.warn('Failed to load custom GLB:', err));
     }

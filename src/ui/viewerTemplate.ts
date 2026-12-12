@@ -122,7 +122,7 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
     : `
         <ul>
           <li><b>3D cutaway:</b> drag to orbit · scroll to zoom · right-drag to pan · <b>Step inside</b> to walk</li>
-          <li><b>Walk mode:</b> click scene for mouse-look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows · <kbd>Shift</kbd> faster · <kbd>Esc</kbd> free cursor</li>
+          <li><b>Walk mode:</b> click scene for mouse-look · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrows · <kbd>Shift</kbd> faster · click or <kbd>F</kbd> open/close door · <kbd>Esc</kbd> free cursor</li>
           <li><kbd>V</kbd> walk ↔ 3D · <kbd>E</kbd> edit interiors · <kbd>M</kbd> tape measure · <kbd>N</kbd> minimap · <kbd>P</kbd> screenshot · <kbd>H</kbd> hide UI · <kbd>?</kbd> help</li>
         </ul>`;
 
@@ -136,8 +136,8 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
     : `
         <ul>
           <li><b>3D cutaway:</b> one-finger rotate · two-finger pinch to zoom &amp; pan</li>
-          <li><b>Step inside:</b> left joystick to walk (outer ring faster) · drag screen to look</li>
-          <li><b>Bottom sheet:</b> tap bar to explore rooms, sun shade, interiors &amp; layers</li>
+          <li><b>Step inside:</b> left joystick to walk (outer ring faster) · drag screen to look · tap doors to open/close</li>
+          <li><b>Bottom sheet:</b> tap or swipe bar to explore rooms, sun shade, interiors &amp; layers</li>
         </ul>`;
 
   const unitOverlaysHtml = isCampus

@@ -105,5 +105,7 @@ export interface Layer<TCtx extends BaseLayerContext = LayerContext> {
   readonly id: string;
   init(ctx: TCtx): void | Promise<void>;
   update?(dt: number): void;
+  /** Return true while an internal time-based animation (e.g. sun playback, door swing, active walk input) requires continuous frames. */
+  isAnimating?(): boolean;
   dispose?(): void;
 }

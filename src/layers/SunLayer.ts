@@ -272,6 +272,10 @@ export class SunLayer implements Layer<BaseLayerContext> {
     cam.updateProjectionMatrix();
   }
 
+  isAnimating(): boolean {
+    return this.playing;
+  }
+
   update(dt: number): void {
     this.updateShadowFrustum(false);
     if (this.playing) this.set(this.dateStr, this.minutes + this.speed * dt);

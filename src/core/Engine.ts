@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { ApartmentData } from './types';
 import type { BaseLayerContext, Layer, LayerContext, World } from './Layer';
 import { EventBus, type AppEvents } from './EventBus';
+import { DEFAULT_WAKE_HOLD_MS, RenderWakeTracker } from './renderWake';
 import { isMobileGpu, recommendedPixelRatio } from '../ui/device';
 import type { AssetUrlResolvers, LayoutConfig } from '../config/layoutConfig';
 import { InspectorUI } from '../ui/InspectorUI';
@@ -39,6 +40,7 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
   };
   private layers: Layer<BaseLayerContext>[] = [];
   private clock = new THREE.Clock();
+  private wakeTracker = new RenderWakeTracker(performance.now());
   private ctx!: TData extends ApartmentData ? LayerContext : BaseLayerContext;
   private planCenter: [number, number];
   private units: UnitSystem = loadStoredUnitSystem();
@@ -75,6 +77,15 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
     window.visualViewport?.addEventListener('resize', onResize);
+
+    // Wake demand-driven renderer on any EventBus broadcast or user/DOM interaction
+    const rawEmit = this.bus.emit.bind(this.bus);
+    this.bus.emit = ((type, payload) => {
+      this.invalidate();
+      rawEmit(type, payload);
+    }) as typeof this.bus.emit;
+
+    this.bindWakeListeners();
   }
 
   async add(layer: Layer<TData extends ApartmentData ? LayerContext : BaseLayerContext>): Promise<this> {
@@ -121,12 +132,73 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
     this.bus.emit('units:changed', { units: next });
   }
 
+  /** Request WebGL frames for at least `holdMs` (used after async asset loads or imperative scene mutations). */
+  invalidate(holdMs = DEFAULT_WAKE_HOLD_MS): void {
+    this.wakeTracker.wake(performance.now(), holdMs);
+  }
+
   start(): void {
+    this.invalidate(1400);
+    this.clock.getDelta();
     this.renderer.setAnimationLoop(() => {
-      const dt = Math.min(this.clock.getDelta(), 0.1);
-      for (const l of this.layers) l.update?.(dt);
-      this.renderer.render(this.scene, this.camera);
+      const nowMs = performance.now();
+      const continuousActive = this.layers.some((l) => l.isAnimating?.() === true);
+      this.camera.updateMatrixWorld();
+
+      // While awake or animating, advance layers first so OrbitControls damping / walk motion updates camera matrices
+      if (!this.wakeTracker.isSleeping() || continuousActive) {
+        const dt = Math.min(this.clock.getDelta(), 0.1);
+        for (const l of this.layers) l.update?.(dt);
+        this.camera.updateMatrixWorld();
+      }
+
+      if (
+        this.wakeTracker.shouldRenderFrame({
+          nowMs,
+          cameraWorldElements: this.camera.matrixWorld.elements,
+          cameraProjectionElements: this.camera.projectionMatrix.elements,
+          continuousActive,
+        })
+      ) {
+        this.renderer.render(this.scene, this.camera);
+      } else {
+        // Keep clock delta fresh while sleeping so the first frame after wake never jumps
+        this.clock.getDelta();
+      }
     });
+  }
+
+  private bindWakeListeners(): void {
+    const wakeShort = () => this.invalidate(600);
+    const wakeNormal = () => this.invalidate(DEFAULT_WAKE_HOLD_MS);
+
+    for (const evt of ['pointerdown', 'pointerup', 'wheel', 'keydown', 'keyup', 'click', 'input', 'change'] as const) {
+      window.addEventListener(evt, wakeNormal, { passive: true, capture: true });
+    }
+    window.addEventListener('hashchange', wakeNormal, { passive: true });
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        if (!document.hidden) this.invalidate(1000);
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointerlockchange',
+      () => {
+        this.invalidate(900);
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      'pointermove',
+      (e) => {
+        if (document.pointerLockElement || e.buttons !== 0 || e.pointerType === 'touch') {
+          wakeShort();
+        }
+      },
+      { passive: true },
+    );
   }
 
   private resize(): void {
@@ -136,5 +208,6 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.invalidate(900);
   }
 }

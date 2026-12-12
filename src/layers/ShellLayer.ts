@@ -406,12 +406,42 @@ export class ShellLayer implements Layer {
       door.manualOverride = 'open';
       door.targetOpen = 1;
     }
+    this.ctx.engine.invalidate();
+  }
+
+  private isDoorInteractable(door: OpenableDoor): boolean {
+    let cur: THREE.Object3D | null = door.leafMesh;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
+  private isAnotherToolCapturingClicks(): boolean {
+    return (
+      this.interactionLocked ||
+      document.body.classList.contains('measuring') ||
+      document.body.classList.contains('editing-interiors')
+    );
+  }
+
+  private pickDoorAtNdc(ndc: THREE.Vector2, maxDistanceM = 4.5): OpenableDoor | null {
+    const visibleLeaves = this.openableDoors.filter((d) => this.isDoorInteractable(d)).map((d) => d.leafMesh);
+    if (visibleLeaves.length === 0) return null;
+    this.raycaster.setFromCamera(ndc, this.ctx.camera);
+    const hits = this.raycaster.intersectObjects(visibleLeaves, false);
+    if (hits.length === 0 || hits[0].distance > maxDistanceM) return null;
+    const hitMesh = hits[0].object;
+    return this.openableDoors.find((d) => d.leafMesh === hitMesh) ?? null;
   }
 
   private bindDoorControls(ctx: LayerContext): void {
     const dom = ctx.renderer.domElement;
+    const centerNdc = new THREE.Vector2(0, 0);
     ctx.bus.on('interaction:lock', ({ locked }) => {
       this.interactionLocked = locked;
+      if (locked && dom.style.cursor === 'pointer') dom.style.cursor = '';
     });
 
     window.addEventListener('keydown', (e) => {
@@ -423,6 +453,7 @@ export class ShellLayer implements Layer {
       let nearest: OpenableDoor | null = null;
       let bestDist = DOOR_TOGGLE_DIST;
       for (const d of this.openableDoors) {
+        if (!this.isDoorInteractable(d)) continue;
         if (Math.abs(camFootY - d.y0) > 1.5) continue;
         const dist = Math.hypot(cam.x - d.centerX, cam.z - d.centerZ);
         if (dist < bestDist) {
@@ -434,32 +465,65 @@ export class ShellLayer implements Layer {
     });
 
     dom.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || this.interactionLocked) return;
+      if (e.button !== 0 || this.isAnotherToolCapturingClicks()) return;
+      // In desktop Pointer Lock walk mode, left-click aims directly through the screen-centre crosshair
+      if (document.pointerLockElement === dom) {
+        this.pointerDownPos = null;
+        const door = this.pickDoorAtNdc(centerNdc, 4.5);
+        if (door) this.toggleDoor(door);
+        return;
+      }
       this.pointerDownPos = { x: e.clientX, y: e.clientY };
     });
 
     dom.addEventListener('click', (e) => {
-      if (this.interactionLocked || document.pointerLockElement === dom) return;
+      if (this.isAnotherToolCapturingClicks() || document.pointerLockElement === dom) return;
       const down = this.pointerDownPos;
       this.pointerDownPos = null;
       if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
 
       const rect = dom.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const ndc = new THREE.Vector2(
         ((e.clientX - rect.left) / rect.width) * 2 - 1,
         -((e.clientY - rect.top) / rect.height) * 2 + 1,
       );
-      this.raycaster.setFromCamera(ndc, ctx.camera);
-      const hits = this.raycaster.intersectObjects(
-        this.openableDoors.map((d) => d.leafMesh),
-        false,
+      const door = this.pickDoorAtNdc(ndc, 4.5);
+      if (door) this.toggleDoor(door);
+    });
+
+    dom.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch' || e.buttons !== 0) return;
+      if (document.pointerLockElement === dom || this.isAnotherToolCapturingClicks()) {
+        if (dom.style.cursor === 'pointer') dom.style.cursor = '';
+        return;
+      }
+      // Fast proximity pre-filter so wide orbit views incur zero raycast cost
+      const cam = ctx.camera.position;
+      const nearAnyDoor = this.openableDoors.some(
+        (d) => Math.abs(cam.y - ctx.config.building.eyeHeightM - d.y0) < 2.2 && Math.hypot(cam.x - d.centerX, cam.z - d.centerZ) <= 5.5,
       );
-      if (hits.length > 0 && hits[0].distance <= 4.5) {
-        const hitMesh = hits[0].object;
-        const door = this.openableDoors.find((d) => d.leafMesh === hitMesh);
-        if (door) this.toggleDoor(door);
+      if (!nearAnyDoor) {
+        if (dom.style.cursor === 'pointer') dom.style.cursor = '';
+        return;
+      }
+      const rect = dom.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const ndc = new THREE.Vector2(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      const hoveredDoor = this.pickDoorAtNdc(ndc, 4.5);
+      if (hoveredDoor) {
+        dom.style.cursor = 'pointer';
+      } else if (dom.style.cursor === 'pointer') {
+        dom.style.cursor = '';
       }
     });
+  }
+
+  isAnimating(): boolean {
+    return this.openableDoors.some((d) => Math.abs(d.targetOpen - d.openAmount) > 0.001);
   }
 
   update(dt: number): void {

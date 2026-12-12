@@ -669,6 +669,10 @@ export class WalkLayer implements Layer {
     this.syncWalkHint();
   }
 
+  isAnimating(): boolean {
+    return this.mode === 'walk' && !this.helpOpen && (this.keys.size > 0 || this.touch.isMoveActive());
+  }
+
   update(dt: number): void {
     const { camera, world, data, config } = this.ctx;
     if (this.mode === 'orbit') {

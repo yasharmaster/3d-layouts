@@ -240,6 +240,7 @@ export class SunHoursLayer implements Layer {
     if (this.mesh) this.mesh.visible = visible;
     this.visibleToggleCtrl?.setValue(visible);
     this.syncLegendVisibility();
+    this.ctx.engine.invalidate();
   }
 
   private refreshLegendScale(): void {
@@ -430,6 +431,7 @@ export class SunHoursLayer implements Layer {
     this.mesh.visible = this.settings.visible;
     this.mesh.name = 'sun-hours-heatmap';
     this.ctx.scene.add(this.mesh);
+    this.ctx.engine.invalidate();
   }
 
   private table(res: SunHoursResult, dateStr: string, ms: number, siteBoxCount: number): void {
