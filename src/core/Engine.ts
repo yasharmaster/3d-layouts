@@ -3,8 +3,14 @@ import type { ApartmentData } from './types';
 import type { BaseLayerContext, Layer, LayerContext, World } from './Layer';
 import { EventBus, type AppEvents } from './EventBus';
 import { DEFAULT_WAKE_HOLD_MS, RenderWakeTracker } from './renderWake';
+import {
+  PostProcessingPipeline,
+  loadStoredGraphicsQuality,
+  saveStoredGraphicsQuality,
+  type GraphicsQuality,
+} from './postProcessing';
 import { isMobileGpu, recommendedPixelRatio } from '../ui/device';
-import type { AssetUrlResolvers, LayoutConfig } from '../config/layoutConfig';
+import { ceilingHeightM, type AssetUrlResolvers, type LayoutConfig } from '../config/layoutConfig';
 import { InspectorUI } from '../ui/InspectorUI';
 import { loadStoredUnitSystem, saveStoredUnitSystem, type UnitSystem } from '../ui/units';
 import { DEFAULT_ORBIT_FOV_DEG, dollyZoomScale } from '../ui/viewControlsMath';
@@ -45,6 +51,9 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
   private ctx!: TData extends ApartmentData ? LayerContext : BaseLayerContext;
   private planCenter: [number, number];
   private units: UnitSystem = loadStoredUnitSystem();
+  private quality: GraphicsQuality;
+  private postFx: PostProcessingPipeline;
+  private qualityControlBound = false;
   private lastFogObject: THREE.FogExp2 | null = null;
   private baseFogDensity: number | null = null;
 
@@ -71,6 +80,19 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
     container.appendChild(this.renderer.domElement);
 
     this.camera = new THREE.PerspectiveCamera(70, container.clientWidth / container.clientHeight, 0.1, 6000);
+    this.quality = loadStoredGraphicsQuality(mobile);
+    this.postFx = new PostProcessingPipeline({
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      referencePoly: refPoly,
+      viewerMode: config.viewerMode ?? 'unit',
+      ceilH: ceilingHeightM(config.building),
+      width: container.clientWidth,
+      height: container.clientHeight,
+      pixelRatio: this.renderer.getPixelRatio(),
+      mobileGpu: mobile,
+    });
     const hasSiteOverview = config.hasSite !== false && config.siteMode !== 'context-only';
     this.ui = new InspectorUI({ hasSite: hasSiteOverview, viewerMode: config.viewerMode ?? 'unit' });
     this.ui.syncUnits(this.units);
@@ -135,12 +157,41 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
     this.bus.emit('units:changed', { units: next });
   }
 
+  getGraphicsQuality(): GraphicsQuality {
+    return this.quality;
+  }
+
+  setGraphicsQuality(next: GraphicsQuality): void {
+    if (next === this.quality) return;
+    this.quality = next;
+    saveStoredGraphicsQuality(next);
+    if (next === 'balanced') {
+      this.postFx.disposeComposer();
+    }
+    this.invalidate(900);
+  }
+
+  /** Render one complete frame immediately using the active Balanced or Realistic HD post-processing pipeline. */
+  renderSceneNow(): void {
+    this.syncTelephotoFogDensity();
+    this.postFx.render(this.quality);
+  }
+
   /** Request WebGL frames for at least `holdMs` (used after async asset loads or imperative scene mutations). */
   invalidate(holdMs = DEFAULT_WAKE_HOLD_MS): void {
     this.wakeTracker.wake(performance.now(), holdMs);
   }
 
   start(): void {
+    if (!this.qualityControlBound) {
+      this.qualityControlBound = true;
+      this.ui.addToggle('layers-toggles', {
+        label: 'Realistic HD (AO & bloom)',
+        hint: 'Corner contact shadows & warm light glow',
+        value: this.quality === 'hd',
+        onChange: (on) => this.setGraphicsQuality(on ? 'hd' : 'balanced'),
+      });
+    }
     this.invalidate(1400);
     this.clock.getDelta();
     this.renderer.setAnimationLoop(() => {
@@ -163,8 +214,7 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
           continuousActive,
         })
       ) {
-        this.syncTelephotoFogDensity();
-        this.renderer.render(this.scene, this.camera);
+        this.renderSceneNow();
       } else {
         // Keep clock delta fresh while sleeping so the first frame after wake never jumps
         this.clock.getDelta();
@@ -224,6 +274,7 @@ export class Engine<TData extends ApartmentData | null = ApartmentData> {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this.postFx.setSize(w, h, this.renderer.getPixelRatio());
     this.invalidate(900);
   }
 }

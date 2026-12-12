@@ -52,8 +52,8 @@ export class ShareLayer implements Layer<BaseLayerContext> {
 
   /** Capture a clean, HUD-free PNG of the live 3D WebGL view. */
   captureScreenshot(): void {
-    const { renderer, scene, camera, engine } = this.ctx;
-    renderer.render(scene, camera);
+    const { renderer, engine } = this.ctx;
+    engine.renderSceneNow();
 
     const sun = engine.get<SunLayer>('sun');
     const interiors = engine.get<InteriorsLayer>('interiors');

@@ -60,6 +60,7 @@ export class SunLayer implements Layer<BaseLayerContext> {
     this.minutes = 9 * 60;
 
     this.sky.scale.setScalar(10000);
+    this.sky.userData.excludeFromAo = true;
     const u = this.sky.material.uniforms;
     u.turbidity.value = 6;
     u.rayleigh.value = 1.5;
