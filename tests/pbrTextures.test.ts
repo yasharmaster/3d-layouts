@@ -76,9 +76,11 @@ describe('Procedural 1024px PBR floor & plaster maps (Phase 2B)', () => {
     expect(slateCenterRough).toBeGreaterThan(0.68);
   });
 
-  it('caches 1024px desktop / 512px mobile PBR DataTextures and aligns world-space UVs seamlessly across adjacent rooms', () => {
+  it('caches 512px desktop / 256px mobile PBR DataTextures and aligns world-space UVs seamlessly across adjacent rooms', () => {
     const mobileSet = getFloorPbrTextures('terrazzo', true);
-    expect(mobileSet.sizePx).toBe(512);
+    expect(mobileSet.sizePx).toBe(256);
+    const desktopSet = getFloorPbrTextures('terrazzo', false);
+    expect(desktopSet.sizePx).toBe(512);
     expect(mobileSet.albedoMap.colorSpace).toBe(THREE.SRGBColorSpace);
     expect(mobileSet.normalMap.colorSpace).toBe(THREE.NoColorSpace);
     expect(mobileSet.roughnessMap.colorSpace).toBe(THREE.NoColorSpace);

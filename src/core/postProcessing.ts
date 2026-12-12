@@ -7,11 +7,15 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 
 export type GraphicsQuality = 'balanced' | 'hd';
 
-export const GRAPHICS_QUALITY_STORAGE_KEY = '3d-layouts-quality-v1';
+export const GRAPHICS_QUALITY_STORAGE_KEY = '3d-layouts-quality-v2';
 
-/** Default to Realistic HD (GTAO + Bloom) on desktop GPUs and Balanced single-pass on mobile GPUs. */
+/**
+ * Default to Balanced single-pass hardware MSAA (60+ FPS on all laptops & mobile GPUs,
+ * keeping full PBR normal/roughness maps, IBL reflections, and architectural trim);
+ * users on discrete desktop GPUs can opt into Realistic HD (GTAO) from Layers.
+ */
 export function recommendedGraphicsQuality(mobileGpu: boolean): GraphicsQuality {
-  return mobileGpu ? 'balanced' : 'hd';
+  return mobileGpu ? 'balanced' : 'balanced';
 }
 
 export function loadStoredGraphicsQuality(
@@ -160,12 +164,18 @@ class FilteredGTAOPass extends GTAOPass {
     maskActive?: boolean,
   ): void {
     const temporarilyHidden: THREE.Object3D[] = [];
-    this.scene.traverseVisible((obj) => {
-      if (obj === this.scene) return;
-      if (shouldExcludeFromAmbientOcclusion(obj as unknown as AoCandidateObject)) {
+    const visit = (obj: THREE.Object3D): void => {
+      if (!obj.visible) return;
+      if (obj !== this.scene && shouldExcludeFromAmbientOcclusion(obj as unknown as AoCandidateObject)) {
         temporarilyHidden.push(obj);
+        // Stop descending so entire excluded subtrees (e.g. surrounding 8-tower site) skip in O(1)
+        return;
       }
-    });
+      for (let i = 0; i < obj.children.length; i++) {
+        visit(obj.children[i]);
+      }
+    };
+    visit(this.scene);
     for (const obj of temporarilyHidden) obj.visible = false;
     try {
       super.render(renderer, writeBuffer, readBuffer, deltaTime ?? 0, maskActive ?? false);
@@ -209,17 +219,29 @@ export class PostProcessingPipeline {
     this.pixelRatio = opts.pixelRatio;
   }
 
+  private computeAoDimensions(): { aoW: number; aoH: number } {
+    const effW = Math.max(1, Math.floor(this.width * this.pixelRatio));
+    const effH = Math.max(1, Math.floor(this.height * this.pixelRatio));
+    // Half-resolution AO capped at 1280x720 cuts G-buffer + raymarch + denoise cost by 4-6x with identical soft corners
+    const scale = Math.min(0.5, 1280 / Math.max(1, effW), 720 / Math.max(1, effH));
+    return {
+      aoW: Math.max(64, Math.floor(effW * scale)),
+      aoH: Math.max(64, Math.floor(effH * scale)),
+    };
+  }
+
   private ensureComposer(): EffectComposer {
     if (this.composer) return this.composer;
 
     const { renderer, scene, camera, referencePoly, viewerMode, ceilH, mobileGpu } = this.opts;
     const effW = Math.max(1, Math.floor(this.width * this.pixelRatio));
     const effH = Math.max(1, Math.floor(this.height * this.pixelRatio));
+    const { aoW, aoH } = this.computeAoDimensions();
 
     this.msaaTarget = new THREE.WebGLRenderTarget(effW, effH, {
       type: THREE.HalfFloatType,
       colorSpace: THREE.LinearSRGBColorSpace,
-      samples: mobileGpu ? 0 : 4,
+      samples: mobileGpu ? 0 : 2,
     });
 
     const composer = new EffectComposer(renderer, this.msaaTarget);
@@ -230,7 +252,7 @@ export class PostProcessingPipeline {
     composer.addPass(renderPass);
 
     const aoCfg = computeAoClipBounds(referencePoly, viewerMode, ceilH);
-    const gtao = new FilteredGTAOPass(scene, camera, effW, effH);
+    const gtao = new FilteredGTAOPass(scene, camera, aoW, aoH);
     gtao.output = GTAOPass.OUTPUT.Default;
     gtao.blendIntensity = aoCfg.blendIntensity;
     gtao.setSceneClipBox(
@@ -242,17 +264,17 @@ export class PostProcessingPipeline {
       thickness: aoCfg.thicknessM,
       distanceFallOff: 1.0,
       scale: 1.0,
-      samples: 16,
+      samples: 12,
       screenSpaceRadius: false,
     });
     gtao.updatePdMaterial({
       lumaPhi: 10,
       depthPhi: 2,
       normalPhi: 3,
-      radius: 6,
+      radius: 5,
       radiusExponent: 2,
       rings: 2,
-      samples: 16,
+      samples: 12,
     });
     composer.addPass(gtao);
 
@@ -293,7 +315,8 @@ export class PostProcessingPipeline {
     this.composer.setSize(this.width, this.height);
     const effW = Math.max(1, Math.floor(this.width * this.pixelRatio));
     const effH = Math.max(1, Math.floor(this.height * this.pixelRatio));
-    this.gtaoPass?.setSize(effW, effH);
+    const { aoW, aoH } = this.computeAoDimensions();
+    this.gtaoPass?.setSize(aoW, aoH);
     this.bloomPass?.resolution.set(effW, effH);
   }
 

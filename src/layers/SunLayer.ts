@@ -8,11 +8,6 @@ import {
   stepAdaptiveValue,
   type ArchitecturalEnvironments,
 } from '../core/lightingRealism';
-import {
-  computeWindowPortals,
-  createWindowPortalLights,
-  type WindowPortalRig,
-} from '../core/windowPortals';
 import { ceilingHeightM, unitFflM } from '../config/layoutConfig';
 import { localMidnight, solarPosition, sunDirectionPlan, sunTimes } from '../sun/solarPosition';
 import { isMobileGpu, recommendedShadowMapSize } from '../ui/device';
@@ -67,10 +62,29 @@ export class SunLayer implements Layer<BaseLayerContext> {
     this.sky.scale.setScalar(10000);
     this.sky.userData.excludeFromAo = true;
     const u = this.sky.material.uniforms;
-    u.turbidity.value = 3.4;
-    u.rayleigh.value = 1.35;
-    u.mieCoefficient.value = 0.0028;
-    u.mieDirectionalG.value = 0.74;
+    u.turbidity.value = 4.2;
+    u.rayleigh.value = 1.6;
+    u.mieCoefficient.value = 0.002;
+    u.mieDirectionalG.value = 0.65;
+    if (u.showSunDisc) u.showSunDisc.value = 0;
+    if (u.cloudCoverage) u.cloudCoverage.value = 0;
+
+    // Add soft Reinhard luminance compression to SkyShader so horizon / Mie forward scattering
+    // stays a calm pastel sky-blue outside 16th-floor windows instead of glaring white
+    u.uSkyScale = { value: 0.48 };
+    u.uSkyMaxLum = { value: 0.85 };
+    this.sky.material.fragmentShader =
+      `uniform float uSkyScale;\nuniform float uSkyMaxLum;\n` +
+      this.sky.material.fragmentShader.replace(
+        'gl_FragColor = vec4( texColor, 1.0 );',
+        `float skyPeak = max( texColor.r, max( texColor.g, texColor.b ) );
+        if ( skyPeak > 0.0001 ) {
+          float compressed = ( skyPeak * uSkyScale ) / ( 1.0 + ( skyPeak * uSkyScale ) / max( uSkyMaxLum, 0.05 ) );
+          texColor *= compressed / skyPeak;
+        }
+        gl_FragColor = vec4( texColor, 1.0 );`,
+      );
+    this.sky.material.needsUpdate = true;
     scene.add(this.sky);
     scene.add(this.hemi);
 
@@ -181,14 +195,6 @@ export class SunLayer implements Layer<BaseLayerContext> {
     ctx.bus.on('sun:setTime', ({ minutes }) => this.set(this.dateStr, minutes));
     this.interiorLightsOn = ctx.world.interiorLightsOn === true;
     this.envs = createArchitecturalEnvironments(ctx.renderer);
-    if (ctx.data) {
-      const maxPortals = isMobileGpu() ? 4 : 8;
-      const portalSpecs = computeWindowPortals(ctx.data, config.building, maxPortals);
-      if (portalSpecs.length > 0) {
-        this.portals = createWindowPortalLights(portalSpecs);
-        scene.add(this.portals.group);
-      }
-    }
     ctx.bus.on('view:mode', ({ mode }) => {
       this.viewMode = mode;
       this.refreshEnvironmentAndExposure(false);
@@ -257,9 +263,9 @@ export class SunLayer implements Layer<BaseLayerContext> {
   private lastSunElevation = 40;
   private wideShadow = false;
   private envs: ArchitecturalEnvironments | null = null;
-  private portals: WindowPortalRig | null = null;
   private viewMode: 'walk' | 'orbit' = 'orbit';
   private interiorLightsOn = false;
+  private baseHemiIntensity = 1.0;
   private outdoorExposure = 0.6;
   private currentIndoorBoost = 0;
   private targetIndoorBoost = 0;
@@ -278,8 +284,8 @@ export class SunLayer implements Layer<BaseLayerContext> {
     const day = THREE.MathUtils.smoothstep(p.elevation, -4, 6);
     this.light.intensity = 3.2 * THREE.MathUtils.smoothstep(p.elevation, -0.5, 8);
     this.light.color.setHSL(0.09, 0.6 * (1 - THREE.MathUtils.smoothstep(p.elevation, 0, 25)), 0.92);
-    this.hemi.intensity = 0.25 + 1.1 * day;
-    this.portals?.updateForSun(p.elevation, dir);
+    this.baseHemiIntensity = 0.25 + 1.1 * day;
+    this.hemi.intensity = this.baseHemiIntensity;
     this.refreshEnvironmentAndExposure(false);
     const t = sunTimes(this.date, site.latitude, site.longitude, site.utcOffsetHours);
     const sunrise = fmtIST(t.sunrise, site.utcOffsetHours);
@@ -342,6 +348,11 @@ export class SunLayer implements Layer<BaseLayerContext> {
       this.exposureSettled = Math.abs(this.targetIndoorBoost - this.currentIndoorBoost) <= 0.0015;
     }
     this.ctx.renderer.toneMappingExposure = this.outdoorExposure + this.currentIndoorBoost;
+    this.hemi.intensity = this.baseHemiIntensity + params.indoorHemiBoost;
+
+    const skyUniforms = this.sky.material.uniforms;
+    if (skyUniforms.uSkyScale) skyUniforms.uSkyScale.value = params.skyScale;
+    if (skyUniforms.uSkyMaxLum) skyUniforms.uSkyMaxLum.value = params.skyMaxLum;
 
     if (this.envs) {
       const nextTex = params.envVariant === 'day' ? this.envs.dayTexture : this.envs.eveningTexture;
@@ -370,11 +381,6 @@ export class SunLayer implements Layer<BaseLayerContext> {
   }
 
   dispose(): void {
-    if (this.portals) {
-      this.ctx.scene.remove(this.portals.group);
-      this.portals.dispose();
-      this.portals = null;
-    }
     if (this.envs) {
       if (
         this.ctx.scene.environment === this.envs.dayTexture ||

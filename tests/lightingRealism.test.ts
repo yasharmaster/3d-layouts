@@ -86,6 +86,8 @@ describe('Dynamic IBL environment & indoor auto-exposure (Phase 1A)', () => {
     });
     expect(walkIndoorsDay.targetExposure).toBeGreaterThan(orbitDay.targetExposure + 0.02);
     expect(walkIndoorsDay.targetExposure).toBeLessThanOrEqual(0.65); // glare-free window & sky ceiling
+    expect(walkIndoorsDay.skyMaxLum).toBeLessThan(orbitDay.skyMaxLum); // softer sky luminance indoors
+    expect(walkIndoorsDay.indoorHemiBoost).toBeGreaterThan(0.15); // gentle ambient indoor fill
     expect(walkIndoorsDay.envIntensity).toBeLessThan(orbitDay.envIntensity);
     expect(walkIndoorsDay.envRotationY).toBeCloseTo(Math.atan2(0.7, 0.3), 6);
 

@@ -22,8 +22,8 @@ const campusSite = JSON.parse(
 ) as CampusSiteData;
 
 describe('Realistic HD post-processing quality & GTAO filtering (Phase 1B)', () => {
-  it('defaults to Realistic HD on desktop GPUs, Balanced on mobile GPUs, and persists overrides', () => {
-    expect(recommendedGraphicsQuality(false)).toBe('hd');
+  it('defaults to fast Balanced single-pass MSAA across devices (60+ FPS) and persists HD opt-in overrides', () => {
+    expect(recommendedGraphicsQuality(false)).toBe('balanced');
     expect(recommendedGraphicsQuality(true)).toBe('balanced');
 
     const mem = new Map<string, string>();
@@ -34,15 +34,16 @@ describe('Realistic HD post-processing quality & GTAO filtering (Phase 1B)', () 
       },
     };
 
-    expect(loadStoredGraphicsQuality(false, fakeStorage)).toBe('hd');
+    expect(loadStoredGraphicsQuality(false, fakeStorage)).toBe('balanced');
     expect(loadStoredGraphicsQuality(true, fakeStorage)).toBe('balanced');
 
-    saveStoredGraphicsQuality('balanced', fakeStorage);
-    expect(mem.get(GRAPHICS_QUALITY_STORAGE_KEY)).toBe('balanced');
-    expect(loadStoredGraphicsQuality(false, fakeStorage)).toBe('balanced');
-
     saveStoredGraphicsQuality('hd', fakeStorage);
+    expect(mem.get(GRAPHICS_QUALITY_STORAGE_KEY)).toBe('hd');
+    expect(loadStoredGraphicsQuality(false, fakeStorage)).toBe('hd');
     expect(loadStoredGraphicsQuality(true, fakeStorage)).toBe('hd');
+
+    saveStoredGraphicsQuality('balanced', fakeStorage);
+    expect(loadStoredGraphicsQuality(false, fakeStorage)).toBe('balanced');
   });
 
   it('excludes transparent glazing, sprites, lines, sky domes, and flagged overlays from GTAO G-buffer', () => {

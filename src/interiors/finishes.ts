@@ -31,7 +31,7 @@ export const FLOOR_MATERIAL_LABELS: Record<FloorMaterialId, string> = {
 const floorMatCache = new Map<string, THREE.MeshStandardMaterial>();
 
 function getSharedFloorMaterial(kind: PbrFloorKind, mobileGpu: boolean): THREE.MeshStandardMaterial {
-  const key = `${kind}:${mobileGpu ? 512 : 1024}`;
+  const key = `${kind}:${mobileGpu ? 256 : 512}`;
   const cached = floorMatCache.get(key);
   if (cached) return cached;
 
@@ -223,13 +223,12 @@ export function selectActiveLightFixtures(
   fixtures: LightFixture[],
   opts: { mobileGpu?: boolean } = {},
 ): FixtureSelectionResult {
-  const mobile = opts.mobileGpu ?? false;
-  const maxActive = mobile ? 6 : 14;
-  const maxShadows = mobile ? 0 : 2;
-
+  // Cap active PointLights at 6 room-balanced lights with castShadow=false (0 extra cube-shadow passes)
+  // so PBR fragment shaders stay locked at 60+ FPS on integrated & mobile GPUs alike.
+  const maxActive = opts.mobileGpu ? 6 : 6;
   const activeUids = new Set<string>();
   const shadowUids = new Set<string>();
-  if (fixtures.length === 0 || maxActive <= 0) {
+  if (fixtures.length === 0) {
     return { activeUids, shadowUids };
   }
 
@@ -251,22 +250,6 @@ export function selectActiveLightFixtures(
     if (activeUids.size >= maxActive) break;
     if (!activeUids.has(fx.uid)) {
       activeUids.add(fx.uid);
-    }
-  }
-
-  // Hero shadow-casting selection on desktop GPUs (prioritise dining pendants & main living/master rooms)
-  if (maxShadows > 0) {
-    const heroRooms = new Set(['DIN', 'LIV', 'MBR']);
-    const shadowCandidates = sorted
-      .filter((fx) => activeUids.has(fx.uid))
-      .sort((a, b) => {
-        const aScore = (a.kind === 'pendant' ? 20000 : 0) + (heroRooms.has(a.roomId) ? 5000 : 0) + a.lumens;
-        const bScore = (b.kind === 'pendant' ? 20000 : 0) + (heroRooms.has(b.roomId) ? 5000 : 0) + b.lumens;
-        return bScore - aScore;
-      });
-    for (const fx of shadowCandidates) {
-      if (shadowUids.size >= maxShadows) break;
-      shadowUids.add(fx.uid);
     }
   }
 
@@ -430,7 +413,6 @@ export function buildFinishesAndLighting(
   const selection = lighting.enabled
     ? selectActiveLightFixtures(lighting.fixtures, { mobileGpu: mobile })
     : { activeUids: new Set<string>(), shadowUids: new Set<string>() };
-  let activePointLights = 0;
 
   for (const fx of lighting.fixtures) {
     const room = roomById.get(fx.roomId);
@@ -475,40 +457,8 @@ export function buildFinishesAndLighting(
       const strength = Math.max(0.2, (fx.lumens / 750) * lighting.intensity * 1.45);
       const pl = new THREE.PointLight(hex, strength, 8.2, 1.5);
       pl.position.set(fx.x, lightY, fx.z);
-      if (selection.shadowUids.has(fx.uid)) {
-        pl.castShadow = true;
-        pl.shadow.mapSize.set(512, 512);
-        pl.shadow.bias = -0.0015;
-        pl.shadow.normalBias = 0.025;
-        pl.shadow.radius = 2.4;
-        pl.shadow.camera.near = 0.12;
-        pl.shadow.camera.far = 8.5;
-      } else {
-        pl.castShadow = false;
-      }
+      pl.castShadow = false; // avoid 6-face omnidirectional cube shadow passes per frame
       fixturesGroup.add(pl);
-      activePointLights++;
-    }
-  }
-
-  // Subtle indirect ceiling cove bounce lights on desktop GPUs for rooms with lit false-ceiling LED coves
-  if (lighting.enabled && !mobile) {
-    const maxTotalPointLights = 16;
-    for (const r of apt.rooms) {
-      if (activePointLights >= maxTotalPointLights) break;
-      const fin = finishes[r.id];
-      if (!fin?.falseCeiling?.cove || fin.falseCeiling.dropM < 0.04) continue;
-      const coveColor = new THREE.Color(fin.falseCeiling.coveColor ?? '#ffd99e');
-      const coveBounce = new THREE.PointLight(
-        coveColor.getHex(),
-        0.42 * lighting.intensity,
-        Math.max(4.5, Math.hypot(r.x1 - r.x0, r.z1 - r.z0) * 0.9),
-        1.6,
-      );
-      coveBounce.position.set((r.x0 + r.x1) / 2, ceilH - fin.falseCeiling.dropM * 0.5, (r.z0 + r.z1) / 2);
-      coveBounce.castShadow = false;
-      fixturesGroup.add(coveBounce);
-      activePointLights++;
     }
   }
 

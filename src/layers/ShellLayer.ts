@@ -449,6 +449,7 @@ export class ShellLayer implements Layer {
     ground.position.set(ctx.planCenter[0], -uFfl - 0.35, ctx.planCenter[1]);
     ground.receiveShadow = true;
     ground.name = 'ground';
+    ground.userData.excludeFromAo = true;
     ctx.scene.add(ground);
   }
 

@@ -71,7 +71,7 @@ describe('Window sky-portal daylight lights & evening interior lighting (Phase 1
       { uid: 'br2-a', roomId: 'BR2', kind: 'downlight', x: 2.5, z: 2, lumens: 900, cctK: 3000 },
     ];
 
-    // On mobile (cap = 6), every single one of the 6 rooms gets 1 light instead of LIV hogging 3 slots!
+    // Both mobile and desktop cap real-time PointLights at 6 room-balanced lights with 0 cube-shadow passes for 60+ FPS
     const mobileSel = selectActiveLightFixtures(fixtures, { mobileGpu: true });
     expect(mobileSel.activeUids.size).toBe(6);
     expect(mobileSel.shadowUids.size).toBe(0);
@@ -79,11 +79,11 @@ describe('Window sky-portal daylight lights & evening interior lighting (Phase 1
       expect(mobileSel.activeUids.has(heroUid)).toBe(true);
     }
 
-    // On desktop (cap = 14), all 8 fixtures activate and 2 hero fixtures (including dining pendant) cast shadows
     const desktopSel = selectActiveLightFixtures(fixtures, { mobileGpu: false });
-    expect(desktopSel.activeUids.size).toBe(8);
-    expect(desktopSel.shadowUids.size).toBe(2);
-    expect(desktopSel.shadowUids.has('din-p')).toBe(true);
-    expect(desktopSel.shadowUids.has('liv-a')).toBe(true);
+    expect(desktopSel.activeUids.size).toBe(6);
+    expect(desktopSel.shadowUids.size).toBe(0);
+    for (const heroUid of ['liv-a', 'din-p', 'kit-a', 'mbr-a', 'br1-a', 'br2-a']) {
+      expect(desktopSel.activeUids.has(heroUid)).toBe(true);
+    }
   });
 });

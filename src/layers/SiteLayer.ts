@@ -84,6 +84,10 @@ export class SiteLayer implements Layer<BaseLayerContext> {
     ctx.scene.add(this.handle.group);
 
     const isCampusOnly = ctx.config.viewerMode === 'campus';
+    if (!isCampusOnly) {
+      // Skip external 8-tower campus subtree during unit indoor GTAO G-buffer pass
+      this.handle.group.userData.excludeFromAo = true;
+    }
     const contextOnly = ctx.config.siteMode === 'context-only';
     const siteToggleName = site.kind === 'plot' ? 'Neighbours & West road' : 'Surrounding towers & site';
     const labelToggleName = site.kind === 'plot' ? 'Neighbour & road labels' : 'Tower & landmark labels';

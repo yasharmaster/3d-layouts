@@ -150,7 +150,7 @@ function makeDataTexture(data: Uint8Array, size: number, srgb: boolean): THREE.D
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   tex.magFilter = THREE.LinearFilter;
-  tex.anisotropy = 8;
+  tex.anisotropy = 4;
   tex.needsUpdate = true;
   return tex;
 }
@@ -461,7 +461,7 @@ let plasterCache: PlasterNormalSet | null = null;
  * for a floor finish material (`1024×1024` on desktop GPUs, `512×512` on mobile GPUs).
  */
 export function getFloorPbrTextures(kind: PbrFloorKind, mobileGpu = false): PbrTextureSet {
-  const sizePx = mobileGpu ? 512 : 1024;
+  const sizePx = mobileGpu ? 256 : 512;
   const key = `${kind}:${sizePx}`;
   const cached = floorPbrCache.get(key);
   if (cached) return cached;
@@ -501,7 +501,7 @@ export function getFloorPbrTextures(kind: PbrFloorKind, mobileGpu = false): PbrT
  */
 export function getPlasterPbrTextures(mobileGpu = false): PlasterNormalSet {
   if (plasterCache) return plasterCache;
-  const size = mobileGpu ? 256 : 512;
+  const size = mobileGpu ? 128 : 256;
   const count = size * size;
   const height = new Float32Array(count);
   const roughness = new Uint8Array(count * 4);
