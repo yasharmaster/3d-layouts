@@ -281,6 +281,7 @@ export class InteriorsLayer implements Layer {
         this.rootGroup.visible = v;
         this.syncColliders();
         this.syncFloatingBar();
+        this.syncLightingBroadcast();
         this.ctx.engine.invalidate();
       },
     });
@@ -814,6 +815,17 @@ export class InteriorsLayer implements Layer {
     this.rootGroup.add(this.finishesGroup);
     this.ctx.world.hideInOrbit.push(...this.ceilingObjects);
     this.syncCeilingVisibility();
+    this.syncLightingBroadcast();
+  }
+
+  private syncLightingBroadcast(): void {
+    const enabled = this.visible && this.activeDesign.lighting.enabled;
+    this.ctx.world.interiorLightsOn = enabled;
+    this.ctx.bus.emit('lighting:interior', {
+      enabled,
+      cctK: this.activeDesign.lighting.cctK,
+      intensity: this.activeDesign.lighting.intensity,
+    });
   }
 
   private syncCeilingVisibility(): void {

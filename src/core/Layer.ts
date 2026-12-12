@@ -48,6 +48,8 @@ export interface World {
   pickable: THREE.Object3D[];
   /** Optional campus revenue boundary polygon (set by CampusSiteRenderer for shadow framing). */
   campusBoundary?: [number, number][];
+  /** Whether interior artificial lighting is currently active in the unit (used by SunLayer IBL/exposure). */
+  interiorLightsOn?: boolean;
 }
 
 /** Shared camera pose serialization contract implemented by both WalkLayer and CampusOrbitLayer. */

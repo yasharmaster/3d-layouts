@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import type { BaseLayerContext, Layer } from '../core/Layer';
-import { unitFflM } from '../config/layoutConfig';
+import {
+  computeLightingEnvironmentParams,
+  createArchitecturalEnvironments,
+  isCameraIndoors,
+  stepAdaptiveValue,
+  type ArchitecturalEnvironments,
+} from '../core/lightingRealism';
+import { ceilingHeightM, unitFflM } from '../config/layoutConfig';
 import { localMidnight, solarPosition, sunDirectionPlan, sunTimes } from '../sun/solarPosition';
 import { isMobileGpu, recommendedShadowMapSize } from '../ui/device';
 import { effectivePerspectiveDistance } from '../ui/viewControlsMath';
@@ -166,7 +173,18 @@ export class SunLayer implements Layer<BaseLayerContext> {
       },
     });
     ctx.bus.on('sun:setTime', ({ minutes }) => this.set(this.dateStr, minutes));
+    this.interiorLightsOn = ctx.world.interiorLightsOn === true;
+    this.envs = createArchitecturalEnvironments(ctx.renderer);
+    ctx.bus.on('view:mode', ({ mode }) => {
+      this.viewMode = mode;
+      this.refreshEnvironmentAndExposure(false);
+    });
+    ctx.bus.on('lighting:interior', ({ enabled }) => {
+      this.interiorLightsOn = enabled;
+      this.refreshEnvironmentAndExposure(false);
+    });
     this.set(this.dateStr, this.minutes);
+    this.refreshEnvironmentAndExposure(true);
   }
 
   private dockOpen = false;
@@ -221,7 +239,16 @@ export class SunLayer implements Layer<BaseLayerContext> {
   }
 
   private lastSunVec = new THREE.Vector3(0, 1, 0);
+  private lastSunDir: [number, number, number] = [0, 1, 0];
+  private lastSunElevation = 40;
   private wideShadow = false;
+  private envs: ArchitecturalEnvironments | null = null;
+  private viewMode: 'walk' | 'orbit' = 'orbit';
+  private interiorLightsOn = false;
+  private outdoorExposure = 0.6;
+  private currentIndoorBoost = 0;
+  private targetIndoorBoost = 0;
+  private exposureSettled = true;
 
   private apply(): void {
     const site = this.ctx.config.site;
@@ -229,13 +256,15 @@ export class SunLayer implements Layer<BaseLayerContext> {
     const dir = sunDirectionPlan(p.elevation, p.azimuth, this.ctx.planUpAzimuth);
     const v = new THREE.Vector3(...dir);
     this.lastSunVec.copy(v);
+    this.lastSunDir = dir;
+    this.lastSunElevation = p.elevation;
     this.updateShadowFrustum(true);
     this.sky.material.uniforms.sunPosition.value.copy(v);
     const day = THREE.MathUtils.smoothstep(p.elevation, -4, 6);
     this.light.intensity = 3.2 * THREE.MathUtils.smoothstep(p.elevation, -0.5, 8);
     this.light.color.setHSL(0.09, 0.6 * (1 - THREE.MathUtils.smoothstep(p.elevation, 0, 25)), 0.92);
     this.hemi.intensity = 0.25 + 1.1 * day;
-    this.ctx.renderer.toneMappingExposure = 0.25 + 0.35 * day;
+    this.refreshEnvironmentAndExposure(false);
     const t = sunTimes(this.date, site.latitude, site.longitude, site.utcOffsetHours);
     const sunrise = fmtIST(t.sunrise, site.utcOffsetHours);
     const noon = fmtIST(t.solarNoon, site.utcOffsetHours);
@@ -277,12 +306,63 @@ export class SunLayer implements Layer<BaseLayerContext> {
     cam.updateProjectionMatrix();
   }
 
+  private refreshEnvironmentAndExposure(snapImmediate: boolean): void {
+    const ceilH = ceilingHeightM(this.ctx.config.building);
+    const indoors = isCameraIndoors(this.ctx.camera.position, this.ctx.data, ceilH);
+    const params = computeLightingEnvironmentParams({
+      sunElevationDeg: this.lastSunElevation,
+      sunPlanDirection: this.lastSunDir,
+      viewMode: this.viewMode,
+      isIndoors: indoors,
+      interiorLightsOn: this.interiorLightsOn,
+    });
+
+    this.outdoorExposure = params.outdoorExposure;
+    this.targetIndoorBoost = params.indoorExposureBoost;
+    if (snapImmediate) {
+      this.currentIndoorBoost = this.targetIndoorBoost;
+      this.exposureSettled = true;
+    } else {
+      this.exposureSettled = Math.abs(this.targetIndoorBoost - this.currentIndoorBoost) <= 0.0015;
+    }
+    this.ctx.renderer.toneMappingExposure = this.outdoorExposure + this.currentIndoorBoost;
+
+    if (this.envs) {
+      const nextTex = params.envVariant === 'day' ? this.envs.dayTexture : this.envs.eveningTexture;
+      if (this.ctx.scene.environment !== nextTex) {
+        this.ctx.scene.environment = nextTex;
+      }
+      this.ctx.scene.environmentIntensity = params.envIntensity;
+      this.ctx.scene.environmentRotation.set(0, params.envRotationY, 0);
+    }
+  }
+
   isAnimating(): boolean {
-    return this.playing;
+    return this.playing || !this.exposureSettled;
   }
 
   update(dt: number): void {
     this.updateShadowFrustum(false);
     if (this.playing) this.set(this.dateStr, this.minutes + this.speed * dt);
+    this.refreshEnvironmentAndExposure(false);
+    if (!this.exposureSettled) {
+      const stepped = stepAdaptiveValue(this.currentIndoorBoost, this.targetIndoorBoost, dt);
+      this.currentIndoorBoost = stepped.value;
+      this.exposureSettled = stepped.settled;
+      this.ctx.renderer.toneMappingExposure = this.outdoorExposure + this.currentIndoorBoost;
+    }
+  }
+
+  dispose(): void {
+    if (this.envs) {
+      if (
+        this.ctx.scene.environment === this.envs.dayTexture ||
+        this.ctx.scene.environment === this.envs.eveningTexture
+      ) {
+        this.ctx.scene.environment = null;
+      }
+      this.envs.dispose();
+      this.envs = null;
+    }
   }
 }

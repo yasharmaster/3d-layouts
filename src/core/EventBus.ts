@@ -41,4 +41,6 @@ export type AppEvents = {
   'units:changed': { units: UnitSystem };
   /** Active vertical floor level changed on multi-level layouts (`ground` ↔ `terrace`). */
   'level:changed': { level: ActiveLevel };
+  /** Interior artificial lighting state changed (used for evening exposure & IBL probe blending). */
+  'lighting:interior': { enabled: boolean; cctK: number; intensity: number };
 };
