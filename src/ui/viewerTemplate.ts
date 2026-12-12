@@ -119,7 +119,7 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
     ? `
         <ul>
           <li><b>Orbit &amp; pan:</b> drag to rotate · scroll to zoom · right-drag to pan across the 14.9-acre campus</li>
-          <li><b>Explore:</b> pick any zone chip or numbered amenity (#1–#31) to fly directly to it</li>
+          <li><b>3D picking:</b> click any numbered 3D pin (#1–#31) or tower (A–H) on the canvas to fly to it &amp; inspect</li>
           <li><b>Sun study:</b> click the sun icon for date, time-of-day playback &amp; solstice/equinox shadows</li>
           <li><kbd>P</kbd> clean PNG screenshot · <kbd>H</kbd> hide UI · <kbd>?</kbd> help</li>
         </ul>`
@@ -134,8 +134,8 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
     ? `
         <ul>
           <li><b>Orbit &amp; pan:</b> one-finger drag to rotate · two-finger pinch to zoom &amp; pan</li>
-          <li><b>Explore:</b> tap bottom bar to jump to campus zones, 31 amenities, sun timeline &amp; layers</li>
-          <li><b>Compass:</b> tap the compass needle to align True North or Plan-Up</li>
+          <li><b>3D picking:</b> tap any numbered 3D pin (#1–#31) or tower (A–H) on the map to frame &amp; inspect it</li>
+          <li><b>Explore:</b> tap or swipe bottom bar to filter campus categories, sun timeline &amp; layers</li>
         </ul>`
     : `
         <ul>
@@ -145,7 +145,9 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
         </ul>`;
 
   const unitOverlaysHtml = isCampus
-    ? ''
+    ? `
+    <div id="campus-hover-tip" class="campus-hover-tip hidden" aria-hidden="true"></div>
+    <div id="campus-info-card" class="campus-info-card hidden" role="region" aria-label="Selected campus feature"></div>`
     : `
     <div id="crosshair"></div>
     <div id="touch-joystick" class="hidden" aria-label="Walk joystick">

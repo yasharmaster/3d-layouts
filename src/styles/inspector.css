@@ -741,6 +741,8 @@ body.hud-hidden #inspector-open-btn {
   body[data-sheet='full'] #touch-joystick,
   body[data-sheet='half'] #sun-heatmap-legend,
   body[data-sheet='full'] #sun-heatmap-legend,
+  body[data-sheet='half'] #campus-info-card,
+  body[data-sheet='full'] #campus-info-card,
   body[data-sheet='half'] #walk-hint,
   body[data-sheet='full'] #walk-hint {
     opacity: 0;
@@ -814,6 +816,48 @@ body.hud-hidden #inspector-open-btn {
   background: var(--accent-soft);
   border-color: var(--accent-border);
   color: var(--accent);
+}
+.campus-cat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+.campus-cat-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.campus-cat-chip:hover {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(15, 23, 42, 0.24);
+}
+.campus-cat-chip.is-active {
+  background: var(--ink-strong);
+  border-color: var(--ink-strong);
+  color: #ffffff;
+}
+.campus-cat-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.campus-amenity-btn.is-selected {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: var(--ink-strong);
+  font-weight: 600;
 }
 .campus-amenity-search {
   width: 100%;

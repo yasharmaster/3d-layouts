@@ -1,15 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import type { CampusSiteData, PlanRect } from '../src/core/types';
 import type { LayoutConfig } from '../src/config/layoutConfig';
 import {
-  buildCampusAmenityEntries,
-  buildCampusZonePresets,
   CAMPUS_AMENITY_GROUPS,
+  CAMPUS_CATEGORY_FILTERS,
+  buildCampusAmenityEntries,
+  buildCampusBuildingEntries,
+  buildCampusInfoCardModel,
+  buildCampusZonePresets,
   groupCampusAmenities,
+  groupTitleForKey,
+  matchesCampusAmenityFilter,
   resolveWorldCameraFrame,
   shouldShowAmenityPins,
 } from '../src/ui/campusExplorerState';
+import { mountViewerShell } from '../src/ui/viewerTemplate';
 
 const site: CampusSiteData = JSON.parse(fs.readFileSync('public/layouts/bgsan/site.json', 'utf8'));
 const yGnd = 0;
@@ -47,6 +53,16 @@ function segmentHitsBox(
 }
 
 describe('Phase 5: Campus Explorer UI state, badges & orbit presets', () => {
+  const prevDocument = (globalThis as { document?: unknown }).document;
+
+  afterEach(() => {
+    if (prevDocument === undefined) {
+      delete (globalThis as { document?: unknown }).document;
+    } else {
+      (globalThis as { document?: unknown }).document = prevDocument;
+    }
+  });
+
   it('groups all 31 Master Plan amenities across the 5 Inspector sections with zero duplicates or gaps', () => {
     const entries = buildCampusAmenityEntries(site);
     expect(entries).toHaveLength(31);
@@ -135,5 +151,92 @@ describe('Phase 5: Campus Explorer UI state, badges & orbit presets', () => {
     expect(unitCfg.siteMode).toBe('context-only');
     expect(unitCfg.siteSourceLayoutId).toBe('bgsan');
     expect(jaipurCfg.defaultOrbitView).toBeUndefined();
+  });
+
+  it('filters amenities accurately across category chips and search queries (Feature C1)', () => {
+    expect(CAMPUS_CATEGORY_FILTERS).toHaveLength(CAMPUS_AMENITY_GROUPS.length + 1);
+    const entries = buildCampusAmenityEntries(site);
+
+    // 'all' with empty query matches all 31
+    expect(entries.filter((e) => matchesCampusAmenityFilter(e, 'all', ''))).toHaveLength(31);
+
+    // Sum of disjoint category filters equals 31
+    let sumByCat = 0;
+    for (const grp of CAMPUS_AMENITY_GROUPS) {
+      const matched = entries.filter((e) => matchesCampusAmenityFilter(e, grp.key, ''));
+      expect(matched.length).toBeGreaterThan(0);
+      expect(matched.every((m) => m.groupKey === grp.key)).toBe(true);
+      sumByCat += matched.length;
+    }
+    expect(sumByCat).toBe(31);
+
+    // Combined category + search query
+    const sportsTennis = entries.filter((e) => matchesCampusAmenityFilter(e, 'sports', 'tennis'));
+    expect(sportsTennis.length).toBeGreaterThanOrEqual(1);
+    expect(sportsTennis[0].name.toLowerCase()).toContain('tennis');
+    expect(entries.filter((e) => matchesCampusAmenityFilter(e, 'arrival-eco', 'tennis'))).toHaveLength(0);
+  });
+
+  it('builds unobstructed 3D building frames & strictly decoupled Imperial/Metric info cards for Towers A–H and Clubhouse (Feature C1)', () => {
+    const buildings = buildCampusBuildingEntries(site);
+    expect(buildings).toHaveLength(site.towers.length + 1); // 8 towers + Clubhouse
+
+    const towerBoxes = site.towers.map((t) => ({
+      id: t.id,
+      name: t.name,
+      rects: t.boxes.map((rect) => ({ rect, yMin: yGnd, yMax: yGnd + t.sanctionHeightM + 1.5 })),
+    }));
+
+    for (const b of buildings) {
+      const world = resolveWorldCameraFrame(b.cameraFrame, yGnd);
+      expect(world.position[1]).toBeGreaterThan(world.target[1] + 15);
+
+      // Sightline must not pass through any other tower
+      for (const other of towerBoxes) {
+        if (b.kind === 'tower' && other.id === b.id) continue;
+        for (const box of other.rects) {
+          expect(
+            segmentHitsBox(world.position, world.target, box.rect, box.yMin, box.yMax),
+            `Building "${b.name}" camera ray occluded by ${other.name}`,
+          ).toBe(false);
+        }
+      }
+
+      // Check Imperial (default) & Metric formatting and strict unit decoupling
+      const impCard = buildCampusInfoCardModel({ kind: 'building', building: b }, 'imperial');
+      const metCard = buildCampusInfoCardModel({ kind: 'building', building: b }, 'metric');
+      expect(impCard.specs.some((s) => s.value.includes('′') || s.value.includes('sq ft'))).toBe(true);
+      expect(metCard.specs.some((s) => s.value.includes(' m') || s.value.includes('m²'))).toBe(true);
+
+      const serialized = JSON.stringify({ impCard, metCard });
+      expect(serialized).not.toMatch(/e-1625|e1625|yours|hostFloor|apartment\.json/i);
+    }
+
+    // Amenity info card model
+    const am = buildCampusAmenityEntries(site)[13]; // #14
+    const amCard = buildCampusInfoCardModel(
+      { kind: 'amenity', entry: am, groupTitle: groupTitleForKey(am.groupKey) },
+      'imperial',
+    );
+    expect(amCard.badge).toBe(`#${am.number}`);
+    expect(amCard.title).toBe(am.name);
+    expect(amCard.ring.radiusM).toBeGreaterThan(5);
+  });
+
+  it('renders campus 3D hover tooltip and selection info card overlays only on campus shells', () => {
+    const campusCfg = JSON.parse(fs.readFileSync('public/layouts/bgsan/config.json', 'utf8')) as LayoutConfig;
+    const unitCfg = JSON.parse(fs.readFileSync('public/layouts/bgsan-e-1625/config.json', 'utf8')) as LayoutConfig;
+
+    const campusDoc = { title: '', body: { innerHTML: '' } };
+    (globalThis as { document?: unknown }).document = campusDoc;
+    mountViewerShell(campusCfg, '../');
+    expect(campusDoc.body.innerHTML).toContain('id="campus-hover-tip"');
+    expect(campusDoc.body.innerHTML).toContain('id="campus-info-card"');
+
+    const unitDoc = { title: '', body: { innerHTML: '' } };
+    (globalThis as { document?: unknown }).document = unitDoc;
+    mountViewerShell(unitCfg, '../');
+    expect(unitDoc.body.innerHTML).not.toContain('id="campus-hover-tip"');
+    expect(unitDoc.body.innerHTML).not.toContain('id="campus-info-card"');
   });
 });

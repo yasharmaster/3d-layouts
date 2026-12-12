@@ -16,11 +16,28 @@ import {
 } from '../../ui/campusExplorerState';
 import { DEFAULT_ORBIT_FOV_DEG, dollyZoomScale, effectivePerspectiveDistance } from '../../ui/viewControlsMath';
 
+export interface SitePickTarget {
+  kind: 'amenity' | 'building';
+  number?: number;
+  id?: string;
+}
+
+export interface SiteSelectionRingSpec {
+  x: number;
+  z: number;
+  radiusM: number;
+  color: string;
+}
+
 export interface SiteRendererHandle {
   group: THREE.Group;
   labelsGroup: THREE.Group;
   amenityPinsGroup?: THREE.Group;
+  buildingPickables?: THREE.Object3D[];
   setAmenityPinsEnabled?: (enabled: boolean) => void;
+  setAmenityPinFilter?: (visibleNumbers: ReadonlySet<number> | null) => void;
+  setHoveredPin?: (num: number | null) => void;
+  setSelectedRing?: (ring: SiteSelectionRingSpec | null) => void;
   update?: () => void;
 }
 
@@ -658,6 +675,7 @@ function makeAmenityPin(num: number, x: number, y: number, z: number, bg: string
   s.position.set(x, y, z);
   s.renderOrder = 7;
   s.name = `site:pin:${num}`;
+  s.userData = { campusPick: { kind: 'amenity', number: num } satisfies SitePickTarget };
   return s;
 }
 
@@ -725,6 +743,8 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
   let unitBeacon: THREE.Object3D | null = null;
   let mode: 'walk' | 'orbit' = isCampusOnly ? 'orbit' : 'walk';
   const aptCenter = new THREE.Vector3(ctx.planCenter[0], 0, ctx.planCenter[1]);
+  const buildingPickables: THREE.Object3D[] = [];
+  const pinSprites = new Map<number, THREE.Sprite>();
 
   for (const t of site.towers) {
     if (t.isHostTower && t.hostFloor && ctx.data) {
@@ -767,6 +787,8 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
         towerMats,
       );
       towerMesh.name = `site:tower:${t.id}`;
+      towerMesh.userData = { campusPick: { kind: 'building', id: t.id } satisfies SitePickTarget };
+      buildingPickables.push(towerMesh);
       group.add(towerMesh);
     }
 
@@ -829,6 +851,8 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
     { roof: roofCapMat, main: clubMat, accent: clubMat, crown: crownMat },
   );
   clubMesh.name = 'site:clubhouse';
+  clubMesh.userData = { campusPick: { kind: 'building', id: club.id } satisfies SitePickTarget };
+  buildingPickables.push(clubMesh);
   group.add(clubMesh);
   labelsGroup.add(makeLabel(club.name, club.labelAt[0], yGnd + club.heightM + 5, club.labelAt[1], '#334155'));
 
@@ -886,17 +910,43 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
 
     // Compact numbered circular pins (#1–#31)
     for (const entry of buildCampusAmenityEntries(site)) {
-      amenityPinsGroup.add(
-        makeAmenityPin(
-          entry.number,
-          entry.labelAt[0],
-          yGnd + entry.pinHeightAboveGroundM,
-          entry.labelAt[1],
-          entry.badgeColor,
-        ),
+      const pin = makeAmenityPin(
+        entry.number,
+        entry.labelAt[0],
+        yGnd + entry.pinHeightAboveGroundM,
+        entry.labelAt[1],
+        entry.badgeColor,
       );
+      pinSprites.set(entry.number, pin);
+      amenityPinsGroup.add(pin);
     }
   }
+
+  // Ground selection highlight halo for active amenity or building
+  const ringFillMat = new THREE.MeshBasicMaterial({
+    color: 0xd97706,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+  });
+  const ringStrokeMat = new THREE.MeshBasicMaterial({
+    color: 0xd97706,
+    transparent: true,
+    opacity: 0.88,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const ringFill = new THREE.Mesh(new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2), ringFillMat);
+  const ringStroke = new THREE.Mesh(new THREE.RingGeometry(0.88, 1.0, 48).rotateX(-Math.PI / 2), ringStrokeMat);
+  ringFill.renderOrder = 4;
+  ringStroke.renderOrder = 5;
+  const selectionRingGroup = new THREE.Group();
+  selectionRingGroup.name = 'site:selection-ring';
+  selectionRingGroup.visible = false;
+  selectionRingGroup.add(ringFill, ringStroke);
+  group.add(selectionRingGroup);
+  let ringBaseRadius = 10;
+  let ringPulseStartMs = 0;
 
   // Main Road & Water Body
   group.add(
@@ -978,6 +1028,23 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
   group.add(trunks, crowns);
 
   let pinsEnabled = true;
+  let hoveredPinNum: number | null = null;
+
+  const updateRingPulse = () => {
+    if (!selectionRingGroup.visible) return;
+    const elapsed = Math.max(0, performance.now() - ringPulseStartMs);
+    const settleDuration = 1400;
+    if (elapsed < settleDuration) {
+      const t = elapsed / settleDuration;
+      const wave = Math.sin(t * Math.PI * 3) * (1 - t) * 0.14;
+      const s = ringBaseRadius * (1 + wave);
+      selectionRingGroup.scale.set(s, 1, s);
+      ringStrokeMat.opacity = 0.72 + (1 - t) * 0.24;
+    } else {
+      selectionRingGroup.scale.set(ringBaseRadius, 1, ringBaseRadius);
+      ringStrokeMat.opacity = 0.84;
+    }
+  };
 
   ctx.bus.on('view:mode', ({ mode: m }) => {
     mode = m;
@@ -993,6 +1060,7 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
     group,
     labelsGroup,
     amenityPinsGroup,
+    buildingPickables,
     setAmenityPinsEnabled: (enabled: boolean) => {
       pinsEnabled = enabled;
       if (contextOnly) {
@@ -1006,8 +1074,44 @@ export function buildCampusSite(ctx: BaseLayerContext, site: CampusSiteData): Si
         distFromAptM: dist,
         campusOnly: isCampusOnly,
       });
+      ctx.engine.invalidate();
+    },
+    setAmenityPinFilter: (visibleNumbers: ReadonlySet<number> | null) => {
+      for (const [num, sprite] of pinSprites) {
+        sprite.visible = !visibleNumbers || visibleNumbers.has(num);
+      }
+      ctx.engine.invalidate();
+    },
+    setHoveredPin: (num: number | null) => {
+      if (hoveredPinNum === num) return;
+      if (hoveredPinNum !== null) {
+        pinSprites.get(hoveredPinNum)?.scale.set(7.2, 7.2, 1);
+      }
+      hoveredPinNum = num;
+      if (num !== null) {
+        pinSprites.get(num)?.scale.set(8.8, 8.8, 1);
+      }
+      ctx.engine.invalidate();
+    },
+    setSelectedRing: (ring: SiteSelectionRingSpec | null) => {
+      if (!ring) {
+        if (selectionRingGroup.visible) {
+          selectionRingGroup.visible = false;
+          ctx.engine.invalidate();
+        }
+        return;
+      }
+      ringBaseRadius = ring.radiusM;
+      ringPulseStartMs = performance.now();
+      ringFillMat.color.set(ring.color);
+      ringStrokeMat.color.set(ring.color);
+      selectionRingGroup.position.set(ring.x, yGnd + 0.36, ring.z);
+      selectionRingGroup.scale.set(ring.radiusM, 1, ring.radiusM);
+      selectionRingGroup.visible = true;
+      ctx.engine.invalidate(1550);
     },
     update: () => {
+      updateRingPulse();
       const cam = ctx.camera;
       if (isCampusOnly) {
         const fovScale = Math.max(1, dollyZoomScale(DEFAULT_ORBIT_FOV_DEG, cam.fov));
