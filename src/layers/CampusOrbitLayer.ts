@@ -7,6 +7,15 @@ import {
   computeCampusTopViewFrame,
   computeCompassSnap,
 } from '../ui/viewControlsMath';
+import {
+  CameraTweenRunner,
+  DEFAULT_COMPASS_SNAP_DURATION_MS,
+  DEFAULT_ORBIT_FLY_DURATION_MS,
+  DEFAULT_ZOOM_STEP_DURATION_MS,
+  computeFlightArcLift,
+  type CameraTweenSample,
+  type Vec3Tuple,
+} from '../ui/cameraTween';
 import { ViewControlsRail } from '../ui/ViewControlsRail';
 import { isCoarsePointer } from '../ui/device';
 import type { SunLayer } from './SunLayer';
@@ -28,6 +37,8 @@ export class CampusOrbitLayer implements CameraPoseLayer {
   private orbitHintDismissed = false;
   private helpOpen = false;
   private lastInteractionWasTouch = false;
+  private initialized = false;
+  private tween = new CameraTweenRunner();
 
   constructor(private siteBoundary: [number, number][]) {}
 
@@ -52,6 +63,7 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     this.lastInteractionWasTouch = isCoarsePointer();
 
     this.orbit.addEventListener('start', () => {
+      this.cancelTween();
       if (!this.orbitHintDismissed) {
         this.orbitHintDismissed = true;
         this.syncHint();
@@ -62,6 +74,13 @@ export class CampusOrbitLayer implements CameraPoseLayer {
         this.syncModeUi();
       }
     });
+    dom.addEventListener(
+      'wheel',
+      () => {
+        if (this.tween.isActive()) this.cancelTween();
+      },
+      { passive: true },
+    );
 
     dom.addEventListener('pointerdown', (e) => {
       this.lastInteractionWasTouch = e.pointerType === 'touch';
@@ -107,9 +126,7 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     bus.on('orbit:frame', ({ target, position }) => {
       this.isTopView = false;
       this.isCampusView = true;
-      this.orbit.target.set(...target);
-      this.ctx.camera.position.set(...position);
-      this.orbit.update();
+      this.transitionOrbitTo(position, target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized);
       this.syncModeUi();
     });
 
@@ -122,6 +139,58 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     bus.emit('view:mode', { mode: 'orbit' });
     this.syncModeUi();
     this.syncHint();
+    this.initialized = true;
+  }
+
+  private cancelTween(): void {
+    if (!this.tween.isActive()) return;
+    this.tween.cancel();
+    this.orbit.update();
+  }
+
+  private transitionOrbitTo(toPos: Vec3Tuple, toTarget: Vec3Tuple, durationMs: number, animate = true, toFov?: number): void {
+    const cam = this.ctx.camera;
+    const targetFov = toFov ?? cam.fov;
+    if (!animate) {
+      this.tween.cancel();
+      if (Math.abs(cam.fov - targetFov) > 1e-4) {
+        cam.fov = targetFov;
+        cam.updateProjectionMatrix();
+      }
+      this.orbit.target.set(...toTarget);
+      cam.position.set(...toPos);
+      this.orbit.update();
+      return;
+    }
+
+    const fromPos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+    const fromTarget: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    const immediate = this.tween.start({
+      kind: 'orbit',
+      durationMs,
+      fromPos,
+      toPos,
+      fromTarget,
+      toTarget,
+      fromFov: cam.fov,
+      toFov: targetFov,
+      arcLiftM: computeFlightArcLift(fromPos, toPos, 28),
+    });
+    if (immediate) this.applyTweenSample(immediate);
+    this.ctx.engine.invalidate(durationMs + 250);
+  }
+
+  private applyTweenSample(sample: CameraTweenSample): void {
+    if (sample.kind !== 'orbit') return;
+    const cam = this.ctx.camera;
+    if (Math.abs(cam.fov - sample.fov) > 1e-4) {
+      cam.fov = sample.fov;
+      cam.updateProjectionMatrix();
+    }
+    this.orbit.target.set(...sample.target);
+    cam.position.set(...sample.position);
+    cam.lookAt(...sample.target);
+    if (sample.done) this.orbit.update();
   }
 
   private syncModeUi(): void {
@@ -145,11 +214,9 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     const yGnd = -unitFflM(this.ctx.config.building);
     const frame = computeCampusTopViewFrame(this.siteBoundary, yGnd);
     this.orbitHintDismissed = true;
-    this.orbit.target.set(...frame.target);
-    this.ctx.camera.position.set(...frame.position);
-    this.orbit.update();
     this.isTopView = true;
     this.isCampusView = false;
+    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized);
     this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
     this.syncModeUi();
     this.syncHint();
@@ -166,8 +233,13 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     const nextDist = clampOrbitDistance(offset.length(), factor, 12, 750);
     if (offset.lengthSq() < 1e-6) offset.set(0, 1, 0.01);
     offset.setLength(nextDist);
-    cam.position.copy(this.orbit.target).add(offset);
-    this.orbit.update();
+    const toPos: Vec3Tuple = [
+      this.orbit.target.x + offset.x,
+      this.orbit.target.y + offset.y,
+      this.orbit.target.z + offset.z,
+    ];
+    const toTarget: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    this.transitionOrbitTo(toPos, toTarget, DEFAULT_ZOOM_STEP_DURATION_MS, this.initialized);
   }
 
   snapNorth(): 'True North' | 'Plan-Up' {
@@ -176,12 +248,13 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     const cam = this.ctx.camera;
     const offset = cam.position.clone().sub(this.orbit.target);
     const horiz = Math.max(0.05, Math.hypot(offset.x, offset.z));
-    cam.position.set(
+    const toPos: Vec3Tuple = [
       this.orbit.target.x - Math.sin(rad) * horiz,
       this.orbit.target.y + offset.y,
       this.orbit.target.z + Math.cos(rad) * horiz,
-    );
-    this.orbit.update();
+    ];
+    const toTarget: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    this.transitionOrbitTo(toPos, toTarget, DEFAULT_COMPASS_SNAP_DURATION_MS, this.initialized);
     return label;
   }
 
@@ -200,6 +273,14 @@ export class CampusOrbitLayer implements CameraPoseLayer {
   }
 
   getCameraPose(): CameraPose {
+    const active = this.tween.getActiveSpec();
+    if (active?.kind === 'orbit') {
+      return {
+        mode: 'orbit',
+        cam: [...active.toPos],
+        target: [...active.toTarget],
+      };
+    }
     const cam = this.ctx.camera;
     const t = this.orbit.target;
     return {
@@ -210,6 +291,7 @@ export class CampusOrbitLayer implements CameraPoseLayer {
   }
 
   applySharedPose(pose: CameraPose): void {
+    this.tween.cancel();
     this.orbitHintDismissed = true;
     if (this.helpOpen) this.toggleHelp();
     if (pose.target) this.orbit.target.set(...pose.target);
@@ -221,7 +303,17 @@ export class CampusOrbitLayer implements CameraPoseLayer {
     this.syncHint();
   }
 
-  update(): void {
+  isAnimating(): boolean {
+    return this.tween.isActive();
+  }
+
+  update(dt = 0.016): void {
+    if (this.tween.isActive()) {
+      const sample = this.tween.step(dt);
+      if (sample) this.applyTweenSample(sample);
+      this.rail.updateCompass(this.headingAzimuth());
+      return;
+    }
     this.orbit.update();
     this.rail.updateCompass(this.headingAzimuth());
   }

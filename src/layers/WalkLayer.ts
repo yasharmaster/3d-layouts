@@ -17,7 +17,19 @@ import {
   computeDefaultOrbitFrame,
   computeTopViewFrame,
 } from '../ui/viewControlsMath';
+import {
+  CameraTweenRunner,
+  DEFAULT_COMPASS_SNAP_DURATION_MS,
+  DEFAULT_ORBIT_FLY_DURATION_MS,
+  DEFAULT_SWOOP_DURATION_MS,
+  DEFAULT_ZOOM_STEP_DURATION_MS,
+  computeFlightArcLift,
+  type CameraTweenSample,
+  type QuatTuple,
+  type Vec3Tuple,
+} from '../ui/cameraTween';
 import { ViewControlsRail } from '../ui/ViewControlsRail';
+import { ceilingHeightM } from '../config/layoutConfig';
 import { formatRoomDims, type UnitSystem } from '../ui/units';
 import type { SunLayer } from './SunLayer';
 
@@ -56,6 +68,8 @@ export class WalkLayer implements Layer {
   private isTopView = false;
   private isCampusView = false;
   private orbitHintDismissed = false;
+  private initialized = false;
+  private tween = new CameraTweenRunner();
   viewpoints: Viewpoint[] = [];
 
   private floorYAt(x: number, z: number): number {
@@ -111,6 +125,7 @@ export class WalkLayer implements Layer {
       knobEl: document.getElementById('touch-joystick-knob')!,
       onLookDelta: (dx, dy, isTouch) => {
         if (this.mode !== 'walk' || this.interactionLocked) return;
+        this.cancelTween();
         const sens = isTouch ? 0.0045 : 0.003;
         euler.setFromQuaternion(camera.quaternion);
         euler.y -= dx * sens;
@@ -129,6 +144,7 @@ export class WalkLayer implements Layer {
 
     // Dismiss initial orbit onboarding hint once the user interacts with the 3D scene
     this.orbit.addEventListener('start', () => {
+      this.cancelTween();
       if (!this.orbitHintDismissed) {
         this.orbitHintDismissed = true;
         this.syncWalkHint();
@@ -138,6 +154,13 @@ export class WalkLayer implements Layer {
         this.syncModeUi();
       }
     });
+    dom.addEventListener(
+      'wheel',
+      () => {
+        if (this.mode === 'orbit' && this.tween.isActive()) this.cancelTween();
+      },
+      { passive: true },
+    );
 
     // Click on the 3D canvas while unlocked in desktop Walk mode re-acquires Pointer Lock;
     // dragging (> 6 px) glides via TouchControls without locking the pointer.
@@ -177,6 +200,7 @@ export class WalkLayer implements Layer {
     document.addEventListener('pointerlockerror', () => this.handlePointerLockRejected());
 
     this.plc.addEventListener('lock', () => {
+      this.cancelTween();
       this.setHelpOpen(false);
       this.blurFocusedControl();
       this.clearCooldownNotice();
@@ -274,14 +298,14 @@ export class WalkLayer implements Layer {
       },
     });
 
-    bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? defaultHeading));
+    bus.on('walk:teleport', ({ x, z, headingDeg }) => this.teleport(x, z, headingDeg ?? defaultHeading, undefined, this.initialized));
     bus.on('orbit:frame', ({ target, position }) => {
       this.isTopView = false;
-      this.setMode('orbit');
+      if (this.mode !== 'orbit') {
+        this.switchToOrbitStateOnly();
+      }
       this.isCampusView = true;
-      this.orbit.target.set(...target);
-      this.ctx.camera.position.set(...position);
-      this.orbit.update();
+      this.transitionOrbitTo(position, target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized);
       this.syncModeUi();
     });
     bus.on('interaction:lock', ({ locked }) => {
@@ -299,13 +323,14 @@ export class WalkLayer implements Layer {
     });
 
     // Start in default Orbit view (Campus overview if configured, otherwise 3D apartment cutaway)
-    this.applyDefaultOrbitCutaway();
+    this.applyDefaultOrbitCutaway(false);
     if (config.defaultOrbitView === 'campus' && hasSiteOverview) {
       bus.emit('view:campus', {});
     }
     bus.emit('view:mode', { mode: 'orbit' });
     this.syncModeUi();
     this.syncWalkHint();
+    this.initialized = true;
   }
 
   private syncModeUi(): void {
@@ -313,15 +338,104 @@ export class WalkLayer implements Layer {
     this.ctx.ui.syncMode(this.mode, this.isTopView, this.isCampusView);
   }
 
-  private applyDefaultOrbitCutaway(): void {
+  private syncHideInOrbitVisibility(showCeilings: boolean): void {
+    this.ctx.world.hideInOrbit.forEach((o) => {
+      o.visible = showCeilings;
+    });
+  }
+
+  private cancelTween(): void {
+    if (!this.tween.isActive()) return;
+    this.tween.cancel();
+    this.syncHideInOrbitVisibility(this.mode === 'walk');
+    if (this.mode === 'orbit') {
+      this.orbit.update();
+    }
+  }
+
+  private currentOrbitTargetForTransition(): Vec3Tuple {
+    if (this.mode === 'orbit') {
+      return [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    }
+    const cam = this.ctx.camera;
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    return [cam.position.x + dir.x * 3.5, cam.position.y + dir.y * 3.5, cam.position.z + dir.z * 3.5];
+  }
+
+  private transitionOrbitTo(toPos: Vec3Tuple, toTarget: Vec3Tuple, durationMs: number, animate = true, toFov?: number): void {
+    const cam = this.ctx.camera;
+    const targetFov = toFov ?? cam.fov;
+    const fromPos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+    const fromTarget = this.currentOrbitTargetForTransition();
+    this.syncHideInOrbitVisibility(false);
+    this.orbit.enabled = !this.interactionLocked;
+
+    if (!animate) {
+      this.tween.cancel();
+      if (Math.abs(cam.fov - targetFov) > 1e-4) {
+        cam.fov = targetFov;
+        cam.updateProjectionMatrix();
+      }
+      this.orbit.target.set(...toTarget);
+      cam.position.set(...toPos);
+      this.orbit.update();
+      return;
+    }
+
+    const immediate = this.tween.start({
+      kind: 'orbit',
+      durationMs,
+      fromPos,
+      toPos,
+      fromTarget,
+      toTarget,
+      fromFov: cam.fov,
+      toFov: targetFov,
+      arcLiftM: computeFlightArcLift(fromPos, toPos, 24),
+    });
+    if (immediate) {
+      this.applyTweenSample(immediate);
+    }
+    this.ctx.engine.invalidate(durationMs + 250);
+  }
+
+  private applyTweenSample(sample: CameraTweenSample): void {
+    const cam = this.ctx.camera;
+    if (Math.abs(cam.fov - sample.fov) > 1e-4) {
+      cam.fov = sample.fov;
+      cam.updateProjectionMatrix();
+    }
+    if (sample.kind === 'orbit') {
+      this.orbit.target.set(...sample.target);
+      cam.position.set(...sample.position);
+      cam.lookAt(...sample.target);
+      if (sample.done) this.orbit.update();
+    } else {
+      cam.position.set(...sample.position);
+      cam.quaternion.set(...sample.quaternion);
+      this.syncHideInOrbitVisibility(sample.shouldShowCeilings);
+    }
+  }
+
+  private switchToOrbitStateOnly(): void {
+    this.mode = 'orbit';
+    this.state.mode = 'orbit';
+    this.touch.setWalkMode('orbit');
+    this.plc.unlock();
+    document.body.classList.remove('pointer-locked');
+    this.syncHideInOrbitVisibility(false);
+    this.orbit.enabled = !this.interactionLocked;
+    this.syncActiveViewpointButton();
+    this.syncWalkHint();
+    this.ctx.bus.emit('view:mode', { mode: 'orbit' });
+  }
+
+  private applyDefaultOrbitCutaway(animate = true): void {
     const frame = computeDefaultOrbitFrame(this.ctx.data.outline);
-    this.ctx.world.hideInOrbit.forEach((o) => (o.visible = false));
-    this.orbit.enabled = true;
-    this.orbit.target.set(...frame.target);
-    this.ctx.camera.position.set(...frame.position);
-    this.orbit.update();
     this.isTopView = false;
     this.isCampusView = false;
+    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_SWOOP_DURATION_MS, animate);
   }
 
   private formatViewpointLabel(v: Viewpoint, units: UnitSystem): string {
@@ -393,8 +507,13 @@ export class WalkLayer implements Layer {
     const nextDist = clampOrbitDistance(offset.length(), factor);
     if (offset.lengthSq() < 1e-6) offset.set(0, 1, 0.01);
     offset.setLength(nextDist);
-    cam.position.copy(this.orbit.target).add(offset);
-    this.orbit.update();
+    const toPos: Vec3Tuple = [
+      this.orbit.target.x + offset.x,
+      this.orbit.target.y + offset.y,
+      this.orbit.target.z + offset.z,
+    ];
+    const toTarget: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+    this.transitionOrbitTo(toPos, toTarget, DEFAULT_ZOOM_STEP_DURATION_MS, this.initialized);
   }
 
   /** Snap heading cleanly to True North (or toggle back to Plan-Up when already aligned North). */
@@ -406,17 +525,33 @@ export class WalkLayer implements Layer {
       const euler = new THREE.Euler(0, 0, 0, 'YXZ');
       euler.setFromQuaternion(cam.quaternion);
       euler.y = -rad;
-      cam.quaternion.setFromEuler(euler);
+      const toQuatObj = new THREE.Quaternion().setFromEuler(euler);
+      const pos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+      const fromQuat: QuatTuple = [cam.quaternion.x, cam.quaternion.y, cam.quaternion.z, cam.quaternion.w];
+      const toQuat: QuatTuple = [toQuatObj.x, toQuatObj.y, toQuatObj.z, toQuatObj.w];
+      const immediate = this.tween.start({
+        kind: 'walk',
+        durationMs: DEFAULT_COMPASS_SNAP_DURATION_MS,
+        fromPos: pos,
+        toPos: pos,
+        fromQuat,
+        toQuat,
+        fromFov: cam.fov,
+        toFov: cam.fov,
+      });
+      if (immediate) this.applyTweenSample(immediate);
+      this.ctx.engine.invalidate(DEFAULT_COMPASS_SNAP_DURATION_MS + 200);
     } else {
       const offset = cam.position.clone().sub(this.orbit.target);
       const horiz = Math.max(0.05, Math.hypot(offset.x, offset.z));
       // Looking towards heading `rad` (sin(rad), -cos(rad)) means camera sits opposite from target
-      cam.position.set(
+      const toPos: Vec3Tuple = [
         this.orbit.target.x - Math.sin(rad) * horiz,
         this.orbit.target.y + offset.y,
         this.orbit.target.z + Math.cos(rad) * horiz,
-      );
-      this.orbit.update();
+      ];
+      const toTarget: Vec3Tuple = [this.orbit.target.x, this.orbit.target.y, this.orbit.target.z];
+      this.transitionOrbitTo(toPos, toTarget, DEFAULT_COMPASS_SNAP_DURATION_MS, this.initialized);
     }
     return label;
   }
@@ -546,8 +681,9 @@ export class WalkLayer implements Layer {
     }
   }
 
-  setMode(mode: 'walk' | 'orbit'): void {
+  setMode(mode: 'walk' | 'orbit', animate = this.initialized): void {
     if (mode === this.mode) return;
+    const prevMode = this.mode;
     this.mode = mode;
     this.state.mode = mode;
     this.touch.setWalkMode(mode);
@@ -555,44 +691,115 @@ export class WalkLayer implements Layer {
     if (mode === 'orbit') {
       this.plc.unlock();
       document.body.classList.remove('pointer-locked');
-      this.applyDefaultOrbitCutaway();
+      this.applyDefaultOrbitCutaway(animate);
+      this.syncModeUi();
+      this.syncActiveViewpointButton();
+      this.syncWalkHint();
+      bus.emit('view:mode', { mode });
     } else {
       this.isTopView = false;
       this.isCampusView = false;
       this.orbit.enabled = false;
-      this.ctx.world.hideInOrbit.forEach((o) => (o.visible = true));
+      this.syncModeUi();
+      this.syncActiveViewpointButton();
+      this.syncWalkHint();
+      bus.emit('view:mode', { mode });
       const v = this.viewpoints.find((p) => p.name === this.state.viewpoint) ?? this.startVp;
-      this.teleport(v.x, v.z, v.heading, v.y);
+      this.teleport(v.x, v.z, v.heading, v.y, animate && prevMode === 'orbit');
     }
-    this.syncModeUi();
-    this.syncActiveViewpointButton();
-    this.syncWalkHint();
-    bus.emit('view:mode', { mode });
   }
 
   topView(): void {
     const frame = computeTopViewFrame(this.ctx.data.outline);
     this.orbitHintDismissed = true;
-    if (this.mode !== 'orbit') this.setMode('orbit');
-    this.orbit.target.set(...frame.target);
-    this.ctx.camera.position.set(...frame.position);
-    this.orbit.update();
+    if (this.mode !== 'orbit') this.switchToOrbitStateOnly();
     this.isTopView = true;
     this.isCampusView = false;
+    this.transitionOrbitTo(frame.position, frame.target, DEFAULT_ORBIT_FLY_DURATION_MS, this.initialized);
     this.ctx.ui.collapseAfterNavigation('orbit', this.lastInteractionWasTouch);
     this.syncModeUi();
     this.syncWalkHint();
   }
 
-  teleport(x: number, z: number, headingDeg: number, footYOverride?: number): void {
-    if (this.mode !== 'walk') this.setMode('walk');
+  teleport(x: number, z: number, headingDeg: number, footYOverride?: number, animate = this.initialized): void {
+    const comingFromOrbit = this.mode !== 'walk';
+    if (comingFromOrbit) {
+      this.mode = 'walk';
+      this.state.mode = 'walk';
+      this.touch.setWalkMode('walk');
+      this.isTopView = false;
+      this.isCampusView = false;
+      this.orbit.enabled = false;
+      this.syncModeUi();
+      this.syncActiveViewpointButton();
+      this.syncWalkHint();
+      this.ctx.bus.emit('view:mode', { mode: 'walk' });
+    }
+
     const cam = this.ctx.camera;
     this.footY = footYOverride ?? this.floorYAt(x, z);
     const eyeY = this.eyeYForFoot(this.footY);
-    cam.position.set(x, eyeY, z);
-    // heading 0 → look along −z, 90 → +x
     const h = THREE.MathUtils.degToRad(headingDeg);
-    cam.lookAt(x + Math.sin(h), eyeY, z - Math.cos(h));
+    const targetQuatObj = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -h, 0, 'YXZ'));
+
+    if (!animate || this.plc.isLocked) {
+      this.tween.cancel();
+      this.syncHideInOrbitVisibility(true);
+      cam.position.set(x, eyeY, z);
+      cam.quaternion.copy(targetQuatObj);
+      return;
+    }
+
+    const fromPos: Vec3Tuple = [cam.position.x, cam.position.y, cam.position.z];
+    const toPos: Vec3Tuple = [x, eyeY, z];
+    const fromQuat: QuatTuple = [cam.quaternion.x, cam.quaternion.y, cam.quaternion.z, cam.quaternion.w];
+    const toQuat: QuatTuple = [targetQuatObj.x, targetQuatObj.y, targetQuatObj.z, targetQuatObj.w];
+
+    const horizDist = Math.hypot(toPos[0] - fromPos[0], toPos[2] - fromPos[2]);
+    const vertDist = Math.abs(toPos[1] - fromPos[1]);
+    const crossHouseHop = !comingFromOrbit && (horizDist > 4.5 || vertDist > 0.45);
+    const ceilH = ceilingHeightM(this.ctx.config.building);
+
+    let arcLiftM = 0;
+    let revealCeilingsBelowY: number | undefined;
+    let durationMs: number;
+
+    if (comingFromOrbit) {
+      const startAboveRoof = fromPos[1] > eyeY + 1.2;
+      if (startAboveRoof) {
+        this.syncHideInOrbitVisibility(false);
+        revealCeilingsBelowY = Math.max(eyeY + 0.85, Math.min(ceilH - 0.1, eyeY + 1.15));
+      } else {
+        this.syncHideInOrbitVisibility(true);
+      }
+      durationMs = DEFAULT_SWOOP_DURATION_MS;
+    } else if (crossHouseHop) {
+      // Gentle dollhouse mini-hop over interior partitions when jumping to a distant room or terrace
+      this.syncHideInOrbitVisibility(false);
+      arcLiftM = Math.min(3.4, horizDist * 0.28 + vertDist * 0.4);
+      revealCeilingsBelowY = eyeY + 0.9;
+      durationMs = 640;
+    } else {
+      this.syncHideInOrbitVisibility(true);
+      durationMs = Math.max(320, Math.min(540, Math.round(260 + horizDist * 65)));
+    }
+
+    const immediate = this.tween.start({
+      kind: 'walk',
+      durationMs,
+      fromPos,
+      toPos,
+      fromQuat,
+      toQuat,
+      fromFov: cam.fov,
+      toFov: 70,
+      arcLiftM,
+      revealCeilingsBelowY,
+    });
+    if (immediate) {
+      this.applyTweenSample(immediate);
+    }
+    this.ctx.engine.invalidate(durationMs + 250);
   }
 
   /** True azimuth (deg from north) the camera is facing. */
@@ -613,6 +820,25 @@ export class WalkLayer implements Layer {
     cam: [number, number, number];
     target: [number, number, number];
   } {
+    const active = this.tween.getActiveSpec();
+    if (active?.kind === 'orbit') {
+      const [px, py, pz] = active.toPos;
+      const [tx, ty, tz] = active.toTarget;
+      const d = new THREE.Vector3(tx - px, ty - py, tz - pz).normalize();
+      const h = (((THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) % 360) + 360) % 360);
+      const p = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
+      return { mode: this.mode, x: px, z: pz, h, p, cam: [px, py, pz], target: [tx, ty, tz] };
+    }
+    if (active?.kind === 'walk') {
+      const [px, py, pz] = active.toPos;
+      const q = new THREE.Quaternion(...active.toQuat);
+      const d = new THREE.Vector3(0, 0, -1).applyQuaternion(q).normalize();
+      const h = (((THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) % 360) + 360) % 360);
+      const p = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
+      const t = this.orbit.target;
+      return { mode: this.mode, x: px, z: pz, h, p, cam: [px, py, pz], target: [t.x, t.y, t.z] };
+    }
+
     const cam = this.ctx.camera;
     const d = new THREE.Vector3();
     cam.getWorldDirection(d);
@@ -640,10 +866,11 @@ export class WalkLayer implements Layer {
     cam?: [number, number, number];
     target?: [number, number, number];
   }): void {
+    this.tween.cancel();
     this.orbitHintDismissed = true;
     this.setHelpOpen(false);
     if (pose.mode === 'orbit') {
-      if (this.mode !== 'orbit') this.setMode('orbit');
+      if (this.mode !== 'orbit') this.setMode('orbit', false);
       if (pose.target) this.orbit.target.set(...pose.target);
       if (pose.cam) this.ctx.camera.position.set(...pose.cam);
       this.orbit.update();
@@ -655,7 +882,8 @@ export class WalkLayer implements Layer {
       this.syncModeUi();
     } else {
       const cam = this.ctx.camera;
-      if (this.mode !== 'walk') this.setMode('walk');
+      if (this.mode !== 'walk') this.setMode('walk', false);
+      this.syncHideInOrbitVisibility(true);
       this.isCampusView = false;
       const x = pose.x ?? cam.position.x;
       const z = pose.z ?? cam.position.z;
@@ -670,11 +898,35 @@ export class WalkLayer implements Layer {
   }
 
   isAnimating(): boolean {
+    if (this.tween.isActive()) return true;
     return this.mode === 'walk' && !this.helpOpen && (this.keys.size > 0 || this.touch.isMoveActive());
   }
 
   update(dt: number): void {
     const { camera, world, data, config } = this.ctx;
+    if (this.tween.isActive()) {
+      const kActive =
+        this.mode === 'walk' &&
+        !this.helpOpen &&
+        (this.keys.has('KeyW') ||
+          this.keys.has('KeyA') ||
+          this.keys.has('KeyS') ||
+          this.keys.has('KeyD') ||
+          this.keys.has('ArrowUp') ||
+          this.keys.has('ArrowDown') ||
+          this.keys.has('ArrowLeft') ||
+          this.keys.has('ArrowRight') ||
+          this.touch.isMoveActive());
+      if (kActive) {
+        this.cancelTween();
+      } else {
+        const sample = this.tween.step(dt);
+        if (sample) this.applyTweenSample(sample);
+        this.rail.updateCompass(this.headingAzimuth());
+        return;
+      }
+    }
+
     if (this.mode === 'orbit') {
       this.orbit.update();
     } else if (!this.helpOpen && (this.plc.isLocked || this.hasDismissedIntro || this.touch.isMoveActive())) {
