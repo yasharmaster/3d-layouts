@@ -1,18 +1,36 @@
+import { unitFflM } from '../config/layoutConfig';
 import type { BaseLayerContext, CameraPoseLayer, Layer } from '../core/Layer';
 import type { SunLayer } from './SunLayer';
 import type { InteriorsLayer } from './InteriorsLayer';
+import {
+  CAMPUS_TOUR_DURATION_MS,
+  GENERIC_ORBIT_TOUR_DURATION_MS,
+  buildCampusTourKeyframes,
+  evaluateOrbitTurntableAt,
+  evaluateTourTimelineAt,
+  pickSupportedVideoMimeType,
+  type Vec3,
+} from '../ui/tourRecorder';
 import { decodeShareHash, encodeShareHash } from '../ui/urlState';
 
+type CanvasWithCaptureStream = HTMLCanvasElement & {
+  captureStream?: (frameRate?: number) => MediaStream;
+};
+
 /**
- * Phase 7: Shareable URL state (camera pose, date/time, active/custom interior design in URL hash)
- * and one-click clean PNG screenshot export of the 3D canvas.
+ * Phase 7: Shareable URL state (camera pose, date/time, active/custom interior design in URL hash),
+ * one-click clean PNG screenshot export, and choreographed 3D WebGL video tour recording.
  */
 export class ShareLayer implements Layer<BaseLayerContext> {
   readonly id = 'share';
   private ctx!: BaseLayerContext;
   private toastEl!: HTMLElement;
   private bannerEl!: HTMLElement;
+  private recordBtn!: HTMLButtonElement;
   private toastTimer: number | null = null;
+  private activeRecorder: MediaRecorder | null = null;
+  private recordRafId: number | null = null;
+  private recordingActive = false;
 
   async init(ctx: BaseLayerContext): Promise<void> {
     this.ctx = ctx;
@@ -32,7 +50,19 @@ export class ShareLayer implements Layer<BaseLayerContext> {
     shotBtn.textContent = 'Capture PNG (P)';
     shotBtn.addEventListener('click', () => this.captureScreenshot());
     row.append(shareBtn, shotBtn);
-    ctx.ui.getSlot('layers-tools').appendChild(row);
+
+    const recordBtn = document.createElement('button');
+    recordBtn.type = 'button';
+    recordBtn.id = 'ins-record-tour-btn';
+    recordBtn.className = 'ins-btn is-primary';
+    recordBtn.dataset.recordTour = 'true';
+    recordBtn.textContent = 'Record 3D tour';
+    recordBtn.title = 'Record an automated 60 FPS 3D camera & sunlight video tour';
+    recordBtn.addEventListener('click', () => this.toggleTourRecording());
+    this.recordBtn = recordBtn;
+
+    const toolsSlot = ctx.ui.getSlot('layers-tools');
+    toolsSlot.append(row, recordBtn);
 
     window.addEventListener('keydown', (e) => {
       const tag = (e.target as HTMLElement)?.tagName;
@@ -47,6 +77,147 @@ export class ShareLayer implements Layer<BaseLayerContext> {
     // Apply initial shared state from URL hash (if present)
     if (window.location.hash) {
       await this.applyFromHash(window.location.hash);
+    }
+  }
+
+  isAnimating(): boolean {
+    return this.recordingActive;
+  }
+
+  /** Start or stop an automated 60 FPS choreographed 3D camera & solar shadow video tour. */
+  toggleTourRecording(): void {
+    if (this.recordingActive) {
+      this.stopTourRecording();
+      return;
+    }
+
+    const { renderer, engine, config, bus, camera, ui } = this.ctx;
+    const canvas = renderer.domElement as CanvasWithCaptureStream;
+    if (typeof MediaRecorder === 'undefined' || typeof canvas.captureStream !== 'function') {
+      this.showToast('Video tour recording is not supported in this browser');
+      return;
+    }
+
+    const camLayer = engine.get<CameraPoseLayer>('camera') ?? engine.get<CameraPoseLayer>('walk');
+    const sun = engine.get<SunLayer>('sun');
+    if (!camLayer) {
+      this.showToast('Camera controller unavailable for tour recording');
+      return;
+    }
+
+    const { mimeType, extension } = pickSupportedVideoMimeType((m) => MediaRecorder.isTypeSupported(m));
+    const stream = canvas.captureStream(60);
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, {
+        mimeType,
+        videoBitsPerSecond: 16_000_000,
+      });
+    } catch {
+      recorder = new MediaRecorder(stream);
+    }
+
+    const isCampus = config.viewerMode === 'campus';
+    const durationMs = isCampus ? CAMPUS_TOUR_DURATION_MS : GENERIC_ORBIT_TOUR_DURATION_MS;
+    const keyframes = isCampus ? buildCampusTourKeyframes() : [];
+    const yGroundM = -unitFflM(config.building);
+
+    const startPose = camLayer.getCameraPose();
+    const initialPos: Vec3 = startPose.cam ?? [camera.position.x, camera.position.y, camera.position.z];
+    const initialTarget: Vec3 = startPose.target ?? [0, 1.5, 0];
+
+    const year = (sun?.dateStr ?? new Date().toISOString().slice(0, 10)).slice(0, 4);
+    const tourDateStr = `${year}-12-21`;
+
+    const chunks: BlobPart[] = [];
+    recorder.addEventListener('dataavailable', (evt) => {
+      if (evt.data && evt.data.size > 0) chunks.push(evt.data);
+    });
+
+    recorder.addEventListener('stop', () => {
+      for (const track of stream.getTracks()) track.stop();
+      const blob = new Blob(chunks, { type: recorder.mimeType || mimeType });
+      const slug = config.slug || 'layout';
+      const filename = `${slug}-3d-tour.${extension}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 15_000);
+      this.showToast(`Saved ${filename}`);
+    });
+
+    this.activeRecorder = recorder;
+    this.recordingActive = true;
+    bus.emit('interaction:lock', { locked: true });
+    ui.collapseAfterNavigation('orbit');
+
+    const startMs = performance.now();
+    let lastLabelSec = -1;
+
+    const applyFrameAt = (progress01: number): void => {
+      const aspect = camera.aspect || canvas.clientWidth / Math.max(1, canvas.clientHeight) || 1;
+      const sample = isCampus
+        ? evaluateTourTimelineAt(keyframes, progress01, { yGroundM, aspect })
+        : evaluateOrbitTurntableAt(initialPos, initialTarget, progress01);
+
+      if (sun) {
+        sun.set(tourDateStr, sample.sunMinutes);
+      }
+      camLayer.applySharedPose({
+        mode: 'orbit',
+        cam: sample.position,
+        target: sample.target,
+      });
+      engine.invalidate(400);
+      engine.renderSceneNow();
+    };
+
+    // Prime initial keyframe cleanly before opening MediaRecorder stream
+    applyFrameAt(0);
+    recorder.start(250);
+    this.showToast('Recording 3D tour… click button again to finish early');
+
+    const step = (nowMs: number): void => {
+      if (!this.recordingActive) return;
+      const elapsed = Math.max(0, nowMs - startMs);
+      const progress = Math.min(1, elapsed / durationMs);
+      applyFrameAt(progress);
+
+      const remainSec = Math.max(0, Math.ceil((durationMs - elapsed) / 1000));
+      if (remainSec !== lastLabelSec) {
+        lastLabelSec = remainSec;
+        this.recordBtn.textContent = `Stop & save (${remainSec}s)`;
+      }
+
+      if (progress >= 1) {
+        this.stopTourRecording();
+        return;
+      }
+      this.recordRafId = window.requestAnimationFrame(step);
+    };
+
+    this.recordRafId = window.requestAnimationFrame(step);
+  }
+
+  private stopTourRecording(): void {
+    if (!this.recordingActive) return;
+    this.recordingActive = false;
+    if (this.recordRafId !== null) {
+      window.cancelAnimationFrame(this.recordRafId);
+      this.recordRafId = null;
+    }
+    this.recordBtn.textContent = 'Record 3D tour';
+    this.ctx.bus.emit('interaction:lock', { locked: false });
+    this.ctx.engine.invalidate(800);
+
+    const rec = this.activeRecorder;
+    this.activeRecorder = null;
+    if (rec && rec.state !== 'inactive') {
+      rec.stop();
     }
   }
 
