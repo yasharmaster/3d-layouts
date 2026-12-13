@@ -3,17 +3,24 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import type { ApartmentData } from '../src/core/types';
 import {
   buildProceduralItem,
   disposeObjectTree,
   getFabricMicroTextures,
   getWoodVeneerMicroTextures,
 } from '../src/interiors/builders';
+import { evaluateItemLiveFit, FIT_COLOR_ERR, FIT_COLOR_OK } from '../src/interiors/catalogUi';
 import { normalizeLoadedScene, resolveItemGlbUrl } from '../src/interiors/gltfLoader';
-import type { CatalogItem, PlacedItem } from '../src/interiors/types';
+import { checkClearances } from '../src/interiors/placement';
+import type { CatalogItem, InteriorDesign, PlacedItem } from '../src/interiors/types';
 
 const root = resolve(import.meta.dirname, '..');
 const catalog = JSON.parse(readFileSync(resolve(root, 'public/shared/interiors/catalog.json'), 'utf8')) as CatalogItem[];
+const catMap = new Map(catalog.map((c) => [c.id, c]));
+const apt = JSON.parse(
+  readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/apartment.json'), 'utf8'),
+) as ApartmentData;
 
 function makePlacedFromCatalog(cat: CatalogItem): PlacedItem {
   return {
@@ -200,5 +207,119 @@ describe('Phase 3A: Tactile furniture micro-maps, bevelled built-ins & GLB resol
     expect(size.z).toBeLessThanOrEqual(1.001);
     disposeObjectTree(normalized);
     disposeObjectTree(rawScene);
+  });
+});
+
+describe('Phase 3B: Soft furnishings & decor (rug, curtain, plant, wall-art, mirror) + E-1625 warm-minimal v3', () => {
+  it('builds procedural rug, curtain, plant, wall-art, and mirror models with expected material properties', () => {
+    const rugCat = catMap.get('rug')!;
+    const curtainCat = catMap.get('curtain')!;
+    const plantCat = catMap.get('plant')!;
+    const artCat = catMap.get('wall-art')!;
+    const mirrorCat = catMap.get('mirror')!;
+
+    expect(rugCat.walkThrough).toBe(true);
+    expect(curtainCat.wallMounted).toBe(true);
+    expect(artCat.wallMounted).toBe(true);
+    expect(mirrorCat.wallMounted).toBe(true);
+
+    // Curtain includes translucent sheer voile + woven linen pleats (both full-window and single flanking widths)
+    for (const width of [1.8, 0.52]) {
+      const grp = buildProceduralItem('curtain', { ...makePlacedFromCatalog(curtainCat), width });
+      let hasSheer = false;
+      grp.traverse((o) => {
+        const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (mat?.transparent && mat.opacity < 0.6) hasSheer = true;
+      });
+      expect(hasSheer).toBe(true);
+      disposeObjectTree(grp);
+    }
+
+    // Plant keeps all foliage within a reasonable canopy footprint and builds ribbed pot + leaves
+    const plantGrp = buildProceduralItem('plant', makePlacedFromCatalog(plantCat));
+    const plantBox = new THREE.Box3().setFromObject(plantGrp);
+    expect(plantBox.min.y).toBeCloseTo(0, 2);
+    expect(plantBox.max.y).toBeLessThanOrEqual(plantCat.size[2] + 0.05);
+    disposeObjectTree(plantGrp);
+
+    // Full-length dressing mirror exposes a high-metalness, low-roughness IBL reflective surface
+    const mirGrp = buildProceduralItem('mirror', makePlacedFromCatalog(mirrorCat));
+    let hasMirrorGlass = false;
+    mirGrp.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (mat && mat.metalness >= 0.95 && mat.roughness <= 0.05) hasMirrorGlass = true;
+    });
+    expect(hasMirrorGlass).toBe(true);
+    disposeObjectTree(mirGrp);
+  });
+
+  it('allows furniture atop walkThrough area rugs while flagging rug-on-rug and rug-on-wall overlaps', () => {
+    const rugA: PlacedItem = {
+      uid: 'rug-a',
+      catalogId: 'rug',
+      label: 'Living Rug',
+      x: 6.0,
+      z: 9.5,
+      rotationDeg: 0,
+      width: 2.2,
+      depth: 1.6,
+      height: 0.012,
+      color: '#e2d9ca',
+    };
+    const coffeeOnRug: PlacedItem = {
+      uid: 'coffee-on-rug',
+      catalogId: 'coffee-table',
+      label: 'Coffee Table',
+      x: 6.0,
+      z: 9.5,
+      rotationDeg: 0,
+      width: 1.0,
+      depth: 0.55,
+      height: 0.42,
+      color: '#6b4e37',
+    };
+    const sofaOnRug: PlacedItem = {
+      uid: 'sofa-on-rug',
+      catalogId: 'sofa-3',
+      label: 'Lounge Sofa',
+      x: 6.0,
+      z: 8.5,
+      rotationDeg: 0,
+      width: 2.1,
+      depth: 0.9,
+      height: 0.84,
+      color: '#c5bba9',
+    };
+
+    // 1. Sofa + coffee table sitting on top of rug -> zero clearance warnings & green live fit on both
+    expect(checkClearances([rugA, coffeeOnRug, sofaOnRug], catMap, apt)).toEqual([]);
+    expect(evaluateItemLiveFit('rug-a', [rugA, coffeeOnRug], catMap, apt, 'metric')?.boxHex).toBe(FIT_COLOR_OK);
+    expect(evaluateItemLiveFit('coffee-on-rug', [rugA, coffeeOnRug], catMap, apt, 'metric')?.boxHex).toBe(FIT_COLOR_OK);
+
+    // 2. Two overlapping rugs -> item-overlap error
+    const rugB: PlacedItem = { ...rugA, uid: 'rug-b', label: 'Second Rug', x: 6.4, z: 9.6 };
+    const rugOverlap = checkClearances([rugA, rugB], catMap, apt);
+    expect(rugOverlap.some((w) => w.code === 'item-overlap')).toBe(true);
+    expect(evaluateItemLiveFit('rug-b', [rugA, rugB], catMap, apt, 'metric')?.boxHex).toBe(FIT_COLOR_ERR);
+
+    // 3. Rug overlapping structural wall -> wall-overlap error
+    const rugIntoWall: PlacedItem = { ...rugA, uid: 'rug-wall', z: 8.1 }; // north edge 7.3 < W38 z1=7.836
+    const wallOverlap = checkClearances([rugIntoWall], catMap, apt);
+    expect(wallOverlap.some((w) => w.code === 'wall-overlap')).toBe(true);
+  });
+
+  it('styles E-1625 Option A — Warm Minimal at revision 3 with rugs, curtains, plants, wall art, and mirrors', () => {
+    const wm = JSON.parse(
+      readFileSync(resolve(root, 'public/layouts/bgsan-e-1625/interiors/designs/warm-minimal.json'), 'utf8'),
+    ) as InteriorDesign;
+
+    expect(wm.revision).toBeGreaterThanOrEqual(3);
+    const modelsUsed = new Set(wm.items.map((it) => catMap.get(it.catalogId)?.model));
+    expect(modelsUsed.has('rug')).toBe(true);
+    expect(modelsUsed.has('curtain')).toBe(true);
+    expect(modelsUsed.has('plant')).toBe(true);
+    expect(modelsUsed.has('wall-art')).toBe(true);
+    expect(modelsUsed.has('mirror')).toBe(true);
+    expect(checkClearances(wm.items, catMap, apt)).toEqual([]);
   });
 });

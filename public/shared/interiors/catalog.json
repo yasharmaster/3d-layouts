@@ -290,6 +290,63 @@
     "secondaryColor": "#3c4045"
   },
   {
+    "id": "rug",
+    "name": "Woven Area Rug (2.40 × 1.70 m)",
+    "category": "living",
+    "model": "rug",
+    "size": [2.4, 1.7, 0.012],
+    "walkThrough": true,
+    "parametric": true,
+    "color": "#e2d9ca",
+    "secondaryColor": "#9f876d"
+  },
+  {
+    "id": "curtain",
+    "name": "Sheer & Linen Curtain Drapes (1.80 × 2.64 m)",
+    "category": "living",
+    "model": "curtain",
+    "size": [1.8, 0.12, 2.64],
+    "elevationM": 0.02,
+    "wallMounted": true,
+    "parametric": true,
+    "color": "#dcd3c4",
+    "secondaryColor": "#f7f4ee"
+  },
+  {
+    "id": "plant",
+    "name": "Indoor Potted Plant (0.44 × 0.44 m)",
+    "category": "living",
+    "model": "plant",
+    "size": [0.44, 0.44, 1.25],
+    "parametric": true,
+    "color": "#4c6b46",
+    "secondaryColor": "#c68767"
+  },
+  {
+    "id": "wall-art",
+    "name": "Framed Minimalist Wall Art (1.10 × 0.80 m)",
+    "category": "living",
+    "model": "wall-art",
+    "size": [1.1, 0.04, 0.8],
+    "elevationM": 1.35,
+    "wallMounted": true,
+    "parametric": true,
+    "color": "#c88d6c",
+    "secondaryColor": "#6b4f38"
+  },
+  {
+    "id": "mirror",
+    "name": "Full-Length Brass Dressing Mirror (0.72 × 1.75 m)",
+    "category": "bedroom",
+    "model": "mirror",
+    "size": [0.72, 0.04, 1.75],
+    "elevationM": 0.45,
+    "wallMounted": true,
+    "parametric": true,
+    "color": "#bfa06a",
+    "secondaryColor": "#eef5fa"
+  },
+  {
     "id": "custom-glb",
     "name": "Custom 3D Model (.glb / .gltf)",
     "category": "living",

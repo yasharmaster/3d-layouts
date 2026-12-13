@@ -179,6 +179,32 @@ function verticalOverlap(a: PlacedItem, b: PlacedItem, catA?: CatalogItem, catB?
   return Math.min(ay1, by1) - Math.max(ay0, by0) > 0.02;
 }
 
+/**
+ * Pairwise 3D item collision test with rug (`walkThrough`) underlayment rules:
+ * - Furniture sitting on top of a `walkThrough` floor rug is allowed (no collision).
+ * - Two `walkThrough` rugs overlapping on the same floor DO collide.
+ * - All other item pairs collide when both plan footprints and vertical spans overlap.
+ */
+export function itemsCollide3D(
+  a: PlacedItem,
+  b: PlacedItem,
+  catA?: CatalogItem,
+  catB?: CatalogItem,
+  fpA: PlanRect = itemFootprint(a),
+  fpB: PlanRect = itemFootprint(b),
+): boolean {
+  const wtA = Boolean(catA?.walkThrough);
+  const wtB = Boolean(catB?.walkThrough);
+  if (wtA !== wtB) return false;
+  if (!rectsOverlap(fpA, fpB, 0.025)) return false;
+  if (wtA && wtB) {
+    const ay0 = a.y ?? catA?.elevationM ?? 0;
+    const by0 = b.y ?? catB?.elevationM ?? 0;
+    return Math.abs(ay0 - by0) < 0.1;
+  }
+  return verticalOverlap(a, b, catA, catB);
+}
+
 /** Distance from an edge of rect `a` outward in direction `dir` to the nearest obstacle rect. */
 function clearDistanceOutward(
   a: PlanRect,
@@ -258,11 +284,11 @@ export function checkClearances(
       }
     }
 
-    // 3. Item-to-item collision (3D overlap)
+    // 3. Item-to-item collision (3D overlap, allowing furniture atop walkThrough area rugs)
     for (let j = i + 1; j < items.length; j++) {
       const other = items[j];
       const otherCat = catalogById.get(other.catalogId);
-      if (rectsOverlap(fp, footprints[j], 0.025) && verticalOverlap(it, other, cat, otherCat)) {
+      if (itemsCollide3D(it, other, cat, otherCat, fp, footprints[j])) {
         const otherLabel = other.label ?? otherCat?.name ?? other.catalogId;
         warnings.push({
           severity: 'error',
@@ -274,8 +300,8 @@ export function checkClearances(
       }
     }
 
-    // 4. Door swing obstruction (floor-standing items only)
-    if (!elevated) {
+    // 4. Door swing obstruction (floor-standing solid items only; flat walkThrough rugs pass under doors)
+    if (!elevated && !cat?.walkThrough) {
       for (const dz of doorZones) {
         if (rectsOverlap(fp, dz.rect, 0.035)) {
           warnings.push({
@@ -307,7 +333,7 @@ export function checkClearances(
         if (j === i) continue;
         const o = items[j];
         const oCat = catalogById.get(o.catalogId);
-        if (oCat?.wallMounted || (o.y ?? oCat?.elevationM ?? 0) >= 0.9) continue;
+        if (oCat?.wallMounted || oCat?.walkThrough || (o.y ?? oCat?.elevationM ?? 0) >= 0.9) continue;
         if (oCat?.model === 'nightstand') continue; // bedside tables intentionally flank the headboard
         bedObstacles.push(footprints[j]);
       }

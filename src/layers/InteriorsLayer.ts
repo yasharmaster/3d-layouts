@@ -846,7 +846,7 @@ export class InteriorsLayer implements Layer {
     for (const item of this.activeDesign.items) {
       const cat = this.catalogById.get(item.catalogId);
       const y0 = item.y ?? cat?.elevationM ?? 0;
-      if (cat?.wallMounted || y0 >= 0.9) continue;
+      if (cat?.wallMounted || cat?.walkThrough || y0 >= 0.9) continue;
       const rects = itemColliderRects(item, cat?.model);
       rects.forEach((fp, idx) => {
         this.ctx.world.colliders.push({
@@ -1416,9 +1416,9 @@ export class InteriorsLayer implements Layer {
     const dimStep = isImp ? '0.1' : '0.05';
     const minW = isImp ? '0.6' : '0.2';
     const maxW = isImp ? '16.5' : '5';
-    const minD = isImp ? '0.15' : '0.04';
+    const minD = isImp ? '0.1' : '0.03';
     const maxD = isImp ? '13.5' : '4';
-    const minH = isImp ? '0.3' : '0.1';
+    const minH = isImp ? '0.04' : '0.01';
     const maxH = isImp ? '9.2' : '2.8';
     const nudgeHint = isImp ? '2″ (5 cm)' : '5 cm';
     const snapText = isImp ? 'Snap 2″ grid &amp; walls' : 'Snap 5 cm grid &amp; walls';
@@ -1601,7 +1601,8 @@ export class InteriorsLayer implements Layer {
         const key = inp.dataset.dim as 'width' | 'depth' | 'height';
         const parsed = Number(inp.value);
         const metres = Number.isFinite(parsed) && parsed > 0 ? editableDimToMetres(parsed, this.ctx.units) : item[key];
-        const val = Math.max(key === 'depth' ? 0.04 : 0.1, metres);
+        const minDim = key === 'height' ? 0.01 : key === 'depth' ? 0.03 : 0.1;
+        const val = Math.max(minDim, metres);
         this.recordUndoBeforeMutation();
         item[key] = Number(val.toFixed(3));
         this.persistCurrentDesign();

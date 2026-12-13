@@ -35,6 +35,11 @@ export type ModelKind =
   | 'wc'
   | 'balcony-chair'
   | 'balcony-table'
+  | 'rug'
+  | 'curtain'
+  | 'plant'
+  | 'wall-art'
+  | 'mirror'
   | 'glb';
 
 export interface CatalogItem {

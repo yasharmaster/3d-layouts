@@ -302,7 +302,7 @@ function addCyl(
 export function buildProceduralItem(kind: ModelKind, item: PlacedItem): THREE.Group {
   const g = new THREE.Group();
   const w = Math.max(0.1, item.width);
-  const d = Math.max(0.04, item.depth);
+  const d = Math.max(0.03, item.depth);
   const h = Math.max(0.01, item.height);
 
   const secHex = item.secondaryColor ?? '#6d5846';
@@ -1242,6 +1242,277 @@ export function buildProceduralItem(kind: ModelKind, item: PlacedItem): THREE.Gr
       addCyl(g, r, r * 0.98, 0.034, 0, h - 0.017, 0, priWood, 24);
       addCyl(g, 0.026, 0.03, h - 0.04, 0, (h - 0.04) / 2, 0, darkMetal, 12);
       addCyl(g, r * 0.62, r * 0.68, 0.024, 0, 0.012, 0, darkMetal, 18);
+      break;
+    }
+
+    case 'rug': {
+      // Low-profile (~12 mm) woven area rug raised above y = 0.003 floor finish patch to prevent z-fighting
+      const yBase = 0.004;
+      const rugT = Math.max(0.008, Math.min(0.024, h) - yBase);
+      const borderMat = fabricMat(secHex, 0.34);
+      const borderW = Math.min(0.12, Math.min(w, d) * 0.085);
+
+      // Contrasting outer woven border slab + inner plush woven field
+      addRoundedBox(g, w, rugT * 0.72, d, 0, yBase + rugT * 0.36, 0, borderMat, 0.004, false);
+      addRoundedBox(
+        g,
+        Math.max(0.08, w - borderW * 2),
+        rugT * 0.56,
+        Math.max(0.08, d - borderW * 2),
+        0,
+        yBase + rugT * 0.72,
+        0,
+        priFabric,
+        0.003,
+        false,
+      );
+
+      // Subtle inlaid geometric minimalist weave lines on top surface
+      const yPattern = yBase + rugT + 0.0006;
+      const inW = Math.max(0.12, w - borderW * 2 - 0.18);
+      const inD = Math.max(0.12, d - borderW * 2 - 0.18);
+      const lineT = 0.016;
+      addBox(g, inW, 0.0012, lineT, 0, yPattern, -inD / 2, accentFabric, false);
+      addBox(g, inW, 0.0012, lineT, 0, yPattern, inD / 2, accentFabric, false);
+      addBox(g, lineT, 0.0012, inD, -inW / 2, yPattern, 0, accentFabric, false);
+      addBox(g, lineT, 0.0012, inD, inW / 2, yPattern, 0, accentFabric, false);
+      // Center geometric cross/diamond weave motif
+      addBox(g, inW * 0.36, 0.0012, lineT, 0, yPattern, 0, accentFabric, false);
+      addBox(g, lineT, 0.0012, inD * 0.36, 0, yPattern, 0, accentFabric, false);
+
+      // Delicate woven cotton fringe tufts along both short ends
+      const fringeAlongZ = w >= d;
+      const span = fringeAlongZ ? d - 0.04 : w - 0.04;
+      const tufts = Math.max(8, Math.min(22, Math.round(span / 0.09)));
+      for (let i = 0; i < tufts; i++) {
+        const t = tufts > 1 ? -span / 2 + (span * i) / (tufts - 1) : 0;
+        for (const side of [-1, 1]) {
+          if (fringeAlongZ) {
+            addBox(g, 0.032, 0.003, 0.012, side * (w / 2 + 0.014), yBase + 0.002, t, fabricWhite, false);
+          } else {
+            addBox(g, 0.012, 0.003, 0.032, t, yBase + 0.002, side * (d / 2 + 0.014), fabricWhite, false);
+          }
+        }
+      }
+      break;
+    }
+
+    case 'curtain': {
+      // Slim ceiling/wall pelmet track + pleated translucent sheer inner veil & flanking linen drape folds
+      const pelmetH = 0.036;
+      const pelmetD = Math.min(0.12, d * 0.88);
+      addRoundedBox(g, w + 0.02, pelmetH, pelmetD, 0, h - pelmetH / 2, -d / 2 + pelmetD / 2, darkMetal, 0.008);
+
+      const sheerMat = new THREE.MeshStandardMaterial({
+        color: secHex,
+        roughness: 0.9,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0.44,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+
+      const drapeH = Math.max(0.2, h - pelmetH - 0.008);
+      const drapeY = 0.008 + drapeH / 2;
+      const foldRadius = Math.max(0.018, Math.min(0.038, d * 0.26));
+
+      const addPleatStack = (xStart: number, stackW: number, folds: number, mat: THREE.Material, zCenter: number, cast = true) => {
+        const step = folds > 1 ? stackW / (folds - 1) : 0;
+        for (let i = 0; i < folds; i++) {
+          const fx = folds > 1 ? xStart + i * step : xStart + stackW / 2;
+          const fz = zCenter + (i % 2 === 0 ? -1 : 1) * foldRadius * 0.36;
+          addCyl(g, foldRadius * 0.88, foldRadius * 1.06, drapeH, fx, drapeY, fz, mat, 10, cast);
+        }
+        // Soft connecting fabric spine so folds read as one continuous gathered drape
+        addRoundedBox(g, stackW + foldRadius, drapeH, foldRadius * 0.7, xStart + stackW / 2, drapeY, zCenter, mat, 0.012, cast);
+      };
+
+      if (w >= 0.78) {
+        // Full window treatment: central translucent pleated sheer veil + flanking left & right linen drapes
+        const stackW = Math.min(0.36, w * 0.23);
+        const sheerW = Math.max(0.2, w - stackW * 0.9);
+        const sheerBackdrop = new THREE.Mesh(new THREE.PlaneGeometry(sheerW, drapeH), sheerMat);
+        sheerBackdrop.position.set(0, drapeY, -d / 2 + 0.028);
+        g.add(sheerBackdrop);
+
+        const sheerPleats = Math.max(5, Math.min(12, Math.round(sheerW / 0.16)));
+        for (let i = 0; i < sheerPleats; i++) {
+          const sx = -sheerW / 2 + ((i + 0.5) * sheerW) / sheerPleats;
+          addCyl(g, 0.012, 0.016, drapeH, sx, drapeY, -d / 2 + 0.034 + (i % 2) * 0.008, sheerMat, 8, false);
+        }
+
+        addPleatStack(-w / 2 + foldRadius, stackW, 5, priFabric, 0.012, true);
+        addPleatStack(w / 2 - stackW - foldRadius, stackW, 5, priFabric, 0.012, true);
+      } else {
+        // Single flanking drape stack (e.g. beside sliding balcony doors so walkthrough opening stays unobstructed)
+        const linenW = Math.max(0.12, w * 0.72 - foldRadius * 2);
+        addPleatStack(-w / 2 + foldRadius, linenW, 5, priFabric, 0.01, true);
+        addPleatStack(w / 2 - foldRadius * 2.2, foldRadius * 1.2, 2, sheerMat, -0.012, false);
+      }
+      break;
+    }
+
+    case 'plant': {
+      // Ribbed ceramic/terracotta planter pot + dark soil bed + woody stems + layered organic green leaves
+      const span = Math.min(w, d);
+      const potR = span * 0.34;
+      const potH = Math.min(0.42, h * 0.31);
+      const potMat = stdMat(secHex, 0.66, 0.04, 0.6);
+      const soilMat = stdMat('#2d221a', 0.95, 0.0, 0.2);
+      const barkMat = woodMat('#5c4532', 0.3);
+      const leafDark = stdMat(item.color, 0.42, 0.02, 0.75);
+      const leafFresh = stdMat(blendColor(item.color, '#a5cc7e', 0.28, 0.03), 0.38, 0.02, 0.8);
+
+      // Ceramic saucer + tapered pot body + architectural horizontal ribs
+      addCyl(g, potR * 0.88, potR * 0.84, 0.022, 0, 0.011, 0, potMat, 18);
+      addCyl(g, potR, potR * 0.78, potH, 0, 0.02 + potH / 2, 0, potMat, 20);
+      for (const frac of [0.35, 0.62, 0.88, 0.99]) {
+        const rr = potR * (0.78 + 0.22 * frac);
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(rr, 0.008, 8, 22).rotateX(Math.PI / 2), potMat);
+        rib.position.set(0, 0.02 + potH * frac, 0);
+        g.add(rib);
+      }
+      // Dark organic potting soil bed
+      addCyl(g, potR * 0.91, potR * 0.9, 0.018, 0, 0.016 + potH, 0, soilMat, 16, false);
+
+      // Central woody trunk & angled secondary stems
+      const stemBaseY = 0.015 + potH;
+      const trunkH = Math.max(0.18, (h - stemBaseY) * 0.68);
+      addCyl(g, 0.011, 0.019, trunkH, 0, stemBaseY + trunkH / 2, 0, barkMat, 8);
+      for (const [ang, tilt] of [
+        [0.6, 0.26],
+        [2.7, 0.3],
+        [4.7, 0.24],
+      ]) {
+        const br = new THREE.Group();
+        br.position.set(0, stemBaseY + trunkH * 0.35, 0);
+        br.rotation.y = ang;
+        br.rotation.z = tilt;
+        addCyl(br, 0.007, 0.011, trunkH * 0.55, 0, (trunkH * 0.55) / 2, 0, barkMat, 7);
+        g.add(br);
+      }
+
+      // Spiral rosette of 12 layered organic botanical leaves bounded cleanly within footprint
+      const leafCount = 12;
+      const maxReach = span * 0.45;
+      for (let i = 0; i < leafCount; i++) {
+        const t = i / (leafCount - 1);
+        const azimuth = i * 2.39996; // golden angle
+        const leafY = stemBaseY + trunkH * (0.3 + 0.72 * t);
+        const pitch = 0.82 - t * 0.46; // lower leaves arch wider, crown leaves reach upward
+        const bladeLen = Math.min(maxReach, (0.2 + (1 - Math.abs(t - 0.45)) * 0.12) * (span / 0.45));
+        const bladeW = bladeLen * 0.54;
+
+        const pivot = new THREE.Group();
+        pivot.position.set(0, Math.min(h - 0.08, leafY), 0);
+        pivot.rotation.y = azimuth;
+        pivot.rotation.x = pitch;
+
+        // Petiole stalk + sculpted rounded paddle leaf blade + central midrib
+        addCyl(pivot, 0.004, 0.005, bladeLen * 0.32, 0, (bladeLen * 0.32) / 2, 0, barkMat, 6);
+        const lMat = i >= leafCount - 4 ? leafFresh : leafDark;
+        addRoundedBox(
+          pivot,
+          bladeW,
+          bladeLen * 0.76,
+          0.012,
+          0,
+          bladeLen * 0.28 + (bladeLen * 0.76) / 2,
+          0,
+          lMat,
+          bladeW * 0.36,
+        );
+        g.add(pivot);
+      }
+      break;
+    }
+
+    case 'wall-art': {
+      // Gallery timber frame (-Z on wall) + crisp white mat board + warm minimalist abstract relief art
+      const frameD = Math.min(0.042, d);
+      const frameW = Math.min(0.032, Math.min(w, h) * 0.048);
+      const zMid = -d / 2 + frameD / 2;
+
+      // 4 bevelled timber frame rails
+      addRoundedBox(g, w, frameW, frameD, 0, h - frameW / 2, zMid, secWood, 0.005);
+      addRoundedBox(g, w, frameW, frameD, 0, frameW / 2, zMid, secWood, 0.005);
+      addRoundedBox(g, frameW, h - frameW * 2, frameD, -w / 2 + frameW / 2, h / 2, zMid, secWood, 0.005);
+      addRoundedBox(g, frameW, h - frameW * 2, frameD, w / 2 - frameW / 2, h / 2, zMid, secWood, 0.005);
+
+      // White gallery mat board + warm woven linen art canvas
+      const innerW = Math.max(0.06, w - frameW * 2);
+      const innerH = Math.max(0.06, h - frameW * 2);
+      const matBoard = stdMat('#f7f4ed', 0.88, 0.0, 0.35);
+      const canvasMat = fabricMat('#ebe3d5', 0.28);
+      addBox(g, innerW, innerH, frameD * 0.45, 0, h / 2, -d / 2 + frameD * 0.24, matBoard, false);
+
+      const artW = innerW * 0.78;
+      const artH = innerH * 0.76;
+      const artZ = -d / 2 + frameD * 0.52;
+      addBox(g, artW, artH, 0.008, 0, h / 2, artZ, canvasMat, false);
+
+      // Minimalist 3D abstract architectural relief motifs (warm arch + travertine slab + brass sun disc)
+      addRoundedBox(
+        g,
+        artW * 0.44,
+        artH * 0.58,
+        0.012,
+        -artW * 0.12,
+        h / 2 - artH * 0.08,
+        artZ + 0.008,
+        priFabric,
+        Math.min(artW, artH) * 0.16,
+        false,
+      );
+      addRoundedBox(
+        g,
+        artW * 0.34,
+        artH * 0.42,
+        0.01,
+        artW * 0.18,
+        h / 2 - artH * 0.14,
+        artZ + 0.007,
+        accentFabric,
+        0.012,
+        false,
+      );
+      const sunDisc = addCyl(
+        g,
+        Math.min(artW, artH) * 0.13,
+        Math.min(artW, artH) * 0.13,
+        0.01,
+        artW * 0.2,
+        h / 2 + artH * 0.2,
+        artZ + 0.008,
+        brass,
+        20,
+        false,
+      );
+      sunDisc.rotation.x = Math.PI / 2;
+      break;
+    }
+
+    case 'mirror': {
+      // Rounded brushed-brass full-length dressing mirror (-Z against wall, reflective IBL surface on +Z)
+      const frameD = Math.min(0.036, d);
+      const cornerR = Math.min(0.09, Math.min(w, h) * 0.14);
+      const frameMat = stdMat(item.color, 0.26, 0.82, 1.05);
+
+      addBox(g, w - 0.04, h - 0.04, 0.008, 0, h / 2, -d / 2 + 0.004, shadowReveal, false);
+      addRoundedBox(g, w, h, frameD - 0.008, 0, h / 2, -d / 2 + 0.008 + (frameD - 0.008) / 2, frameMat, cornerR);
+      addRoundedBox(
+        g,
+        Math.max(0.06, w - 0.036),
+        Math.max(0.06, h - 0.036),
+        0.008,
+        0,
+        h / 2,
+        -d / 2 + frameD + 0.002,
+        iblMirrorMat(),
+        Math.max(0.004, cornerR - 0.014),
+        false,
+      );
       break;
     }
 

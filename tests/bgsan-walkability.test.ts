@@ -51,7 +51,7 @@ function buildAllColliders(design: InteriorDesign): Collider[] {
   for (const item of design.items) {
     const cat = catMap.get(item.catalogId);
     const y0 = item.y ?? cat?.elevationM ?? 0;
-    if (cat?.wallMounted || y0 >= 0.9) continue;
+    if (cat?.wallMounted || cat?.walkThrough || y0 >= 0.9) continue;
     const rects = itemColliderRects(item, cat?.model);
     rects.forEach((fp, idx) => {
       colliders.push({
@@ -263,7 +263,7 @@ describe('E-1625 walkability, clearances & finishes audit', () => {
             for (const other of design.items) {
               if (other.uid === it.uid) continue;
               const oCat = catMap.get(other.catalogId);
-              if (oCat?.wallMounted || (other.y ?? oCat?.elevationM ?? 0) >= 0.9) continue;
+              if (oCat?.wallMounted || oCat?.walkThrough || (other.y ?? oCat?.elevationM ?? 0) >= 0.9) continue;
               expect(
                 rectsOverlap(chairFp, itemFootprint(other), 0.01),
                 `${it.uid} desk chair clips ${other.uid}`,

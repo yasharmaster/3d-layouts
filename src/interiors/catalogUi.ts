@@ -2,7 +2,7 @@ import type { ApartmentData, PlanRect, Room } from '../core/types';
 import { rectCenter } from '../core/types';
 import { pointInPolygon } from '../geometry/collision';
 import { formatFeetInches, formatMeasureDistance, formatRoomDims, type UnitSystem } from '../ui/units';
-import { checkClearances, itemFootprint, rectsOverlap } from './placement';
+import { checkClearances, itemFootprint, itemsCollide3D, rectsOverlap } from './placement';
 import type { CatalogItem, PlacedItem } from './types';
 
 export type CatalogFilterKey = 'all' | 'living' | 'bedroom' | 'dining-kitchen' | 'bath-outdoor';
@@ -56,7 +56,7 @@ export function stripCatalogBaseName(name: string): string {
 
 /** Format compact card dimensions in the active unit system (`7′1″ × 2′11″` or `2.15 × 0.90 m`). */
 export function formatCatalogCardDims(item: CatalogItem, units: UnitSystem): string {
-  if (item.model === 'tv') {
+  if (item.model === 'tv' || item.model === 'wall-art' || item.model === 'mirror' || item.model === 'curtain') {
     const w = units === 'imperial' ? formatFeetInches(item.size[0], { compact: true }) : `${item.size[0].toFixed(2)} m`;
     const h = units === 'imperial' ? formatFeetInches(item.size[2], { compact: true }) : `${item.size[2].toFixed(2)} m`;
     return `${w} × ${h} · Wall`;
@@ -180,6 +180,58 @@ export function renderCatalogItemSvg(item: CatalogItem): string {
         `<circle cx="24" cy="18" r="7" fill="none" stroke="${c2}" stroke-width="0.9" stroke-opacity="0.55"/>` +
         `</svg>`
       );
+    case 'rug':
+      return (
+        `<svg viewBox="0 0 48 36" aria-hidden="true">` +
+        `<rect x="7" y="7" width="34" height="22" rx="1.5" fill="${c1}" stroke="${c2}" stroke-width="1.5"/>` +
+        `<rect x="10.5" y="10.5" width="27" height="15" rx="0.8" fill="none" stroke="${c2}" stroke-width="0.9" stroke-opacity="0.7"/>` +
+        `<polygon points="24,13 30,18 24,23 18,18" fill="none" stroke="${c2}" stroke-width="0.9" stroke-opacity="0.65"/>` +
+        `<line x1="4.5" y1="10" x2="7" y2="10" stroke="${c2}" stroke-width="0.9"/>` +
+        `<line x1="4.5" y1="15" x2="7" y2="15" stroke="${c2}" stroke-width="0.9"/>` +
+        `<line x1="4.5" y1="21" x2="7" y2="21" stroke="${c2}" stroke-width="0.9"/>` +
+        `<line x1="4.5" y1="26" x2="7" y2="26" stroke="${c2}" stroke-width="0.9"/>` +
+        `<line x1="41" y1="10" x2="43.5" y2="10" stroke="${c2}" stroke-width="0.9"/>` +
+        `<line x1="41" y1="15" x2="43.5" y2="15" stroke="${c2}" stroke-width="0.9"/>` +
+        `<line x1="41" y1="21" x2="43.5" y2="21" stroke="${c2}" stroke-width="0.9"/>` +
+        `<line x1="41" y1="26" x2="43.5" y2="26" stroke="${c2}" stroke-width="0.9"/>` +
+        `</svg>`
+      );
+    case 'curtain':
+      return (
+        `<svg viewBox="0 0 48 36" aria-hidden="true">` +
+        `<rect x="5" y="11" width="38" height="2.4" rx="1" fill="${stroke}"/>` +
+        `<path d="M6 15 Q9 22 12 15 Q15 22 18 15" fill="none" stroke="${c1}" stroke-width="2.2" stroke-linecap="round"/>` +
+        `<path d="M18 15 Q24 19 30 15" fill="none" stroke="${c2}" stroke-width="1.4" stroke-dasharray="2 1.5"/>` +
+        `<path d="M30 15 Q33 22 36 15 Q39 22 42 15" fill="none" stroke="${c1}" stroke-width="2.2" stroke-linecap="round"/>` +
+        `</svg>`
+      );
+    case 'plant':
+      return (
+        `<svg viewBox="0 0 48 36" aria-hidden="true">` +
+        `<circle cx="24" cy="18" r="8.5" fill="${c2}" stroke="${stroke}" stroke-width="1.1"/>` +
+        `<ellipse cx="24" cy="11" rx="3.4" ry="6" fill="${c1}" stroke="${stroke}" stroke-width="0.8"/>` +
+        `<ellipse cx="24" cy="25" rx="3.4" ry="6" fill="${c1}" stroke="${stroke}" stroke-width="0.8"/>` +
+        `<ellipse cx="17" cy="18" rx="6" ry="3.4" fill="${c1}" stroke="${stroke}" stroke-width="0.8"/>` +
+        `<ellipse cx="31" cy="18" rx="6" ry="3.4" fill="${c1}" stroke="${stroke}" stroke-width="0.8"/>` +
+        `<circle cx="24" cy="18" r="2.2" fill="#3a2c22"/>` +
+        `</svg>`
+      );
+    case 'wall-art':
+      return (
+        `<svg viewBox="0 0 48 36" aria-hidden="true">` +
+        `<rect x="8" y="6" width="32" height="24" rx="1.8" fill="#f7f4ed" stroke="${c2}" stroke-width="2.2"/>` +
+        `<path d="M16 25 V17 A6 6 0 0 1 28 17 V25 Z" fill="${c1}" opacity="0.88"/>` +
+        `<circle cx="31" cy="14" r="3.2" fill="${c2}" opacity="0.75"/>` +
+        `</svg>`
+      );
+    case 'mirror':
+      return (
+        `<svg viewBox="0 0 48 36" aria-hidden="true">` +
+        `<rect x="14" y="4" width="20" height="28" rx="4" fill="#dcebf5" stroke="${c1}" stroke-width="2.2"/>` +
+        `<line x1="18" y1="24" x2="28" y2="10" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>` +
+        `<line x1="23" y1="25" x2="30" y2="15" stroke="#ffffff" stroke-width="1" stroke-linecap="round"/>` +
+        `</svg>`
+      );
     default:
       return (
         `<svg viewBox="0 0 48 36" aria-hidden="true">` +
@@ -285,16 +337,12 @@ export function evaluateItemLiveFit(
   // pairwise collisions where `target` was the second item (`j`).
   const targetFp = itemFootprint(target);
   const targetCat = catalogById.get(target.catalogId);
-  const ty0 = target.y ?? targetCat?.elevationM ?? 0;
-  const ty1 = ty0 + target.height;
 
   let collidedPeerLabel: string | null = null;
   for (const other of items) {
     if (other.uid === uid) continue;
     const otherCat = catalogById.get(other.catalogId);
-    const oy0 = other.y ?? otherCat?.elevationM ?? 0;
-    const oy1 = oy0 + other.height;
-    if (Math.min(ty1, oy1) - Math.max(ty0, oy0) > 0.02 && rectsOverlap(targetFp, itemFootprint(other), 0.025)) {
+    if (itemsCollide3D(target, other, targetCat, otherCat, targetFp, itemFootprint(other))) {
       collidedPeerLabel = other.label ?? otherCat?.name ?? other.catalogId;
       break;
     }
@@ -355,10 +403,13 @@ export function findSmartSpawnPosition(
 ): { x: number; z: number } {
   const [cx, cz] = rectCenter(room);
   const elevated = Boolean(cat.wallMounted) || (cat.elevationM ?? 0) >= 0.9;
+  const isRug = Boolean(cat.walkThrough);
   const structural: PlanRect[] = [...apt.walls, ...apt.shafts, ...apt.rails];
   const floorPeers = existingItems
     .filter((it) => {
       const c = catalogById.get(it.catalogId);
+      if (isRug) return Boolean(c?.walkThrough);
+      if (c?.walkThrough) return false;
       const itElev = Boolean(c?.wallMounted) || (it.y ?? c?.elevationM ?? 0) >= 0.9;
       return itElev === elevated;
     })

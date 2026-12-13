@@ -61,27 +61,140 @@ async function readStreamBytes(stream: ReadableStream<Uint8Array>): Promise<Uint
   return out;
 }
 
-/** Compress an InteriorDesign JSON string into a compact base64url token using native deflate-raw. */
+type CompactItemTuple = [
+  uid: string,
+  catalogId: string,
+  label: string,
+  x: number,
+  z: number,
+  y: number | null,
+  rotationDeg: number,
+  width: number,
+  depth: number,
+  height: number,
+  color: string,
+  secondaryColor: string,
+  glbUrl: string,
+  chaiseSide: string,
+];
+
+type CompactFixtureTuple = [
+  uid: string,
+  roomId: string,
+  kind: string,
+  x: number,
+  z: number,
+  lumens: number,
+  cctK: number,
+];
+
+interface CompactDesignWire {
+  i: string;
+  n: string;
+  d: string;
+  f: InteriorDesign['finishes'];
+  l: [enabled: 0 | 1, cctK: number, intensity: number, fixtures: CompactFixtureTuple[]];
+  it: CompactItemTuple[];
+}
+
+/** Compress an InteriorDesign into a compact base64url token using native deflate-raw. */
 export async function compressDesignPayload(design: InteriorDesign): Promise<string> {
-  // Strip blob: URLs (local-only) before sharing
-  const sanitized: InteriorDesign = {
-    ...design,
-    builtin: false,
-    items: design.items.map((it) => (it.glbUrl?.startsWith('blob:') ? { ...it, glbUrl: undefined } : it)),
+  // Strip blob: URLs (local-only) and pack items/fixtures as key-free tuples so 50+ item designs stay < 3 KB in URLs
+  const compact: CompactDesignWire = {
+    i: design.id,
+    n: design.name,
+    d: design.description ?? '',
+    f: design.finishes,
+    l: [
+      design.lighting.enabled ? 1 : 0,
+      design.lighting.cctK,
+      design.lighting.intensity,
+      design.lighting.fixtures.map((fx) => [fx.uid, fx.roomId, fx.kind, fx.x, fx.z, fx.lumens, fx.cctK]),
+    ],
+    it: design.items.map((it) => [
+      it.uid,
+      it.catalogId,
+      it.label ?? '',
+      it.x,
+      it.z,
+      it.y ?? null,
+      it.rotationDeg,
+      it.width,
+      it.depth,
+      it.height,
+      it.color,
+      it.secondaryColor ?? '',
+      it.glbUrl && !it.glbUrl.startsWith('blob:') ? it.glbUrl : '',
+      it.chaiseSide ?? '',
+    ]),
   };
-  const raw = new TextEncoder().encode(JSON.stringify(sanitized));
+  const raw = new TextEncoder().encode(JSON.stringify(compact));
   if (typeof CompressionStream === 'function') {
     const cs = new CompressionStream('deflate-raw');
     const w = cs.writable.getWriter();
     void w.write(raw).then(() => w.close());
     const compressed = await readStreamBytes(cs.readable);
-    return `z.${bytesToBase64Url(compressed)}`;
+    return `z2.${bytesToBase64Url(compressed)}`;
   }
-  return `r.${bytesToBase64Url(raw)}`;
+  return `r2.${bytesToBase64Url(raw)}`;
 }
 
-/** Decompress a `data=` token back into a validated InteriorDesign. */
+function expandCompactWire(wire: CompactDesignWire): InteriorDesign {
+  const obj = {
+    id: wire.i,
+    name: wire.n,
+    description: wire.d,
+    builtin: false,
+    finishes: wire.f,
+    lighting: {
+      enabled: wire.l[0] === 1,
+      cctK: wire.l[1],
+      intensity: wire.l[2],
+      fixtures: wire.l[3].map((fx) => ({
+        uid: fx[0],
+        roomId: fx[1],
+        kind: fx[2],
+        x: fx[3],
+        z: fx[4],
+        lumens: fx[5],
+        cctK: fx[6],
+      })),
+    },
+    items: wire.it.map((t) => ({
+      uid: t[0],
+      catalogId: t[1],
+      label: t[2] || undefined,
+      x: t[3],
+      z: t[4],
+      y: typeof t[5] === 'number' ? t[5] : undefined,
+      rotationDeg: t[6],
+      width: t[7],
+      depth: t[8],
+      height: t[9],
+      color: t[10],
+      secondaryColor: t[11] || undefined,
+      glbUrl: t[12] || undefined,
+      chaiseSide: t[13] || undefined,
+    })),
+  };
+  return parseImportedDesign(JSON.stringify(obj));
+}
+
+/** Decompress a `data=` token (`z2.` / `r2.` compact tuples or legacy `z.` / `r.` JSON) into a validated InteriorDesign. */
 export async function decompressDesignPayload(token: string): Promise<InteriorDesign> {
+  if (token.startsWith('z2.')) {
+    if (typeof DecompressionStream !== 'function') throw new Error('DecompressionStream unavailable');
+    const bytes = base64UrlToBytes(token.slice(3));
+    const ds = new DecompressionStream('deflate-raw');
+    const w = ds.writable.getWriter();
+    void w.write(bytes as unknown as BufferSource).then(() => w.close());
+    const raw = await readStreamBytes(ds.readable);
+    return expandCompactWire(JSON.parse(new TextDecoder().decode(raw)) as CompactDesignWire);
+  }
+  if (token.startsWith('r2.')) {
+    const raw = base64UrlToBytes(token.slice(3));
+    return expandCompactWire(JSON.parse(new TextDecoder().decode(raw)) as CompactDesignWire);
+  }
   if (token.startsWith('z.')) {
     if (typeof DecompressionStream !== 'function') throw new Error('DecompressionStream unavailable');
     const bytes = base64UrlToBytes(token.slice(2));
