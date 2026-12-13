@@ -32,7 +32,7 @@ import {
 } from '../interiors/catalogUi';
 import { buildProceduralItem, disposeObjectTree } from '../interiors/builders';
 import { buildFinishesAndLighting, FLOOR_MATERIAL_LABELS } from '../interiors/finishes';
-import { loadNormalizedGlb } from '../interiors/gltfLoader';
+import { loadNormalizedGlb, resolveItemGlbUrl } from '../interiors/gltfLoader';
 import {
   cloneDesign,
   loadStoredDesigns,
@@ -747,16 +747,23 @@ export class InteriorsLayer implements Layer {
     this.itemsGroup.add(grp);
     this.itemGroups.set(item.uid, grp);
 
-    // If custom .glb URL is attached, load & hot-swap geometry cleanly
-    if (item.glbUrl) {
-      void loadNormalizedGlb(item.glbUrl, item)
+    // If custom .glb URL or catalog defaultGlb is configured, load & hot-swap geometry cleanly
+    const glbUrl = resolveItemGlbUrl(item, cat, (rel) => this.ctx.sharedUrl(rel).href);
+    if (glbUrl) {
+      void loadNormalizedGlb(glbUrl, item)
         .then((glbGroup) => {
           const current = this.itemGroups.get(item.uid);
-          if (!current) return;
+          if (current !== grp) return;
+          const replaced = new Set<THREE.Object3D>();
           while (current.children.length > 0) {
             const ch = current.children[0];
+            ch.traverse((o) => replaced.add(o));
             current.remove(ch);
             disposeObjectTree(ch);
+          }
+          if (replaced.size > 0) {
+            this.ctx.world.pickable = this.ctx.world.pickable.filter((o) => !replaced.has(o));
+            this.interiorPickables = this.interiorPickables.filter((o) => !replaced.has(o));
           }
           glbGroup.traverse((obj) => {
             obj.userData.interiorUid = item.uid;
@@ -769,7 +776,7 @@ export class InteriorsLayer implements Layer {
           if (this.selectedUid === item.uid) this.rebuildHelpers();
           this.ctx.engine.invalidate();
         })
-        .catch((err) => console.warn('Failed to load custom GLB:', err));
+        .catch((err) => console.warn('Failed to load GLB:', err));
     }
   }
 

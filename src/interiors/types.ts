@@ -50,6 +50,10 @@ export interface CatalogItem {
   parametric?: boolean;
   /** Wall-mounted or elevated items do not block floor walking or floor-level furniture collision. */
   wallMounted?: boolean;
+  /** Flat floor coverings (e.g. area rugs) that allow walking across and placing floor furniture atop without overlap errors. */
+  walkThrough?: boolean;
+  /** Optional default .glb model path relative to `public/shared/` (hot-swaps procedural placeholder once loaded). */
+  defaultGlb?: string;
   /** Minimum recommended clear walk space around sides/front (e.g. 0.60 m beside beds). */
   clearanceM?: number;
   /** Default primary & secondary hex colours. */
