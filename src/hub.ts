@@ -1,5 +1,6 @@
 import type { LayoutConfig } from './config/layoutConfig';
 import type { ApartmentData, CampusSiteData } from './core/types';
+import { bindCreditBannerInteractions } from './ui/creditBanner';
 import { renderCampusPlanSvg, renderFloorPlanSvg } from './ui/planSvg';
 
 async function hydrateHubCards(): Promise<void> {
@@ -43,4 +44,5 @@ async function hydrateHubCards(): Promise<void> {
   );
 }
 
+bindCreditBannerInteractions(document);
 void hydrateHubCards();

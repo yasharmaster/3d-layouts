@@ -1,5 +1,5 @@
 import type { LayoutConfig } from '../config/layoutConfig';
-import { renderCreditBannerHtml } from './creditBanner';
+import { bindCreditBannerInteractions, renderCreditBannerHtml } from './creditBanner';
 
 function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
@@ -308,4 +308,5 @@ export function mountViewerShell(config: LayoutConfig, hubUrl: string, opts: Vie
       <div id="sun-readout" class="sun-secondary"></div>
     </div>
   `;
+  bindCreditBannerInteractions(document);
 }

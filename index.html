@@ -88,7 +88,7 @@
       </footer>
     </main>
 
-    <div class="credit-banner" role="region" aria-label="Author credit">
+    <div class="credit-banner" role="region" aria-label="Author and AI build credit">
       <span class="credit-prefix">Made by</span>
       <a
         class="credit-link"
@@ -105,6 +105,40 @@
           />
         </svg>
       </a>
+      <span class="credit-sep" aria-hidden="true">·</span>
+      <button
+        type="button"
+        class="credit-ai-btn"
+        data-credit-ai-toggle
+        aria-expanded="false"
+        aria-controls="credit-ai-popover"
+        title="See how this 3D app was built with Google Antigravity and Gemini 4 Carbon"
+      >
+        <svg class="credit-ai-spark" viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            fill="currentColor"
+            d="M12 2.5 14.3 9.7 21.5 12 14.3 14.3 12 21.5 9.7 14.3 2.5 12 9.7 9.7 12 2.5Z"
+          />
+        </svg>
+        <span class="credit-ai-text-full">Built with Google Antigravity</span>
+        <span class="credit-ai-text-short">Google Antigravity</span>
+      </button>
+    </div>
+    <div id="credit-ai-popover" class="credit-ai-card hidden" role="dialog" aria-label="How this 3D app was built">
+      <div class="credit-ai-head">
+        <div>
+          <div class="credit-ai-eyebrow">0 lines of hand-written code</div>
+          <h3 class="credit-ai-title">Built in Google Antigravity</h3>
+          <p class="credit-ai-sub">Powered by Gemini 4 Carbon</p>
+        </div>
+        <button type="button" class="credit-ai-close" data-credit-ai-close title="Close" aria-label="Close">✕</button>
+      </div>
+      <ul class="credit-ai-list">
+        <li><b>2D → 3D Calibration:</b> Metre-scale coordinates derived from public architectural drawings.</li>
+        <li><b>True-North Solar Math:</b> Real-time sun azimuth, elevation, and 3D shadows across seasons.</li>
+        <li><b>Interactive WebGL:</b> Procedural Three.js + TypeScript engine for phone and desktop browsers.</li>
+        <li><b>Agent-Driven Build:</b> Prompted end to end with automated tests, lint checks, and static deploy.</li>
+      </ul>
     </div>
 
     <script type="module" src="/src/hub.ts"></script>
